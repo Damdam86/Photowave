@@ -1,7 +1,7 @@
 // Commander une affiche : envoyer l'arbre à GeneArt, qui s'occupe de l'éditeur, du paiement et de l'impression.
 import { NBSP, LOCALE, tr } from "@/lib/i18n";
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Printer, Link2, Unlink, ExternalLink, ShieldCheck, Trash2, Loader2, AlertTriangle, Check } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { GENEART_READY } from '@/lib/geneart';
 import { PosterShop } from '@/components/geneart/PosterShop';
 
 type Status = { baseUrl: string; host: string; connected: boolean; persistent: boolean; pairing: { userCode: string; expiresAt: number } | null };
@@ -26,6 +27,24 @@ const STATUS_LABEL: Record<string, string> = { paid: tr("Payée"), pending: tr("
 const STEP_LABEL: Record<string, string> = { build: tr("Préparation…"), portraits: tr("Préparation des portraits…"), create: tr("Envoi du projet…"), upload: tr("Envoi des portraits…"), done: tr("Terminé") };
 
 export default function GeneArt() {
+  return GENEART_READY ? <OrderPoster /> : <ComingSoon />;
+}
+
+function ComingSoon() {
+  return (
+    <div className="p-6 space-y-6 max-w-2xl">
+      <div className="flex items-center gap-3">
+        <Printer className="h-6 w-6 text-brand" /><h1 className="text-2xl font-bold">{tr("Commander une affiche")}</h1>
+        <span className="rounded border border-brand/50 px-2 py-0.5 text-xs font-semibold text-brand">{tr("À venir")}</span>
+      </div>
+      <p>{tr("Bientôt, vous pourrez transformer votre arbre en affiche à imprimer avec GeneArt, sans quitter vos photos ni votre arbre.")}</p>
+      <p className="text-muted-foreground">{tr("Rien n'est envoyé pour l'instant. En attendant, vous pouvez créer un livre de famille ou un arbre en PDF.")}</p>
+      <Button asChild variant="outline"><Link to="/family">{tr("Ouvrir l'arbre")}</Link></Button>
+    </div>
+  );
+}
+
+function OrderPoster() {
   const [params] = useSearchParams();
   const [status, setStatus] = useState<Status | null>(null);
   const [people, setPeople] = useState<{ id: string; label: string }[]>([]);

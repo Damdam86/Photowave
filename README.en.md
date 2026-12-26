@@ -71,7 +71,7 @@ No account and no server: everything is in an SQLite database in your user folde
 | Map tiles (OpenStreetMap) | The area being displayed | When you open a map |
 | Place search | The name of the place | When you ask |
 | AI assistant | What you choose to send | Off by default, with [your own key](docs/en/AI_BRING_YOUR_OWN_KEY.md) |
-| GeneArt poster | The content of the poster ([details](docs/en/GENEART_BRIDGE.md)) | When you ask |
+| GeneArt poster (coming soon) | The content of the poster ([details](docs/en/GENEART_BRIDGE.md)) | When you ask |
 
 ## Contributing
 
@@ -90,7 +90,7 @@ Electron, React, TypeScript, Tailwind and SQLite. Everything is explained in [CO
 
 ## Funding
 
-The app is free and complete. It is funded by [GeneArt](docs/en/GENEART_BRIDGE.md), a separate and optional service that prints genealogy posters.
+The app is free and complete. It will be funded by [GeneArt](docs/en/GENEART_BRIDGE.md), a separate and optional service that prints genealogy posters (coming soon).
 
 ## License
 

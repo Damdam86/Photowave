@@ -69,7 +69,7 @@ Pas de compte et pas de serveur : tout est dans une base SQLite, dans votre doss
 | Fonds de carte (OpenStreetMap) | La zone affichée | Quand vous ouvrez une carte |
 | Recherche d'un lieu | Le nom du lieu | À votre demande |
 | Assistant IA | Ce que vous choisissez d'envoyer | Désactivé par défaut, avec [votre propre clé](docs/IA_APPORTEZ_VOTRE_CLE.md) |
-| Affiche GeneArt | Les éléments de l'affiche ([détail](docs/GENEART_BRIDGE.md)) | À votre demande |
+| Affiche GeneArt (à venir) | Les éléments de l'affiche ([détail](docs/GENEART_BRIDGE.md)) | À votre demande |
 
 ## Contribuer
 
@@ -88,7 +88,7 @@ Electron, React, TypeScript, Tailwind et SQLite. Tout est expliqué dans [CONTRI
 
 ## Financement
 
-Le logiciel est gratuit et complet. Il est financé par [GeneArt](docs/GENEART_BRIDGE.md), un service facultatif et séparé d'impression d'affiches généalogiques.
+Le logiciel est gratuit et complet. Il sera financé par [GeneArt](docs/GENEART_BRIDGE.md), un service facultatif et séparé d'impression d'affiches généalogiques (à venir).
 
 ## Licence
 

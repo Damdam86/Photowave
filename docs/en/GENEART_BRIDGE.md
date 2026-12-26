@@ -2,6 +2,8 @@
 
 [Français](../GENEART_BRIDGE.md) · **English**
 
+> **Coming soon.** The page is turned off in the app until the online service is ready (`GENEART_READY` in `src/lib/geneart.ts`).
+
 "Order a poster" (left-hand menu, or the **Poster** button on the Family page) sends the tree to GeneArt. GeneArt places it in the person's space as a draft ready to open in its editor; they adjust the poster, see the preview and order **on the website**. PhotoWave knows nothing about payments or printers.
 
 ## Steps

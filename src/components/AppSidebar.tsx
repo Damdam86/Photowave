@@ -1,3 +1,4 @@
+import { GENEART_READY } from "@/lib/geneart";
 import { tr } from "@/lib/i18n";
 import { NavLink } from "react-router-dom";
 import {
@@ -44,7 +45,7 @@ const navGroups = [
   {
     label: tr("Créer · transmettre"),
     items: [
-      { title: tr("Affiches (GeneArt)"), url: "/geneart", icon: Printer },
+      { title: GENEART_READY ? tr("Affiches (GeneArt)") : tr("Affiches"), url: "/geneart", icon: Printer, soon: !GENEART_READY },
     ],
   },
   {
@@ -118,6 +119,7 @@ export function AppSidebar() {
                   >
                     <item.icon className="h-4 w-4 flex-shrink-0" />
                     <span>{item.title}</span>
+                    {"soon" in item && item.soon && <span className="ml-auto text-[10px] text-muted-foreground whitespace-nowrap">{tr("À venir")}</span>}
                   </NavLink>
                 </li>
               ))}

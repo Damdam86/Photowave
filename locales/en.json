@@ -2053,5 +2053,11 @@
  "branche.ged": "branch.ged",
  "famille.ged": "family.ged",
  "famille.json": "family.json",
- "livre-de-famille": "family-book"
+ "livre-de-famille": "family-book",
+ "À venir": "Soon",
+ "Affiches": "Posters",
+ "Ouvrir l'arbre": "Open the tree",
+ "Bientôt, vous pourrez transformer votre arbre en affiche à imprimer avec GeneArt, sans quitter vos photos ni votre arbre.": "Soon you will be able to turn your tree into a printable poster with GeneArt, right from your photos and your tree.",
+ "Rien n'est envoyé pour l'instant. En attendant, vous pouvez créer un livre de famille ou un arbre en PDF.": "Nothing is sent for now. In the meantime, you can create a family book or a tree as a PDF.",
+ "Créez un livre de famille ou un arbre en PDF, à lire, à offrir ou à imprimer.": "Create a family book or a tree as a PDF, to read, give or print."
 }

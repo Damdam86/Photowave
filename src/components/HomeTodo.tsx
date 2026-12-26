@@ -1,3 +1,4 @@
+import { GENEART_READY } from "@/lib/geneart";
 import { tr } from "@/lib/i18n";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -99,7 +100,7 @@ export function HomeTodo() {
           <div className="grid gap-3 md:grid-cols-3 text-sm">
             <div className="flex gap-2"><Images className="h-4 w-4 mt-0.5 text-brand shrink-0" /><div><strong>{tr("1. Rangez vos photos.")}</strong><br /><span className="text-muted-foreground">{tr("Mots-clés (« montagne »), albums qui se remplissent seuls, dates.")}</span></div></div>
             <div className="flex gap-2"><TreePine className="h-4 w-4 mt-0.5 text-brand shrink-0" /><div><strong>{tr("2. Dites qui est dessus.")}</strong><br /><span className="text-muted-foreground">{tr("Ouvrez une photo et nommez les personnes : elles rejoignent l'arbre, avec leur âge sur chaque photo.")}</span></div></div>
-            <div className="flex gap-2"><Printer className="h-4 w-4 mt-0.5 text-brand shrink-0" /><div><strong>{tr("3. Transmettez.")}</strong><br /><span className="text-muted-foreground">{tr("Faites une affiche de votre arbre avec GeneArt (seule étape payante : l'impression).")}</span></div></div>
+            <div className="flex gap-2"><Printer className="h-4 w-4 mt-0.5 text-brand shrink-0" /><div><strong>{tr("3. Transmettez.")}</strong><br /><span className="text-muted-foreground">{GENEART_READY ? tr("Faites une affiche de votre arbre avec GeneArt (seule étape payante : l'impression).") : tr("Créez un livre de famille ou un arbre en PDF, à lire, à offrir ou à imprimer.")}</span></div></div>
           </div>
         </div>
       )}

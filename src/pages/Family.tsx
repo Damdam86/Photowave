@@ -1,5 +1,6 @@
 // PhotoWave — Famille (genealogy module)
 
+import { GENEART_READY } from "@/lib/geneart";
 import { NBSP, tr } from "@/lib/i18n";
 import { FolderStatusBar } from '@/components/family/FolderStatusBar';
 import React, { useEffect, useMemo, useState } from 'react';
@@ -461,9 +462,9 @@ export default function Family() {
                         title={tr("Rapports PDF (fiche, ascendance, descendance), export GEDCOM, branche, sauvegarde")}>
                   <Download size={13} />{tr("Exporter / Imprimer")}
                 </Button>
-                <Button size="sm" variant="outline" className="gap-1.5" onClick={() => navigate(`/geneart${currentPerson && getPersonId(currentPerson) ? `?root=${getPersonId(currentPerson)}` : ''}`)}
+                <Button size="sm" variant="outline" className="gap-1.5" disabled={!GENEART_READY} onClick={() => navigate(`/geneart${currentPerson && getPersonId(currentPerson) ? `?root=${getPersonId(currentPerson)}` : ''}`)}
                         title={tr("Envoyer l'arbre à GeneArt pour en faire une affiche (à partir de la personne sélectionnée)")}>
-                  <Printer size={13} />{tr("Affiche")}
+                  <Printer size={13} />{tr("Affiche")}{!GENEART_READY && <span className="text-[10px] font-normal">({tr("À venir")})</span>}
                 </Button>
               </>
             )}
