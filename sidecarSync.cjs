@@ -41,8 +41,8 @@ function createSidecarSync(db, gen) {
 
   function fileIds({ albumId, fileIds: ids } = {}) {
     if (Array.isArray(ids)) return ids.map(Number).filter((n) => Number.isSafeInteger(n) && n > 0);
-    if (albumId != null) return db.prepare('SELECT id FROM afiles WHERE album_id = ? ORDER BY id').all(Number(albumId)).map((r) => r.id);
-    return db.prepare('SELECT id FROM afiles ORDER BY id').all().map((r) => r.id);
+    if (albumId != null) return db.prepare("SELECT id FROM afiles WHERE album_id = ? AND COALESCE(file_type, '') <> 'pdf' ORDER BY id").all(Number(albumId)).map((r) => r.id);
+    return db.prepare("SELECT id FROM afiles WHERE COALESCE(file_type, '') <> 'pdf' ORDER BY id").all().map((r) => r.id);
   }
 
   // ─── Écriture ──────────────────────────────────────────────────────────────

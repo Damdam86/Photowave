@@ -52,6 +52,15 @@ For each photo, an `.xmp` file is written **next to it** (never inside the image
 - **Rebuilding**: re-reading the files completes the database from the sidecars **without ever overwriting** what is already there (a rejected link stays rejected).
 - Sidecars follow photos renamed or copied by PhotoWave. Optional automatic mode (updated on every change).
 
+## Renaming and records
+
+- **Name**: `date - occasion - place - people`, 120 characters at most, birth names, left to right. Without a date or a subject, the photo keeps its name. The file date is never used.
+- **Log**: `rename_log` is written before each change; a renaming can be undone as a whole, and an interruption is recovered at startup. `afiles.original_name` keeps the first name.
+- **Safeguards**: nothing is overwritten; a photo with an `.xmp` sidecar from another program is not renamed.
+- **Records**: `acts` and `act_people`. A file classified as a record leaves the photo stream and the face search, without being moved. It is attached to each person mentioned (`documents`); only the people concerned appear in its name, not the witnesses.
+- **PDF**: in `afiles` with `file_type = 'pdf'`, never among the photos. Until it is classified, a PDF only appears in the suggestions. Its pages are drawn on display (`src/lib/pdf.ts`); the first one is the thumbnail.
+- **Files outside the library**: a record added on its own belongs to the internal album `#documents`, which is neither shown nor scanned.
+
 ## Duplicates
 
 Each photo's SHA-256 hash is computed in the background. The exact duplicates tool lists identical copies; nothing is deleted automatically.

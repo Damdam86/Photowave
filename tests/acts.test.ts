@@ -10,12 +10,12 @@ const require = createRequire(import.meta.url);
 const { migrate } = require("../migrations.cjs");
 const createGenealogy = require("../genealogy.cjs");
 const { createRenamer } = require("../photoRename.cjs");
-const { createActs, whereFor } = require("../acts.cjs");
+const { createActs, whereFor, LOOSE } = require("../acts.cjs");
 
 let db: any, gen: any, acts: any, ren: any, dir: string, album: number;
 const file = (name: string) => {
   const p = path.join(dir, name); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, name);
-  return Number(db.prepare("INSERT INTO afiles (album_id, name, path, taken_date, modified_at, date_source) VALUES (?,?,?,5,1,'exif')").run(album, path.basename(name), p).lastInsertRowid);
+  return Number(db.prepare("INSERT INTO afiles (album_id, name, path, taken_date, modified_at, date_source, file_type) VALUES (?,?,?,5,1,'exif',?)").run(album, path.basename(name), p, path.extname(name).slice(1)).lastInsertRowid);
 };
 const person = (name: string, extra = {}) => gen.createPerson({ name, ...extra }).id as string;
 const ids = (mode: string) => db.prepare(`SELECT id FROM afiles f WHERE ${whereFor(mode)} ORDER BY id`).all().map((r: any) => r.id);
@@ -98,5 +98,24 @@ describe("actes parmi les photos", () => {
     gen.mergePeople(a, b);
     expect(acts.get(f).people.map((p: any) => p.id)).toEqual([a]);
     expect(docs(a)).toEqual(["Acte de naissance"]);
+  });
+  it("un PDF n'est jamais une photo : proposé, puis classé et nommé comme un acte, ou ignoré", () => {
+    const pdf = file("ixw7.pdf"), photo = file("plage.jpg"), anne = person("Anne Lefèvre");
+    expect([ids("photos"), ids("suggest"), ids("all")]).toEqual([[photo], [pdf], [photo]]);
+    expect(ren.plan({ fileIds: null }).items.map((i: any) => i.id)).toEqual([photo]);
+    acts.save({ fileIds: [pdf], type: "birth", date: "1941", people: [anne] });
+    expect([ids("photos"), ids("suggest"), ids("acts")]).toEqual([[photo], [], [pdf]]);
+    expect(nom(pdf).to).toBe("1941 - Acte de naissance - Anne Lefèvre.pdf");
+    acts.remove([pdf]);
+    expect([ids("photos"), ids("suggest"), ids("all")]).toEqual([[photo], [], [photo]]);
+  });
+  it("un document ajouté seul ressort de la bibliothèque quand on le retire, sans toucher au fichier", () => {
+    const f = file("hors-dossier.pdf");
+    db.prepare("UPDATE afiles SET album_id = ? WHERE id = ?").run(db.prepare("INSERT INTO albums (name, path) VALUES ('Documents', ?)").run(LOOSE).lastInsertRowid, f);
+    acts.setAside([f]);
+    expect(ids("acts")).toEqual([f]);
+    acts.remove([f]);
+    expect(db.prepare("SELECT COUNT(*) n FROM afiles").get().n).toBe(0);
+    expect(fs.existsSync(path.join(dir, "hors-dossier.pdf"))).toBe(true);
   });
 });

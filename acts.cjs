@@ -13,16 +13,20 @@ const TWO = new Set(['marriage', 'contract', 'family-book']);
 const clean = (v, max = 120) => { const t = String(v ?? '').trim().slice(0, max); return t || null; };
 
 /** Conditions SQL (alias f) : les photos sans les actes, les actes seulement, ceux à compléter, ou les fichiers qui y ressemblent. */
-const NOT_ACT = 'f.id NOT IN (SELECT file_id FROM acts)';
+const UNSORTED = 'f.id NOT IN (SELECT file_id FROM acts)';
+// Un PDF n'est jamais une photo : tant qu'il n'est pas classé, il n'apparaît que dans les propositions.
+const NOT_ACT = `${UNSORTED} AND COALESCE(f.file_type, '') <> 'pdf'`;
+// Fichiers ajoutés un par un, hors des dossiers de la bibliothèque : ils sont rattachés à ce dossier interne, jamais affiché ni analysé.
+const LOOSE = '#documents';
 const like = (col, words) => words.map((w) => `${col} LIKE '%${w}%'`).join(' OR ');
 // Dossiers à l'intérieur de la photothèque seulement (et le nom du dossier ajouté) : ce qu'il y a au-dessus n'indique rien.
 const INSIDE = "(SELECT al.name || '/' || substr(f.path, length(al.path) + 1) FROM albums al WHERE al.id = f.album_id)";
 const WHERE = {
   photos: NOT_ACT,
-  all: '1 = 1',
+  all: `(COALESCE(f.file_type, '') <> 'pdf' OR NOT (${UNSORTED}))`,
   acts: 'f.id IN (SELECT file_id FROM acts)',
   todo: `f.id IN (SELECT a.file_id FROM acts a WHERE a.type IS NULL OR NOT EXISTS (SELECT 1 FROM act_people ap WHERE ap.file_id = a.file_id AND ap.main = 1))`,
-  suggest: `${NOT_ACT} AND f.act_refused = 0 AND (f.path IN (SELECT path FROM documents)
+  suggest: `${UNSORTED} AND f.act_refused = 0 AND (f.file_type = 'pdf' OR f.path IN (SELECT path FROM documents)
     OR (NOT EXISTS (SELECT 1 FROM faces x WHERE x.file_id = f.id) AND (${like(INSIDE, ['acte', 'registre', 'recensement', 'etat civil', 'état civil', 'etat_civil', 'etat-civil'])}
       OR ${like('f.name', ['naissance', 'décès', 'deces', 'matricule', 'livret', 'screenshot', 'capture'])})))`,
 };
@@ -139,6 +143,7 @@ function createActs(db, gen) {
       dropDocuments(id);
       n += db.prepare('DELETE FROM acts WHERE file_id = ?').run(id).changes;
       db.prepare('UPDATE afiles SET act_refused = 1 WHERE id = ?').run(id);
+      db.prepare('DELETE FROM afiles WHERE id = ? AND album_id IN (SELECT id FROM albums WHERE path = ?)').run(id, LOOSE);   // ajouté seul : il ressort
     }
     refreshTotals();
     return n;
@@ -150,4 +155,4 @@ function createActs(db, gen) {
   return { get, known, setAside, save, remove, counts };
 }
 
-module.exports = { createActs, whereFor, actLabels, NOT_ACT };
+module.exports = { createActs, whereFor, actLabels, NOT_ACT, LOOSE };

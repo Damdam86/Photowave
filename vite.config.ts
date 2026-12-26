@@ -1,9 +1,20 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react-swc";
 import path from "path";
-import { readFileSync } from "fs";
+import { cpSync, readFileSync } from "fs";
 
 const pkg = JSON.parse(readFileSync("./package.json", "utf8"));
+
+// Affichage des PDF : pdf.js va chercher ces fichiers à côté de l'application (décodeurs d'images d'archives, polices, encodages), sans réseau.
+const pdfAssets = {
+  name: "pdf-assets",
+  closeBundle() {
+    for (const dir of ["wasm", "cmaps", "standard_fonts", "iccs"]) {
+      cpSync(`node_modules/pdfjs-dist/${dir}`, `dist/pdfjs/${dir}`, { recursive: true, filter: (f) => !/quickjs|nowasm/i.test(f) });
+    }
+    cpSync("node_modules/pdfjs-dist/LICENSE", "dist/pdfjs/LICENSE");
+  },
+};
 
 // https://vitejs.dev/config/
 export default defineConfig(() => ({
@@ -13,7 +24,7 @@ export default defineConfig(() => ({
     host: "localhost",
     port: 8080,
   },
-  plugins: [react()],
+  plugins: [react(), pdfAssets],
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),

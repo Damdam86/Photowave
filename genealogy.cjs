@@ -576,7 +576,7 @@ function createGenealogy(db) {
       SELECT f.id, f.name, f.path, f.taken_date,
              (SELECT p.name FROM media_people mp JOIN people p ON p.id = mp.person_id
               WHERE mp.file_id = f.id AND mp.status = 'confirmed' ORDER BY mp.created_at LIMIT 1) AS linked_person_name
-      FROM afiles f ORDER BY f.taken_date DESC LIMIT ? OFFSET ?`).all(limit, offset);
+      FROM afiles f WHERE COALESCE(f.file_type, '') <> 'pdf' ORDER BY f.taken_date DESC LIMIT ? OFFSET ?`).all(limit, offset);
   }
 
   const countPeople = () => db.prepare('SELECT COUNT(*) AS n FROM people').get().n;

@@ -110,7 +110,7 @@ if (migration.applied.length) console.log('🗄️ DB: migrations appliquées', 
 const gen = createGenealogy(db);
 const history = require('./history.cjs').install(db);   // historique + annulation (déclencheurs sur les tables de la généalogie)
 const sidecars = require('./sidecarSync.cjs')(db, gen);
-const { createActs, whereFor, NOT_ACT } = require('./acts.cjs');
+const { createActs, whereFor, NOT_ACT, LOOSE } = require('./acts.cjs');
 const acts = createActs(db, gen);
 const renamer = require('./photoRename.cjs').createRenamer(db, { acts });
 try { const n = renamer.recover(); if (n) console.log(`✏️ ${n} renommage(s) interrompu(s) terminé(s)`); }
@@ -125,14 +125,15 @@ catch (err) { console.warn('Nettoyage des étiquettes de visage ignoré :', err.
 // ─── Albums ───────────────────────────────────────────────────────────────────
 
 function listAlbums() {
-  return db.prepare('SELECT * FROM albums ORDER BY created_at DESC').all();
+  return db.prepare('SELECT * FROM albums WHERE path <> ? ORDER BY created_at DESC').all(LOOSE);
 }
 
 function addAlbum(folderPath, name) {
-  const info = db.prepare(
+  db.prepare(
     'INSERT OR IGNORE INTO albums (path, name) VALUES (?, ?)'
   ).run(folderPath, name || path.basename(folderPath));
-  return info.lastInsertRowid || db.prepare('SELECT id FROM albums WHERE path = ?').get(folderPath).id;
+  // lastInsertRowid garde la valeur d'une insertion précédente quand le dossier existe déjà : on relit donc toujours l'identifiant.
+  return db.prepare('SELECT id FROM albums WHERE path = ?').get(folderPath).id;
 }
 
 // ─── Dossiers imbriqués ─────────────────────────────────────────────────────────
@@ -161,7 +162,7 @@ function rehomeNestedAlbums() {
   const touched = new Set();
   let moved = 0;
   for (const child of albums) {
-    const ancestors = albums.filter((a) => a.id !== child.id && isInside(child.path + path.sep + 'x', a.path));
+    const ancestors = albums.filter((a) => a.id !== child.id && (a.path === LOOSE || isInside(child.path + path.sep + 'x', a.path)));
     if (!ancestors.length) continue;
     const r = db.prepare(`UPDATE afiles SET album_id = ? WHERE path LIKE ? ESCAPE '\\' AND album_id IN (${ancestors.map(() => '?').join(',')})`)
       .run(child.id, insideLike(child.path), ...ancestors.map((a) => a.id));
@@ -368,7 +369,7 @@ function setOrientation(fileId, orientation, width, height) {
     .run(orientation || 1, width ?? null, height ?? null, fileId);
 }
 function getFileById(fileId) {
-  return db.prepare('SELECT id, path, name, orientation FROM afiles WHERE id = ?').get(fileId);
+  return db.prepare('SELECT id, path, name, orientation, file_type FROM afiles WHERE id = ?').get(fileId);
 }
 
 /** Date saisie par l'utilisateur (millisecondes) pour des photos scannées ou sans date fiable. */
@@ -418,6 +419,7 @@ function getThumbnail(fileId) {
   return row ? row.thumb_data : null;
 }
 
+const dropThumbnail = (fileId) => db.prepare('DELETE FROM athumbs WHERE file_id = ?').run(fileId);
 function storeThumbnail(fileId, thumbBuffer) {
   db.prepare(`
     INSERT INTO athumbs (file_id, thumb_data, updated_at) VALUES (?, ?, unixepoch())
@@ -639,7 +641,7 @@ function listValbFiles(albumId) {
 
 function getStats() {
   const photos = db.prepare(`SELECT COUNT(*) as n FROM afiles f WHERE ${NOT_ACT}`).get().n;
-  const albums = db.prepare('SELECT COUNT(*) as n FROM albums').get().n;
+  const albums = db.prepare('SELECT COUNT(*) as n FROM albums WHERE path <> ?').get(LOOSE).n;
   const persons = gen.countPeople();
   const tags = db.prepare('SELECT COUNT(*) as n FROM atags').get().n;
   const cameras = db.prepare(
@@ -718,11 +720,11 @@ try { const n = rehomeNestedAlbums(); if (n) console.log(`📁 ${n} photo(s) rat
 catch (err) { console.warn('Rattachement des dossiers imbriqués ignoré :', err.message); }
 
 module.exports = {
-  listAlbums, addAlbum, updateAlbumStats, removeAlbum, albumOfPath, rehomeNestedAlbums,
+  listAlbums, looseAlbum: () => addAlbum(LOOSE, 'Documents'), addAlbum, updateAlbumStats, removeAlbum, albumOfPath, rehomeNestedAlbums,
   countFilesMatching, homeTodo, filterFacets, listValbums, createValb, setTakenDate, normalizeRule, ruleToFilter, renameValb, deleteValb, addFilesToValb, removeFilesFromValb, listValbFiles,
   upsertFile, listFiles, getFileByPath, pendingOrientation, orientationPending, setOrientation, getFileById, removeDeletedFiles, updateMetadata, bulkUpdateMetadata,
   getFilesByIds, updateFilePath,
-  getThumbnail, storeThumbnail, hasThumbnail,
+  getThumbnail, storeThumbnail, dropThumbnail, hasThumbnail,
   listPersons, addPerson, renamePerson, deletePerson, updatePersonGender, renamePersonById, deletePersonById,
   getStats, listTags, renameTag, deleteTag,
   resetDatabase, backupTo,

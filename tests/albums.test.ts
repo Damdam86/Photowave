@@ -87,4 +87,9 @@ describe("réparation au démarrage d'une bibliothèque déjà dans l'état « d
     db = require("../db.cjs");                                                                          // « relance de l'application »
     expect(counts().Scans).toBe(3);
   });
+  it("ajouter deux fois le même dossier renvoie le même identifiant, même après d'autres insertions", () => {
+    const id = db.addAlbum(path.join(root(), "Deux fois"), "Deux fois");
+    db.addAlbum(path.join(root(), "Autre"), "Autre");
+    expect(db.addAlbum(path.join(root(), "Deux fois"))).toBe(id);
+  });
 });

@@ -31,6 +31,7 @@ const ISSUES_URL = 'https://github.com/Damdam86/Photowave/issues/new';
 process.env.PHOTOBRIDGE_USER_DATA = app.getPath('userData');
 
 const IMAGE_EXTS = new Set(['jpg','jpeg','png','gif','webp','tif','tiff','bmp','avif','heic','heif']);
+const LIBRARY_EXTS = new Set([...IMAGE_EXTS, 'pdf']);   // les PDF vont avec les actes, jamais avec les photos (voir acts.cjs)
 
 let db;
 function initDatabase() {
@@ -197,8 +198,64 @@ async function extractExif(filePath) {
   }
 }
 
+/** Ajoute (ou met à jour) un fichier dans la bibliothèque et renvoie son identifiant ; rien à faire s'il n'a pas changé. */
+async function indexFile(albumId, filePath) {
+  const stat = fs.statSync(filePath);
+  const existing = db.getFileByPath(filePath);
+
+  // Skip if unchanged
+  if (existing && existing.modified_at === Math.floor(stat.mtimeMs)) {
+    return existing.id;
+  }
+
+  const name = path.basename(filePath);
+  const ext = path.extname(name).slice(1).toLowerCase();
+
+  const pdf = ext === 'pdf';           // l'image d'un PDF est fabriquée à l'affichage (src/lib/pdf.ts)
+  let width, height;
+  const img = pdf ? null : nativeImage.createFromPath(filePath);
+  const orientation = pdf ? 1 : await readOrientation(filePath);
+  if (img && !img.isEmpty()) {
+    const size = img.getSize();
+    const swap = orientation >= 5;   // photo prise « debout » : largeur et hauteur sont échangées à l'affichage
+    width = swap ? size.height : size.width;
+    height = swap ? size.width : size.height;
+  }
+
+  const exif = pdf ? {} : await extractExif(filePath);
+
+  const fileId = db.upsertFile({
+    album_id: albumId,
+    name,
+    path: filePath,
+    size: stat.size,
+    file_type: ext,
+    width,
+    height,
+    modified_at: Math.floor(stat.mtimeMs),
+    taken_date: exif.taken_date || Math.floor(stat.mtimeMs),
+    date_source: exif.taken_date ? 'exif' : 'file',
+    e_make: exif.e_make || null,
+    e_model: exif.e_model || null,
+    e_lens: exif.e_lens || null,
+    location: null,
+    gps_lat: exif.gps_lat || null,
+    gps_lon: exif.gps_lon || null,
+  });
+
+  db.setOrientation(fileId, orientation, width ?? null, height ?? null);
+
+  // Miniature (à l'endroit), refaite si la photo a changé
+  if (pdf) { if (existing) db.dropThumbnail(fileId); }
+  else if (!db.hasThumbnail(fileId) || existing) {
+    const thumb = generateThumbnail(filePath, orientation);
+    if (thumb) db.storeThumbnail(fileId, thumb);
+  }
+  return fileId;
+}
+
 async function scanAlbum(albumId, folderPath, sender) {
-  const found = walkDir(folderPath, IMAGE_EXTS);
+  const found = walkDir(folderPath, LIBRARY_EXTS);
   const walkState = found.state;
   if (walkState.rootError) {                                  // dossier introuvable ou illisible : on n'y touche pas
     sender.send('scan:progress', { albumId, processed: 0, total: 0, status: 'done', error: tr("Dossier illisible : {0}", walkState.rootError) });
@@ -213,56 +270,7 @@ async function scanAlbum(albumId, folderPath, sender) {
 
   for (const filePath of files) {
     try {
-      const stat = fs.statSync(filePath);
-      const existing = db.getFileByPath(filePath);
-
-      // Skip if unchanged
-      if (existing && existing.modified_at === Math.floor(stat.mtimeMs)) {
-        processed++;
-        continue;
-      }
-
-      const name = path.basename(filePath);
-      const ext = path.extname(name).slice(1).toLowerCase();
-
-      let width, height;
-      const img = nativeImage.createFromPath(filePath);
-      const orientation = await readOrientation(filePath);
-      if (!img.isEmpty()) {
-        const size = img.getSize();
-        const swap = orientation >= 5;   // photo prise « debout » : largeur et hauteur sont échangées à l'affichage
-        width = swap ? size.height : size.width;
-        height = swap ? size.width : size.height;
-      }
-
-      const exif = await extractExif(filePath);
-
-      const fileId = db.upsertFile({
-        album_id: albumId,
-        name,
-        path: filePath,
-        size: stat.size,
-        file_type: ext,
-        width,
-        height,
-        modified_at: Math.floor(stat.mtimeMs),
-        taken_date: exif.taken_date || Math.floor(stat.mtimeMs),
-        date_source: exif.taken_date ? 'exif' : 'file',
-        e_make: exif.e_make || null,
-        e_model: exif.e_model || null,
-        e_lens: exif.e_lens || null,
-        location: null,
-        gps_lat: exif.gps_lat || null,
-        gps_lon: exif.gps_lon || null,
-      });
-
-      db.setOrientation(fileId, orientation, width ?? null, height ?? null);
-
-      // Miniature (à l'endroit), refaite si la photo a changé
-      if (!db.hasThumbnail(fileId) || existing) {
-        const thumb = generateThumbnail(filePath, orientation);
-        if (thumb) db.storeThumbnail(fileId, thumb);
-      }
+      await indexFile(albumId, filePath);
     } catch (err) {
       console.error('Scan error for', filePath, err.message);
     }
@@ -1335,6 +1343,41 @@ ipcMain.handle('acts:save', safe((input) => {
   const i = obj(input), list = (v) => (Array.isArray(v) ? v.slice(0, 50) : []);
   return { success: true, ...db.acts.save({ ...i, fileIds: actIds(i.fileIds), complete: i.complete !== false, people: list(i.people).map(needId),
     others: list(i.others).map((o) => ({ id: needId(obj(o).id), role: obj(o).role })) }) };
+}, NO_DB));
+// Actes rangés hors des dossiers de la bibliothèque : on choisit les fichiers, eux seuls sont ajoutés (le reste de leur dossier est ignoré).
+ipcMain.handle('acts:add-files', async () => {
+  if (!db) return NO_DB;
+  try {
+    const res = await dialog.showOpenDialog(mainWindow, { title: tr("Ajouter des actes ou des documents"), properties: ['openFile', 'multiSelections'], filters: [{ name: tr("PDF et images"), extensions: [...LIBRARY_EXTS] }] });
+    if (res.canceled || !res.filePaths.length) return { success: true, ids: [], errors: [] };
+    const ids = [], errors = [];
+    for (const p of res.filePaths.slice(0, 500)) {
+      try {
+        if (!LIBRARY_EXTS.has(path.extname(p).slice(1).toLowerCase())) throw new Error('type');
+        ids.push(await indexFile(db.albumOfPath(p) ?? db.looseAlbum(), p));
+      } catch (err) { console.error('Ajout de document :', err.message); errors.push(path.basename(p)); }
+    }
+    if (ids.length) db.acts.setAside(ids);
+    return { success: true, ids, errors };
+  } catch (err) { return { success: false, error: err.message }; }
+});
+// Contenu d'un PDF déjà connu de PhotoWave, pour en dessiner les pages. Jamais un chemin libre.
+const PDF_MAX = 300 * 1024 * 1024;
+async function readPdf(p) {
+  if (path.extname(p).toLowerCase() !== '.pdf') return { success: false };
+  try {
+    if ((await fs.promises.stat(p)).size > PDF_MAX) return { success: false };
+    return { success: true, data: await fs.promises.readFile(p) };
+  } catch (err) { console.error('PDF :', err.message); return { success: false }; }
+}
+ipcMain.handle('files:pdf-data', safe(async (id) => { const f = db.getFileById(toIdList([id])[0]); return f ? readPdf(f.path) : { success: false }; }, NO_DB));
+ipcMain.handle('documents:pdf-data', safe(async (id) => readPdf(db.gen.openablePath(needId(id))), NO_DB));
+ipcMain.handle('files:store-pdf-thumb', safe((input) => {
+  const i = obj(input), f = db.getFileById(toIdList([i.id])[0]);
+  const jpeg = typeof i.jpeg === 'string' && i.jpeg.length < 700000 ? Buffer.from(i.jpeg, 'base64') : null;
+  if (!f || f.file_type !== 'pdf' || !jpeg || jpeg[0] !== 0xff || jpeg[1] !== 0xd8) return { success: false };
+  db.storeThumbnail(f.id, jpeg);
+  return { success: true };
 }, NO_DB));
 // Index des lieux et documents joints.
 ipcMain.handle('places:index', safe(() => ({ success: true, places: db.gen.placeIndex() }), NO_DB));

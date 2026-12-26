@@ -63,6 +63,9 @@ Pour chaque photo, un fichier `.xmp` est écrit **à côté** (jamais dans l'ima
 - **Garde-fous** : aucun écrasement ; une photo accompagnée d'une fiche `.xmp` d'un autre logiciel n'est pas renommée.
 - **Actes** : `acts` et `act_people`. Un fichier classé comme acte sort du fil de photos et de la recherche de visages, sans être déplacé. L'acte est joint à chaque personne citée (`documents`) ; seules les personnes concernées figurent dans son nom, pas les témoins.
 
+- **PDF** : dans `afiles` avec `file_type = 'pdf'`, jamais parmi les photos. Tant qu'il n'est pas classé, un PDF n'apparaît que dans les propositions. Ses pages sont dessinées à l'affichage (`src/lib/pdf.ts`) ; la première sert de vignette.
+- **Fichiers hors bibliothèque** : un acte ajouté seul est rattaché à l'album interne `#documents`, qui n'est ni affiché ni analysé.
+
 ## Doublons
 
 L'empreinte SHA-256 de chaque photo est calculée en arrière-plan (après un scan, et au démarrage pour les photos déjà connues). Préférences → « Doublons exacts » liste les copies identiques ; rien n'est supprimé automatiquement.

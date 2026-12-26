@@ -7,7 +7,7 @@ const { randomUUID } = require('crypto');
 const { tr } = require('./i18n.cjs');
 const { parseDate } = require('./fuzzyDate.cjs');
 const xmp = require('./xmp.cjs');
-const { actLabels } = require('./acts.cjs');
+const { actLabels, whereFor } = require('./acts.cjs');
 
 const MAX_NAME = 120;        // longueur du nom, hors extension
 const MAX_PATH = 250;        // Windows s'arrête à 260 pour tout le chemin ; on garde de la place pour une fiche .xmp à côté
@@ -79,7 +79,7 @@ function createRenamer(db, { fsImpl = fs, sidecarMove = xmp.moveSidecar, acts = 
 
   // ─── Ce que l'on sait des photos ───────────────────────────────────────────
   function load(ids) {
-    const scope = ids ? 'WHERE f.id IN (SELECT value FROM json_each(@ids))' : '';
+    const scope = ids ? 'WHERE f.id IN (SELECT value FROM json_each(@ids))' : `WHERE ${whereFor('all')}`;
     const only = (col) => (ids ? `AND ${col} IN (SELECT value FROM json_each(@ids))` : '');
     const arg = ids ? { ids: JSON.stringify(ids) } : {};
     const all = (sql) => db.prepare(sql).all(arg);

@@ -370,6 +370,10 @@ export const api = {
   renameApply: (items: { id: number; to: string }[], options: RenameOptions): Promise<{ success: boolean; error?: string; batch: string; renamed: number; errors: { name: string; error: string }[] }> =>
     inv('files:rename-apply', { items, options }),
   renameUndo: (batch: string): Promise<{ success: boolean; error?: string; restored: number; errors: { name: string; error: string }[] }> => inv('files:rename-undo', batch),
+  actAddFiles: (): Promise<{ success: boolean; ids: number[]; errors: string[]; error?: string }> => inv('acts:add-files'),
+  pdfData: (fileId: number): Promise<{ success: boolean; data?: Uint8Array }> => inv('files:pdf-data', fileId),
+  documentPdfData: (id: string): Promise<{ success: boolean; data?: Uint8Array }> => inv('documents:pdf-data', id),
+  storePdfThumb: (id: number, jpeg: string): Promise<{ success: boolean }> => inv('files:store-pdf-thumb', { id, jpeg }),
   actCounts: (): Promise<{ success: boolean; acts: number; todo: number; suggest: number }> => inv('acts:counts'),
   actGet: (fileId: number): Promise<{ success: boolean; act: ActInfo | null }> => inv('acts:get', fileId),
   actKnown: (type: ActType, people: string[]): Promise<{ success: boolean; date?: string | null; place?: string | null }> => inv('acts:known', { type, people }),

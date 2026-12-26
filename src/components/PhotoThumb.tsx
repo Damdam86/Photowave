@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
+import { pdfThumb } from "@/lib/pdf";
 
 // Cache de miniatures borné : une bibliothèque de 20 000 photos ne doit pas tenir toutes ses miniatures en mémoire.
 const MAX_CACHED = 800;
@@ -12,13 +13,13 @@ function remember(id: number, b64: string) {
   while (cache.size > MAX_CACHED) cache.delete(cache.keys().next().value as number);
 }
 
-/** Miniature (base64 JPEG) depuis le cache, sinon depuis l'application. */
+/** Miniature (base64 JPEG) depuis le cache, sinon depuis l'application ; pour un PDF jamais affiché, sa première page. */
 export function getThumb(id: number): Promise<string | null> {
   const hit = cache.get(id);
   if (hit) { remember(id, hit); return Promise.resolve(hit); }
   let p = inflight.get(id);
   if (!p) {
-    p = api.getThumbnail(id).then((b64) => { if (b64) remember(id, b64); return b64; }).catch(() => null).finally(() => inflight.delete(id));
+    p = api.getThumbnail(id).then((b64) => b64 ?? pdfThumb(id)).then((b64) => { if (b64) remember(id, b64); return b64; }).catch(() => null).finally(() => inflight.delete(id));
     inflight.set(id, p);
   }
   return p;

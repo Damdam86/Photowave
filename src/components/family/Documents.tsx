@@ -7,14 +7,15 @@ import { FileText, Paperclip, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { AiActReader } from './AiActReader';
+import { pdfPage } from '@/lib/pdf';
 
 const invoke = (channel: string, ...args: unknown[]) => window.electronAPI!.invoke(channel, ...args);
 interface Doc { id: string; label: string; ext: string; size: number; isImage: boolean; missing: boolean }
 const fmtSize = (n: number) => (n > 1048576 ? tr("{0} Mo", (n / 1048576).toFixed(1)) : tr("{0} Ko", Math.max(1, Math.round(n / 1024))));
 
-function Thumb({ id }: { id: string }) {
+function Thumb({ id, pdf }: { id: string; pdf: boolean }) {
   const [src, setSrc] = useState('');
-  useEffect(() => { if (!id) return; let off = false; invoke('documents:thumb', id).then((r) => { if (!off && r?.success) setSrc(`data:image/png;base64,${r.png}`); }).catch(() => {}); return () => { off = true; }; }, [id]);
+  useEffect(() => { if (!id) return; let off = false; if (pdf) { pdfPage({ document: id }, 1, 160).then((p) => { if (!off && p) setSrc(`data:image/jpeg;base64,${p.jpeg}`); }).catch(() => {}); return () => { off = true; }; } invoke('documents:thumb', id).then((r) => { if (!off && r?.success) setSrc(`data:image/png;base64,${r.png}`); }).catch(() => {}); return () => { off = true; }; }, [id, pdf]);
   return src ? <img src={src} alt="" className="h-10 w-10 object-cover rounded" /> : <FileText size={18} className="text-muted-foreground" />;
 }
 
@@ -49,7 +50,7 @@ export function Documents({ targetType, targetId, count, onChanged, title = tr("
           {docs.length === 0 && <li className="text-xs text-muted-foreground">{tr("Aucun document.")}</li>}
           {docs.map((d) => (
             <li key={d.id} className="flex items-center gap-2 text-sm">
-              <Thumb id={d.isImage ? d.id : ''} />
+              <Thumb id={!d.missing && (d.isImage || d.ext === 'pdf') ? d.id : ''} pdf={d.ext === 'pdf'} />
               <button type="button" disabled={d.missing} onClick={() => openDoc(d)} className="hover:text-brand text-left truncate disabled:opacity-60" title={d.missing ? tr("Fichier déplacé ou supprimé") : tr("Ouvrir avec le programme par défaut")}>{d.label}</button>
               <span className="text-xs text-muted-foreground">{d.missing ? tr("introuvable") : fmtSize(d.size)}</span>
               {d.isImage && !d.missing && (

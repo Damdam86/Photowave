@@ -15,12 +15,13 @@ import { PhotoThumb, getThumb, forgetThumb } from "@/components/PhotoThumb";
 import { toast } from "sonner";
 import {
   FolderOpen, RefreshCw, Star, Tag, Users, MapPin, X, Sparkles, Plus, Grid3X3, Grid2X2, Rows3,
-  ZoomIn, ZoomOut, Maximize, Play, Pause, RotateCcw, RotateCw, CalendarClock, FilePen, ScrollText, Undo2, ChevronLeft, ChevronRight, Wand2, AlertTriangle, PartyPopper, ScanFace,
+  ZoomIn, ZoomOut, Maximize, Play, Pause, RotateCcw, RotateCw, CalendarClock, FilePen, ScrollText, Undo2, ChevronDown, ChevronLeft, ChevronUp, ChevronRight, Wand2, AlertTriangle, PartyPopper, ScanFace,
 } from "lucide-react";
 import { api, Album, LibraryFile, FileMetadata, FaceTag, VirtualAlbum, SmartRule, Facets, PersonOnFile, LifeEventInfo, Person, ActView } from "@/lib/api";
 import { describeRule } from "@/lib/smartRule";
 import { ActDetails } from "@/components/ActDetails";
 import { actSummary } from "@/lib/acts";
+import { closePdf, pdfPage } from "@/lib/pdf";
 
 const PAGE_SIZE = 120;
 const SLIDE_MS = 4000;
@@ -125,6 +126,8 @@ export default function Library({ acts = false }: { acts?: boolean }) {
   // Visionneuse
   const [previewItem, setPreviewItem] = useState<LibraryFile | null>(null);
   const [previewImages, setPreviewImages] = useState<Record<number, string>>({});
+  // PDF ouvert dans la visionneuse : page affichée, nombre de pages, échec éventuel
+  const [pdf, setPdf] = useState<{ page: number; pages: number; image: string | null; error: boolean }>({ page: 1, pages: 0, image: null, error: false });
   const [previewThumb, setPreviewThumb] = useState<string | null>(null);
   const [zoom, setZoom] = useState(1);
   // Étiquetage des visages sur la grande photo : le calque suit exactement l'image (position, taille, zoom, déplacement).
@@ -445,7 +448,16 @@ export default function Library({ acts = false }: { acts?: boolean }) {
   const backToPhotos = async (ids: number[]) => {
     const r = await api.actRemove(ids);
     if (!r.success) { toast.error(r.error || tr("Erreur")); return; }
-    toast.success(tr("{0} {0|fichier est|fichiers sont} dans vos photos", ids.length));
+    toast.success(tr("{0} {0|fichier retiré|fichiers retirés} des actes", ids.length));
+    afterActs();
+  };
+  const addActFiles = async () => {
+    const r = await api.actAddFiles();
+    if (!r.success) { toast.error(r.error || tr("Erreur")); return; }
+    if (r.errors.length) toast.error(tr("{0} {0|fichier n'a pas pu être ajouté|fichiers n'ont pas pu être ajoutés} : {1}", r.errors.length, r.errors.slice(0, 3).join(', ')));
+    if (!r.ids.length) return;
+    toast.success(tr("{0} {0|document ajouté|documents ajoutés}", r.ids.length), { duration: 8000, ...(r.ids.length === 1 ? { action: { label: tr("Décrire…"), onClick: () => setActIds(r.ids) } } : {}) });
+    setActView('todo');
     afterActs();
   };
   /** Classe tout de suite (un geste suffit pour nettoyer le fil) ; la description vient quand on veut. */
@@ -512,7 +524,7 @@ export default function Library({ acts = false }: { acts?: boolean }) {
   // ─── Visionneuse ───────────────────────────────────────────────────────────
 
   const openViewer = (file: LibraryFile) => { setPreviewItem(file); };
-  const closeViewer = () => { setPreviewItem(null); setPlaying(false); setTagMode(false); setZoom(1); setPan({ x: 0, y: 0 }); if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {}); };
+  const closeViewer = () => { closePdf(); setPreviewItem(null); setPlaying(false); setTagMode(false); setZoom(1); setPan({ x: 0, y: 0 }); if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {}); };
 
   const stepViewer = useCallback((dir: 1 | -1) => {
     if (!previewItem) return false;
@@ -537,7 +549,7 @@ export default function Library({ acts = false }: { acts?: boolean }) {
     if (!previewItem) return;
     let cancelled = false;
     const load = (id: number) => {
-      if (previewImages[id]) return;
+      if (previewImages[id] || displayed.find(f => f.id === id)?.file_type === 'pdf') return;
       api.getPreview(id).then(b64 => {
         if (cancelled || !b64) return;
         setPreviewImages(prev => ({ ...Object.fromEntries(Object.entries(prev).slice(-4)), [id]: b64 }));
@@ -548,6 +560,18 @@ export default function Library({ acts = false }: { acts?: boolean }) {
     if (displayed[i + 1]) load(displayed[i + 1].id);
     return () => { cancelled = true; };
   }, [previewItem?.id, previewImages[previewItem?.id ?? -1]]);
+
+  const isPdf = previewItem?.file_type === 'pdf';
+  useEffect(() => { setPdf({ page: 1, pages: 0, image: null, error: false }); }, [previewItem?.id]);
+  useEffect(() => {
+    if (!previewItem || !isPdf) return;
+    let cancelled = false;
+    pdfPage({ file: previewItem.id }, pdf.page, 2400, true)
+      .then(p => { if (!cancelled) setPdf(s => (p ? { ...s, pages: p.pages, image: p.jpeg } : { ...s, error: true })); })
+      .catch(() => { if (!cancelled) setPdf(s => ({ ...s, error: true })); });
+    return () => { cancelled = true; };
+  }, [previewItem?.id, isPdf, pdf.page]);
+  const turnPage = (dir: 1 | -1) => { setZoom(1); setPan({ x: 0, y: 0 }); setPdf(s => ({ ...s, page: Math.min(Math.max(1, s.page + dir), s.pages || 1) })); };
 
   // Diaporama
   useEffect(() => {
@@ -579,19 +603,21 @@ export default function Library({ acts = false }: { acts?: boolean }) {
         case 'ArrowRight': e.preventDefault(); stepViewer(1); break;
         case 'ArrowLeft': e.preventDefault(); stepViewer(-1); break;
         case ' ': e.preventDefault(); setPlaying(p => !p); break;
-        case 'r': e.preventDefault(); rotate([previewItem.id], 1); break;
-        case 'R': e.preventDefault(); rotate([previewItem.id], -1); break;
+        case 'PageDown': if (isPdf) { e.preventDefault(); turnPage(1); } break;
+        case 'PageUp': if (isPdf) { e.preventDefault(); turnPage(-1); } break;
+        case 'r': if (isPdf) break; e.preventDefault(); rotate([previewItem.id], 1); break;
+        case 'R': if (isPdf) break; e.preventDefault(); rotate([previewItem.id], -1); break;
         case 'f': e.preventDefault(); toggleFullscreen(); break;
         case '+': case '=': e.preventDefault(); zoomBy(1.4); break;
         case '-': e.preventDefault(); zoomBy(1 / 1.4); break;
         case '0': e.preventDefault(); setZoom(1); setPan({ x: 0, y: 0 }); break;
-        case 't': case 'T': e.preventDefault(); setTagMode(t => !t); break;
+        case 't': case 'T': if (isPdf) break; e.preventDefault(); setTagMode(t => !t); break;
         case 'n': case 'N': e.preventDefault(); setShowFaceBoxes(v => !v); break;
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [previewItem, stepViewer]);
+  }, [previewItem, stepViewer, isPdf]);
 
   // ─── Rendu ─────────────────────────────────────────────────────────────────
 
@@ -606,10 +632,10 @@ export default function Library({ acts = false }: { acts?: boolean }) {
     if (imgRef.current) ro.observe(imgRef.current);
     window.addEventListener('resize', measureImg);
     return () => { ro.disconnect(); window.removeEventListener('resize', measureImg); };
-  }, [previewItem?.id, previewImages, previewThumb, measureImg]);
+  }, [previewItem?.id, previewImages, previewThumb, pdf.image, measureImg]);
   useEffect(() => { setTagMode(false); }, [previewItem?.id]);
 
-  const viewerSrc = previewItem ? (previewImages[previewItem.id] || previewThumb) : null;
+  const viewerSrc = previewItem ? (isPdf ? pdf.image || previewThumb : previewImages[previewItem.id] || previewThumb) : null;
   const viewerIndex = previewItem ? displayed.findIndex(f => f.id === previewItem.id) : -1;
   const toSavedItem = (f: LibraryFile) => ({
     id: String(f.id), name: f.name, ext: f.file_type, kind: 'image' as const, width: f.width, height: f.height,
@@ -617,7 +643,7 @@ export default function Library({ acts = false }: { acts?: boolean }) {
     exif: f.e_make ? { Make: f.e_make, Model: f.e_model } : undefined,
   });
 
-  if (albumsLoaded && albums.length === 0 && !loading) {
+  if (albumsLoaded && albums.length === 0 && !loading && !acts) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-background">
         <div className="text-center space-y-6 max-w-md">
@@ -666,10 +692,17 @@ export default function Library({ acts = false }: { acts?: boolean }) {
                 </SelectContent>
               </Select>
             )}
-            <Button onClick={handleAddLibrary} variant="outline" size="sm">
-              <Plus className="w-4 h-4 mr-2" />
-              {tr("Ajouter un dossier")}
-            </Button>
+            {acts ? (
+              <Button onClick={addActFiles} variant="outline" size="sm" title={tr("PDF ou images, où qu'ils soient sur l'ordinateur. Ils restent à leur place.")}>
+                <Plus className="w-4 h-4 mr-2" />
+                {tr("Ajouter des documents…")}
+              </Button>
+            ) : (
+              <Button onClick={handleAddLibrary} variant="outline" size="sm">
+                <Plus className="w-4 h-4 mr-2" />
+                {tr("Ajouter un dossier")}
+              </Button>
+            )}
             {currentAlbumId && !scopeAll && (
               <Button onClick={handleRescan} variant="ghost" size="sm">
                 <RefreshCw className="w-4 h-4 mr-2" />
@@ -779,14 +812,14 @@ export default function Library({ acts = false }: { acts?: boolean }) {
             {([['acts', tr("Tous ({0})", actCounts.acts)], ['todo', tr("À décrire ({0})", actCounts.todo)], ['suggest', tr("Peut-être des actes ({0})", actCounts.suggest)]] as [ActView, string][]).map(([v, label]) => (
               <Button key={v} size="sm" variant={actView === v ? 'default' : 'outline'} aria-pressed={actView === v} onClick={() => { setSelectedIds(new Set()); setActView(v); }}>{label}</Button>
             ))}
-            {actView === 'suggest' && <p className="basis-full text-sm text-muted-foreground">{tr("Ces fichiers ressemblent à des actes d'après leur nom, leur dossier ou parce qu'ils sont joints à une fiche. Sélectionnez ceux qui en sont : ils quitteront vos photos.")}</p>}
+            {actView === 'suggest' && <p className="basis-full text-sm text-muted-foreground">{tr("Les PDF de vos dossiers, et les images qui ressemblent à des actes d'après leur nom, leur dossier ou parce qu'elles sont jointes à une fiche. Sélectionnez ceux qui en sont.")}</p>}
           </div>
         )}
 
         {/* Grille */}
         {displayed.length === 0 && !loading && (
           <div className="card-dark rounded-xl border border-dashed border-border p-12 text-center text-muted-foreground">
-            {acts && !hasActiveFilters ? (actView === 'acts' ? tr("Aucun acte pour l'instant. Dans la bibliothèque, sélectionnez vos actes puis « C'est un acte » : ils viendront ici et quitteront vos photos.") : actView === 'todo' ? tr("Tous vos actes sont décrits.") : tr("Rien ne ressemble à un acte parmi vos photos."))
+            {acts && !hasActiveFilters ? (actView === 'acts' ? tr("Aucun acte pour l'instant. Ajoutez des PDF ou des images avec le bouton ci-dessus, ou sélectionnez vos actes dans la bibliothèque puis « C'est un acte ».") : actView === 'todo' ? tr("Tous vos actes sont décrits.") : tr("Rien ne ressemble à un acte parmi vos photos."))
               : undatedMode ? tr("Toutes vos photos ont une date. Bravo !")
               : noPeopleMode ? tr("Toutes vos photos ont une personne identifiée. Bravo !")
               : eventId ? tr("Aucune photo n’est encore rattachée à cet événement.")
@@ -912,8 +945,10 @@ export default function Library({ acts = false }: { acts?: boolean }) {
               </SelectContent>
             </Select>
             )}
+            {!files.some(f => f.file_type === 'pdf' && selectedIds.has(f.id)) && (<>
             <Button size="sm" variant="ghost" className="h-8 w-8 p-0" title={tr("Tourner à gauche")} aria-label={tr("Tourner à gauche")} onClick={() => rotate(Array.from(selectedIds), -1)}><RotateCcw className="w-4 h-4" /></Button>
             <Button size="sm" variant="ghost" className="h-8 w-8 p-0" title={tr("Tourner à droite")} aria-label={tr("Tourner à droite")} onClick={() => rotate(Array.from(selectedIds), 1)}><RotateCw className="w-4 h-4" /></Button>
+            </>)}
             {!acts && (
               <>
                 <Button size="sm" variant="ghost" className="h-8 gap-1" onClick={openEventDialog}>
@@ -934,8 +969,8 @@ export default function Library({ acts = false }: { acts?: boolean }) {
               </Button>
             )}
             {acts && (
-              <Button size="sm" variant="ghost" className="h-8 gap-1" onClick={() => backToPhotos(Array.from(selectedIds))}>
-                <Undo2 className="w-4 h-4" />{actView === 'suggest' ? tr("Ce sont des photos") : tr("Remettre dans les photos")}
+              <Button size="sm" variant="ghost" className="h-8 gap-1" title={tr("Les photos reviennent dans le fil. Aucun fichier n'est supprimé ni déplacé.")} onClick={() => backToPhotos(Array.from(selectedIds))}>
+                <Undo2 className="w-4 h-4" />{actView === 'suggest' ? tr("Pas un acte") : tr("Retirer des actes")}
               </Button>
             )}
             <Button size="sm" variant="ghost" className="h-8 gap-1" onClick={() => navigate('/tools?tab=rename', { state: { ids: Array.from(selectedIds) } })}>
@@ -1048,6 +1083,7 @@ export default function Library({ acts = false }: { acts?: boolean }) {
                     <div className="text-center text-white">
                       <div className="text-4xl font-bold mb-2">{previewItem.file_type.toUpperCase()}</div>
                       <div className="text-lg">{previewItem.name}</div>
+                      {isPdf && <div className="mt-2 text-sm text-white/70">{pdf.error ? tr("Ce PDF ne peut pas être affiché : il est protégé, abîmé ou introuvable.") : tr("Chargement…")}</div>}
                     </div>
                   )}
 
@@ -1074,16 +1110,24 @@ export default function Library({ acts = false }: { acts?: boolean }) {
 
                   {/* Barre d'outils de la visionneuse */}
                   <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex items-center gap-1 rounded-full bg-black/60 px-2 py-1 text-white" role="toolbar" aria-label={tr("Outils de la visionneuse")}>
+                    {isPdf ? (<>
+                      <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-white hover:bg-white/20 hover:text-white" disabled={pdf.page <= 1} title={tr("Page précédente (Page préc.)")} aria-label={tr("Page précédente")} onClick={() => turnPage(-1)}><ChevronUp className="w-4 h-4" /></Button>
+                      <span className="text-xs text-center tabular-nums whitespace-nowrap" aria-live="polite">{tr("Page {0} sur {1}", pdf.page, pdf.pages || '…')}</span>
+                      <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-white hover:bg-white/20 hover:text-white" disabled={pdf.page >= pdf.pages} title={tr("Page suivante (Page suiv.)")} aria-label={tr("Page suivante")} onClick={() => turnPage(1)}><ChevronDown className="w-4 h-4" /></Button>
+                    </>) : (<>
                     <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-white hover:bg-white/20 hover:text-white" title={tr("Tourner à gauche (Maj+R)")} aria-label={tr("Tourner à gauche")} onClick={() => rotate([previewItem.id], -1)}><RotateCcw className="w-4 h-4" /></Button>
                     <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-white hover:bg-white/20 hover:text-white" title={tr("Tourner à droite (R)")} aria-label={tr("Tourner à droite")} onClick={() => rotate([previewItem.id], 1)}><RotateCw className="w-4 h-4" /></Button>
+                    </>)}
                     <span className="w-px h-4 bg-white/30 mx-1" />
                     <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-white hover:bg-white/20 hover:text-white" title={tr("Zoom arrière (−)")} aria-label={tr("Zoom arrière")} onClick={() => zoomBy(1 / 1.4)}><ZoomOut className="w-4 h-4" /></Button>
                     <span className="text-xs w-12 text-center tabular-nums whitespace-nowrap">{Math.round(zoom * 100)} %</span>
                     <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-white hover:bg-white/20 hover:text-white" title={tr("Zoom avant (+)")} aria-label={tr("Zoom avant")} onClick={() => zoomBy(1.4)}><ZoomIn className="w-4 h-4" /></Button>
                     <span className="w-px h-4 bg-white/30 mx-1" />
+                    {!isPdf && (<>
                     <Button variant="ghost" size="sm" aria-pressed={tagMode} className={`h-8 px-2 gap-1 text-xs text-white hover:bg-white/20 hover:text-white ${tagMode ? 'bg-white/25' : ''}`} title={tr("Tagger un visage sur la photo (T)")} aria-label={tr("Tagger un visage sur la photo")} onClick={() => setTagMode(t => !t)}><ScanFace className="w-4 h-4" />{tr("Tagger")}</Button>
                     <Button variant="ghost" size="sm" aria-pressed={showFaceBoxes} className={`h-8 w-8 p-0 text-white hover:bg-white/20 hover:text-white ${showFaceBoxes ? 'bg-white/25' : ''}`} title={tr("Afficher les noms sur la photo (N)")} aria-label={tr("Afficher les noms sur la photo")} onClick={() => setShowFaceBoxes(v => !v)}><Users className="w-4 h-4" /></Button>
                     <span className="w-px h-4 bg-white/30 mx-1" />
+                    </>)}
                     <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-white hover:bg-white/20 hover:text-white" title={playing ? tr("Arrêter le diaporama (Espace)") : tr("Lancer le diaporama (Espace)")} aria-label={playing ? tr("Arrêter le diaporama") : tr("Lancer le diaporama")} onClick={() => setPlaying(p => !p)}>
                       {playing ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
                     </Button>
@@ -1102,12 +1146,14 @@ export default function Library({ acts = false }: { acts?: boolean }) {
                       {previewItem.width && previewItem.height && ` • ${previewItem.width}×${previewItem.height}`}
                     </p>
                     <div className="flex items-center gap-2 mt-1">
+                      {acts ? previewItem.act_date && <p className="text-sm text-muted-foreground">{previewItem.act_date}</p> : (<>
                       {previewItem.taken_date && (
                         <p className="text-sm text-muted-foreground">{previewItem.date_text || new Date(previewItem.taken_date).toLocaleString(LOCALE)}</p>
                       )}
                       <Button variant="ghost" size="sm" className="h-6 px-2 text-xs gap-1" onClick={() => { setDateValue(previewItem.date_text || (previewItem.taken_date ? new Date(previewItem.taken_date).toLocaleDateString('fr-FR') : '')); setSelectedIds(new Set()); setDateOpen(true); }}>
                         <CalendarClock className="w-3 h-3" />{tr("Dater")}
                       </Button>
+                      </>)}
                       <Button variant="ghost" size="sm" className="h-6 px-2 text-xs gap-1" onClick={() => (acts && actView !== 'suggest' ? setActIds([previewItem.id]) : void setAside([previewItem.id]))}>
                         <ScrollText className="w-3 h-3" />{acts && actView !== 'suggest' ? tr("Décrire l'acte") : tr("C'est un acte")}
                       </Button>
@@ -1142,7 +1188,7 @@ export default function Library({ acts = false }: { acts?: boolean }) {
                     <QuickActions item={toSavedItem(previewItem)} onUpdate={updatePreviewItem} availablePeople={facets.people} />
                   </div>
 
-                  {viewerSrc && (
+                  {viewerSrc && !isPdf && (
                     <div className="p-6 border-t border-border">
                       <h4 className="font-semibold mb-3 flex items-center gap-2 text-sm">
                         <Users className="w-4 h-4 text-brand" />
