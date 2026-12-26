@@ -24,7 +24,9 @@ describe("installeur : configuration", () => {
   });
 
   it("publie sur GitHub Releases (pour les mises à jour automatiques) avec des noms de fichiers stables pour le site", () => {
-    expect(cfg.publish[0]).toMatchObject({ provider: "github", owner: "Damdam86", repo: "photowave" });
+    // Le workflow Release impose le dépôt où il tourne : ce peut être la copie (« fork ») d'un contributeur.
+    const [owner, repo] = (process.env.DEPOT_TELECHARGEMENTS || pkg.repository.url.match(/github\.com\/(.+?)\.git$/)[1]).split("/");
+    expect(cfg.publish[0]).toMatchObject({ provider: "github", owner, repo });
     expect(cfg.artifactName).not.toContain("${version}");   // lien permanent depuis le site
     expect(cfg.artifactName).toContain("${os}");
   });
@@ -34,6 +36,7 @@ describe("installeur : configuration", () => {
     expect(excluded("win")).toMatch(/darwin/); expect(excluded("win")).toMatch(/linux/); expect(excluded("win")).not.toMatch(/win32/);
     expect(excluded("mac")).toMatch(/win32/); expect(excluded("mac")).toMatch(/linux/); expect(excluded("mac")).not.toMatch(/darwin/);
     expect(excluded("linux")).toMatch(/win32/); expect(excluded("linux")).toMatch(/darwin/); expect(excluded("linux")).not.toMatch(/linux\//);
+    expect(excluded("linux")).toMatch(/providers_\{cuda,tensorrt\}/);   // accélération NVIDIA : 335 Mo inutiles
   });
 
   it("dependencies = uniquement ce que le processus principal charge à l'exécution (le reste est dans l'interface empaquetée par Vite)", () => {

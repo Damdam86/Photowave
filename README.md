@@ -6,9 +6,9 @@
 
 Vos photos de famille et votre généalogie dans un seul logiciel : gratuit, open source, et entièrement sur votre ordinateur.
 
-[Site web](https://photowave-nexus-app.lovable.app) · [Télécharger](https://github.com/Damdam86/photowave/releases/latest) · [Guide d'installation](docs/INSTALLATION.md) · [Contribuer](CONTRIBUTING.md)
+[Site web](https://photowave-nexus-app.lovable.app) · [Télécharger](https://github.com/Damdam86/Photowave/releases/latest) · [Guide d'installation](docs/INSTALLATION.md) · [Contribuer](CONTRIBUTING.md)
 
-[![CI](https://github.com/Damdam86/photowave/actions/workflows/ci.yml/badge.svg)](https://github.com/Damdam86/photowave/actions/workflows/ci.yml)
+[![CI](https://github.com/Damdam86/Photowave/actions/workflows/ci.yml/badge.svg)](https://github.com/Damdam86/Photowave/actions/workflows/ci.yml)
 [![Licence AGPL-3.0](https://img.shields.io/badge/licence-AGPL--3.0-c23b22)](LICENSE)
 
 <picture>
@@ -22,10 +22,10 @@ Vos photos de famille et votre généalogie dans un seul logiciel : gratuit, ope
 
 | Système | Fichier | Installation |
 |---|---|---|
-| **Windows** 10 / 11 | [`PhotoWave-Nexus-win-x64.exe`](https://github.com/Damdam86/photowave/releases/latest/download/PhotoWave-Nexus-win-x64.exe) | Double-clic, sans droits administrateur |
-| **macOS** (puce Apple) | [`PhotoWave-Nexus-mac-arm64.dmg`](https://github.com/Damdam86/photowave/releases/latest/download/PhotoWave-Nexus-mac-arm64.dmg) | À glisser dans *Applications* |
-| **macOS** (Intel) | [`PhotoWave-Nexus-mac-x64.dmg`](https://github.com/Damdam86/photowave/releases/latest/download/PhotoWave-Nexus-mac-x64.dmg) | À glisser dans *Applications* |
-| **Linux** | [`PhotoWave-Nexus-linux-x86_64.AppImage`](https://github.com/Damdam86/photowave/releases/latest/download/PhotoWave-Nexus-linux-x86_64.AppImage) | À rendre exécutable, puis double-clic |
+| **Windows** 10 / 11 | [`PhotoWave-Nexus-win-x64.exe`](https://github.com/Damdam86/Photowave/releases/latest/download/PhotoWave-Nexus-win-x64.exe) | Double-clic, sans droits administrateur |
+| **macOS** (puce Apple) | [`PhotoWave-Nexus-mac-arm64.dmg`](https://github.com/Damdam86/Photowave/releases/latest/download/PhotoWave-Nexus-mac-arm64.dmg) | À glisser dans *Applications* |
+| **macOS** (Intel) | [`PhotoWave-Nexus-mac-x64.dmg`](https://github.com/Damdam86/Photowave/releases/latest/download/PhotoWave-Nexus-mac-x64.dmg) | À glisser dans *Applications* |
+| **Linux** | [`PhotoWave-Nexus-linux-x86_64.AppImage`](https://github.com/Damdam86/Photowave/releases/latest/download/PhotoWave-Nexus-linux-x86_64.AppImage) | À rendre exécutable, puis double-clic |
 
 > **Un avertissement s'affiche au premier lancement.** Les installeurs ne sont pas encore signés. Sous Windows : *Informations complémentaires*, puis *Exécuter quand même*. Le [guide](docs/INSTALLATION.md) détaille chaque système.
 
@@ -74,8 +74,8 @@ Pas de compte et pas de serveur : tout est dans une base SQLite, dans votre doss
 Les coups de main sont bienvenus, même sans programmer : signaler un problème, tester sur Mac ou Linux, proposer une idée.
 
 ```bash
-git clone https://github.com/Damdam86/photowave.git
-cd photowave
+git clone https://github.com/Damdam86/Photowave.git
+cd Photowave
 npm ci
 npm run electron:dev
 ```

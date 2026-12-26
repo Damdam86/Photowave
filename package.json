@@ -10,7 +10,7 @@
   "author": {
     "name": "Damien Cohen"
   },
-  "homepage": "https://github.com/Damdam86/photowave",
+  "homepage": "https://github.com/Damdam86/Photowave",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
@@ -126,9 +126,9 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Damdam86/photowave.git"
+    "url": "git+https://github.com/Damdam86/Photowave.git"
   },
   "bugs": {
-    "url": "https://github.com/Damdam86/photowave/issues"
+    "url": "https://github.com/Damdam86/Photowave/issues"
   }
 }

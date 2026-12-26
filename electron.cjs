@@ -17,7 +17,7 @@ const createGeneArtService = require('./geneart/service.cjs');
 const { sanitizeBaseName, applyRenamePattern, uniquePathInDir, toIdList } = require('./fsSafe.cjs');
 const isDev = process.env.NODE_ENV === 'development';
 const SMOKE = process.argv.includes('--smoke-test');   // vérification automatique d'un installeur (CI)
-const ISSUES_URL = 'https://github.com/Damdam86/photowave/issues/new';
+const ISSUES_URL = 'https://github.com/Damdam86/Photowave/issues/new';
 
 process.env.PHOTOBRIDGE_USER_DATA = app.getPath('userData');
 
@@ -1112,7 +1112,7 @@ ipcMain.handle('places:geocode', async (e, ids) => {
   try {
     const wanted = new Set((Array.isArray(ids) ? ids : []).filter(isId).slice(0, 60));
     const missing = db.gen.lifeMap().missingPlaces.filter((p) => wanted.has(p.id));
-    const g = require('./geocode.cjs').createGeocoder({ userAgent: `PhotoWave-Nexus/${app.getVersion()} (https://github.com/Damdam86/photowave)` });
+    const g = require('./geocode.cjs').createGeocoder({ userAgent: `PhotoWave-Nexus/${app.getVersion()} (https://github.com/Damdam86/Photowave)` });
     const results = await g.lookup(missing, { onProgress: (done, total) => { try { e.sender.send('places:geocode-progress', { done, total }); } catch (_) { /* fenêtre fermée */ } } });
     return { success: true, results };
   } catch (err) { return { success: false, error: err.message }; }
@@ -1409,7 +1409,7 @@ app.whenReady().then(() => {
   if (SMOKE) { runSmokeTest(); return; }
   // Fond de carte OpenStreetMap : sa politique d'usage demande de s'identifier (User-Agent et Referer). Seules les tuiles de cette adresse sont concernées.
   require('electron').session.defaultSession.webRequest.onBeforeSendHeaders({ urls: ['https://tile.openstreetmap.org/*'] }, (details, cb) => {
-    cb({ requestHeaders: { ...details.requestHeaders, 'User-Agent': `PhotoWave-Nexus/${app.getVersion()} (https://github.com/Damdam86/photowave)`, Referer: 'https://github.com/Damdam86/photowave' } });
+    cb({ requestHeaders: { ...details.requestHeaders, 'User-Agent': `PhotoWave-Nexus/${app.getVersion()} (https://github.com/Damdam86/Photowave)`, Referer: 'https://github.com/Damdam86/Photowave' } });
   });
   createWindow();
   updater().startAutomatic();

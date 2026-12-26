@@ -2,7 +2,7 @@
 
 Aucun serveur, aucune base de données, aucun compte : on télécharge, on installe, on ouvre. La bibliothèque (SQLite) est intégrée à l'application.
 
-Téléchargez le fichier de votre système sur la page **[Releases](https://github.com/Damdam86/photowave/releases/latest)** (section « Assets »).
+Téléchargez le fichier de votre système sur la page **[Releases](https://github.com/Damdam86/Photowave/releases/latest)** (section « Assets »).
 
 ## Windows 10 / 11
 
