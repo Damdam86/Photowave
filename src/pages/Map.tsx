@@ -1,3 +1,4 @@
+import { tr } from "@/lib/i18n";
 import { useEffect, useState, useMemo } from "react";
 import { MapContainer, TileLayer, Marker, Popup, useMap } from "react-leaflet";
 import L from "leaflet";
@@ -108,7 +109,7 @@ export default function MapPage() {
     return (
       <div className="flex items-center justify-center h-[60vh] text-muted-foreground">
         <MapPin className="h-5 w-5 mr-2 animate-pulse" />
-        Chargement de la carte…
+        {tr("Chargement de la carte…")}
       </div>
     );
   }
@@ -117,8 +118,8 @@ export default function MapPage() {
     return (
       <div className="flex flex-col items-center justify-center h-[60vh] gap-4 text-muted-foreground">
         <MapPin className="h-16 w-16 opacity-20" />
-        <p className="text-lg font-medium">Aucune photo géolocalisée</p>
-        <p className="text-sm">Les photos avec données GPS apparaîtront sur la carte.</p>
+        <p className="text-lg font-medium">{tr("Aucune photo géolocalisée")}</p>
+        <p className="text-sm">{tr("Les photos avec données GPS apparaîtront sur la carte.")}</p>
       </div>
     );
   }
@@ -130,17 +131,17 @@ export default function MapPage() {
         <div>
           <h1 className="text-lg font-bold text-foreground flex items-center gap-2">
             <MapPin className="h-5 w-5 text-brand" />
-            Carte GPS
+            {tr("Carte GPS")}
           </h1>
           <p className="text-sm text-muted-foreground mt-1">
-            {files.length} photo{files.length !== 1 ? "s" : ""} · {familyMarkers.length} lieux famille
+            {tr("{0} photo{1} · {2} lieux famille", files.length, files.length !== 1 ? "s" : "", familyMarkers.length)}
           </p>
         </div>
 
         <div className="flex gap-2">
           <div className="card-dark rounded-xl p-3 text-sm flex-1">
             <div className="flex items-center gap-1.5 text-muted-foreground mb-1">
-              <ImageIcon className="h-3 w-3" /><span className="text-[10px]">Photos GPS</span>
+              <ImageIcon className="h-3 w-3" /><span className="text-[10px]">{tr("Photos GPS")}</span>
             </div>
             <p className="text-xl font-bold text-foreground">{files.length}</p>
           </div>
@@ -150,7 +151,7 @@ export default function MapPage() {
             style={{ border: `1px solid ${showFamily ? 'hsl(var(--brand))' : 'hsl(var(--border))'}` }}
           >
             <div className="flex items-center gap-1.5 text-muted-foreground mb-1">
-              <Users className="h-3 w-3" /><span className="text-[10px]">Famille</span>
+              <Users className="h-3 w-3" /><span className="text-[10px]">{tr("Famille")}</span>
             </div>
             <p className="text-xl font-bold" style={{ color: showFamily ? 'hsl(var(--brand))' : 'hsl(var(--foreground))' }}>
               {familyMarkers.length}
@@ -162,10 +163,10 @@ export default function MapPage() {
         {familyMarkers.length > 0 && (
           <div className="flex flex-col gap-1 text-[10px] text-muted-foreground">
             <div className="flex items-center gap-1.5">
-              <div className="w-2.5 h-2.5 rounded-full bg-green-500 shrink-0" />Naissance
+              <div className="w-2.5 h-2.5 rounded-full bg-green-500 shrink-0" />{tr("Naissance")}
             </div>
             <div className="flex items-center gap-1.5">
-              <div className="w-2.5 h-2.5 rounded-full bg-red-500 shrink-0" />Décès
+              <div className="w-2.5 h-2.5 rounded-full bg-red-500 shrink-0" />{tr("Décès")}
             </div>
           </div>
         )}
@@ -185,7 +186,7 @@ export default function MapPage() {
             </div>
           ))}
           {files.length > 30 && (
-            <p className="text-xs text-muted-foreground text-center py-2">+ {files.length - 30} autres</p>
+            <p className="text-xs text-muted-foreground text-center py-2">{tr("+ {0} autres", files.length - 30)}</p>
           )}
         </div>
       </div>
@@ -229,7 +230,7 @@ export default function MapPage() {
                 <div style={{ minWidth: 130 }}>
                   <p style={{ fontWeight: 700, fontSize: 13 }}>{m.name}</p>
                   <p style={{ fontSize: 11, color: m.type === 'birth' ? '#4ade80' : '#f87171', marginTop: 2 }}>
-                    {m.type === 'birth' ? '✦ Naissance' : '† Décès'}
+                    {m.type === 'birth' ? tr("✦ Naissance") : tr("† Décès")}
                     {m.year ? ` ${m.year}` : ''}
                   </p>
                   {m.place && <p style={{ fontSize: 11, color: "#888", marginTop: 2 }}>{m.place}</p>}

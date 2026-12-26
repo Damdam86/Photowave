@@ -1,6 +1,7 @@
 // « Aller à… » (Ctrl+K ou ⌘K) : on tape un nom (sans accents, « st » pour « saint ») et on saute à la personne ;
 // on peut aussi lancer n'importe quel outil sans chercher dans les menus. Comme dans les logiciels de généalogie, tout est au clavier.
 
+import { tr } from "@/lib/i18n";
 import React, { useEffect, useMemo, useState } from 'react';
 import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 import { User } from 'lucide-react';
@@ -27,12 +28,12 @@ export function CommandPalette({ open, onOpenChange, people, commands, onPick }:
   const run = (fn: () => void) => { onOpenChange(false); window.setTimeout(fn, 60); };
 
   return (
-    <CommandDialog open={open} onOpenChange={onOpenChange} shouldFilter={false} title="Aller à…" description="Chercher une personne ou lancer un outil">
-      <CommandInput value={q} onValueChange={setQ} placeholder="Nom d'une personne, ou une action (acte, lieux, export…)" aria-label="Aller à" />
-      <CommandList aria-label="Résultats">
-        {matches.length === 0 && cmds.length === 0 && <CommandEmpty>Personne ni outil ne correspond à « {q} ».</CommandEmpty>}
+    <CommandDialog open={open} onOpenChange={onOpenChange} shouldFilter={false} title={tr("Aller à…")} description={tr("Chercher une personne ou lancer un outil")}>
+      <CommandInput value={q} onValueChange={setQ} placeholder={tr("Nom d'une personne, ou une action (acte, lieux, export…)")} aria-label={tr("Aller à")} />
+      <CommandList aria-label={tr("Résultats")}>
+        {matches.length === 0 && cmds.length === 0 && <CommandEmpty>{tr("Personne ni outil ne correspond à « {0} ».", q)}</CommandEmpty>}
         {matches.length > 0 && (
-          <CommandGroup heading="Personnes">
+          <CommandGroup heading={tr("Personnes")}>
             {matches.map((p) => (
               <CommandItem key={p.label} value={`p-${p.label}`} onSelect={() => run(() => onPick(p.label))}>
                 <User className="mr-2 h-4 w-4 text-muted-foreground" /><span>{p.label}</span>
@@ -42,7 +43,7 @@ export function CommandPalette({ open, onOpenChange, people, commands, onPick }:
           </CommandGroup>
         )}
         {cmds.length > 0 && (
-          <CommandGroup heading="Actions et outils">
+          <CommandGroup heading={tr("Actions et outils")}>
             {cmds.map((c) => (
               <CommandItem key={c.id} value={`c-${c.id}`} onSelect={() => run(c.run)}>
                 {c.icon && <span className="mr-2 text-muted-foreground">{c.icon}</span>}<span>{c.label}</span>

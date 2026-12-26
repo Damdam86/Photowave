@@ -1,3 +1,4 @@
+const { tr } = require('./i18n.cjs');
 const Database = require('better-sqlite3');
 const path = require('path');
 const os = require('os');
@@ -359,7 +360,7 @@ function getFileById(fileId) {
 
 /** Date saisie par l'utilisateur (millisecondes) pour des photos scannées ou sans date fiable. */
 function setTakenDate(fileIds, ms) {
-  if (!Number.isFinite(ms)) throw new Error('Date invalide');
+  if (!Number.isFinite(ms)) throw new Error(tr("Date invalide"));
   const up = db.prepare("UPDATE afiles SET taken_date = ?, date_source = 'user' WHERE id = ?");
   db.transaction(() => fileIds.forEach((id) => up.run(ms, id)))();
   return fileIds.length;
@@ -432,7 +433,7 @@ function rewriteFaceTags(transform) {
 /** Retrouve UNE personne par son nom ; refuse si plusieurs homonymes (il faut alors passer par l'identifiant). */
 function soleByName(name) {
   const ids = gen.findByName(name);
-  if (ids.length > 1) throw new Error(`Plusieurs personnes s'appellent « ${name} » : utilisez la fiche personne pour les distinguer`);
+  if (ids.length > 1) throw new Error(tr("Plusieurs personnes s'appellent « {0} » : utilisez la fiche personne pour les distinguer", name));
   return ids[0] || null;
 }
 
@@ -446,7 +447,7 @@ function addPerson(name) {
 
 function renamePerson(oldName, newName) {
   const trimmed = newName.trim();
-  if (!trimmed) throw new Error('Le nom ne peut pas être vide');
+  if (!trimmed) throw new Error(tr("Le nom ne peut pas être vide"));
   const id = soleByName(oldName);
   if (!id) return;
   db.transaction(() => {
@@ -459,7 +460,7 @@ function deletePerson(name) {
   const id = soleByName(name);
   if (!id) return;
   if (gen.isInTree(id)) {
-    throw new Error("Cette personne fait partie de l'arbre généalogique : retirez-la de l'arbre avant de la supprimer");
+    throw new Error(tr("Cette personne fait partie de l'arbre généalogique : retirez-la de l'arbre avant de la supprimer"));
   }
   db.transaction(() => {
     gen.deletePerson(id);
@@ -470,9 +471,9 @@ function deletePerson(name) {
 /** Renommage par identifiant (fiable avec des homonymes). Met aussi à jour les zones de visages portant l'ancien nom. */
 function renamePersonById(id, newName) {
   const trimmed = String(newName || '').trim();
-  if (!trimmed) throw new Error('Le nom ne peut pas être vide');
+  if (!trimmed) throw new Error(tr("Le nom ne peut pas être vide"));
   const old = gen.getPerson(id);
-  if (!old) throw new Error('Personne introuvable');
+  if (!old) throw new Error(tr("Personne introuvable"));
   db.transaction(() => {
     gen.updatePerson(id, { name: trimmed });
     rewriteFaceTags(tags => tags.map(t => t.person === old.name ? { ...t, person: trimmed } : t));
@@ -482,7 +483,7 @@ function renamePersonById(id, newName) {
 /** Suppression complète par identifiant : fiche, relations, liens photo et zones de visages. */
 function deletePersonById(id) {
   const old = gen.getPerson(id);
-  if (!old) throw new Error('Personne introuvable');
+  if (!old) throw new Error(tr("Personne introuvable"));
   const sameName = gen.findByName(old.name).length;
   db.transaction(() => {
     gen.deletePerson(id);
@@ -580,7 +581,7 @@ function countFiles(filter) {
 
 function createValb(name, rule = null) {
   const r = normalizeRule(rule);
-  if (rule && !r) throw new Error("La règle de l'album est vide");
+  if (rule && !r) throw new Error(tr("La règle de l'album est vide"));
   const info = db.prepare('INSERT INTO valbums (name, rule) VALUES (?, ?)').run(name.trim(), r ? JSON.stringify(r) : null);
   return { id: info.lastInsertRowid, name: name.trim(), file_count: r ? countFiles(ruleToFilter(r)) : 0, created_at: Math.floor(Date.now() / 1000), rule: r };
 }
@@ -658,7 +659,7 @@ function listTags() {
 
 function renameTag(oldName, newName) {
   const trimmed = newName.trim();
-  if (!trimmed) throw new Error('Le nom du tag ne peut pas être vide');
+  if (!trimmed) throw new Error(tr("Le nom du tag ne peut pas être vide"));
   db.prepare('UPDATE atags SET name = ? WHERE name = ?').run(trimmed, oldName);
 }
 

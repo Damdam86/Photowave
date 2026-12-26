@@ -1,6 +1,7 @@
 // Fiche détaillée d'une personne (application de bureau) : autres noms, événements de vie, unions.
 // Les données vivent dans la base SQLite ; les dates acceptent « vers 1950 », « juin 1975 », « entre 1940 et 1945 »…
 
+import { tr } from "@/lib/i18n";
 import React, { useCallback, useEffect, useState } from 'react';
 import { Pencil, Trash2, Plus, Check, X, UserRound, CalendarClock, Heart, Images, BookMarked, ClipboardList, ListPlus } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
@@ -16,15 +17,15 @@ type NameRow = { id: string; kind: string; given: string | null; surname: string
 type EventRow = { id: string; person_id: string; event_type: string; event_date: string | null; place_label: string | null; description: string | null; role: string | null; owner_name: string; participants: number };
 type UnionRow = { id: string; kind: string; start_date: string | null; end_date: string | null; place: string | null; partner_name: string };
 
-const NAME_KINDS = ['naissance', 'mariage', 'alias', 'surnom', 'religieux'];
+const NAME_KINDS = [tr("naissance"), tr("mariage"), 'alias', tr("surnom"), tr("religieux")];
 const EVENT_TYPES = ['baptism', 'marriage', 'residence', 'occupation', 'military', 'migration', 'education', 'burial', 'other'];
 const EVENT_LABELS: Record<string, string> = {
-  birth: 'Naissance', death: 'Décès', baptism: 'Baptême', christening: 'Baptême', marriage: 'Mariage', residence: 'Résidence',
-  occupation: 'Profession', military: 'Service militaire', migration: 'Migration', emigration: 'Émigration', immigration: 'Immigration',
-  education: 'Études', burial: 'Inhumation', cremation: 'Crémation', other: 'Autre', census: 'Recensement', graduation: 'Diplôme',
-  'birth-registration': 'Déclaration de naissance', 'death-registration': 'Déclaration de décès',
+  birth: tr("Naissance"), death: tr("Décès"), baptism: tr("Baptême"), christening: tr("Baptême"), marriage: tr("Mariage"), residence: tr("Résidence"),
+  occupation: tr("Profession"), military: tr("Service militaire"), migration: tr("Migration"), emigration: tr("Émigration"), immigration: tr("Immigration"),
+  education: tr("Études"), burial: tr("Inhumation"), cremation: tr("Crémation"), other: tr("Autre"), census: tr("Recensement"), graduation: tr("Diplôme"),
+  'birth-registration': tr("Déclaration de naissance"), 'death-registration': tr("Déclaration de décès"),
 };
-const UNION_KINDS: Record<string, string> = { marriage: 'Mariage', partnership: 'Union libre', pacs: 'PACS', other: 'Autre' };
+const UNION_KINDS: Record<string, string> = { marriage: tr("Mariage"), partnership: tr("Union libre"), pacs: 'PACS', other: tr("Autre") };
 const labelOf = (t: string) => EVENT_LABELS[t] ?? t;
 
 const invoke = (channel: string, ...args: unknown[]) => window.electronAPI!.invoke(channel, ...args);
@@ -63,14 +64,14 @@ export function PersonRecords({ personId, personName }: { personId: string; pers
 
   const run = async (channel: string, payload: unknown, ok?: string) => {
     const res = await invoke(channel, payload);
-    if (res?.success === false) { toast.error(res.error || 'Action impossible'); return false; }
+    if (res?.success === false) { toast.error(res.error || tr("Action impossible")); return false; }
     if (ok) toast.success(ok);
     await reload();
     return true;
   };
 
   // ── Autres noms ──
-  const [nameForm, setNameForm] = useState({ kind: 'naissance', given: '', surname: '' });
+  const [nameForm, setNameForm] = useState({ kind: tr("naissance"), given: '', surname: '' });
   const addName = async () => {
     if (!nameForm.given.trim() && !nameForm.surname.trim()) return;
     if (await run('genealogy:name-add', { personId, name: nameForm })) setNameForm({ ...nameForm, given: '', surname: '' });
@@ -89,30 +90,30 @@ export function PersonRecords({ personId, personName }: { personId: string; pers
   const saveUnion = async () => {
     if (!editUnion) return;
     const { id, kind, start_date, end_date, place } = editUnion;
-    if (await run('genealogy:union-update', { id, patch: { kind, start_date, end_date, place } }, 'Union enregistrée')) setEditUnion(null);
+    if (await run('genealogy:union-update', { id, patch: { kind, start_date, end_date, place } }, tr("Union enregistrée"))) setEditUnion(null);
   };
 
   const small = 'h-8 text-sm';
   return (
-    <div className="space-y-3" data-testid="person-records" aria-label={`Fiche détaillée de ${personName}`}>
-      <Section icon={<ClipboardList size={13} className="text-brand" />} title="Journal de recherches">
+    <div className="space-y-3" data-testid="person-records" aria-label={tr("Fiche détaillée de {0}", personName)}>
+      <Section icon={<ClipboardList size={13} className="text-brand" />} title={tr("Journal de recherches")}>
         <PersonResearch personId={personId} />
       </Section>
-      <Section icon={<ListPlus size={13} className="text-brand" />} title="Rubriques personnelles">
+      <Section icon={<ListPlus size={13} className="text-brand" />} title={tr("Rubriques personnelles")}>
         <CustomFields personId={personId} />
       </Section>
-      <Section icon={<BookMarked size={13} className="text-brand" />} title="Sources de la fiche">
-        <p className="text-xs text-muted-foreground mb-1">D'où viennent les informations sur {personName.split(' ')[0]} (naissance, décès, filiation…) ?</p>
-        <Citations targetType="person" targetId={personId} label="Sources" count={citeCounts.person} onChanged={reload} />
-        <Documents targetType="person" targetId={personId} count={docCounts.person} onChanged={reload} title="Actes et documents" />
+      <Section icon={<BookMarked size={13} className="text-brand" />} title={tr("Sources de la fiche")}>
+        <p className="text-xs text-muted-foreground mb-1">{tr("D'où viennent les informations sur {0} (naissance, décès, filiation…) ?", personName.split(' ')[0])}</p>
+        <Citations targetType="person" targetId={personId} label={tr("Sources")} count={citeCounts.person} onChanged={reload} />
+        <Documents targetType="person" targetId={personId} count={docCounts.person} onChanged={reload} title={tr("Actes et documents")} />
       </Section>
-      <Section icon={<UserRound size={13} className="text-brand" />} title="Autres noms">
-        {names.length === 0 && <p className="text-xs text-muted-foreground mb-2">Nom de naissance, nom d'épouse, surnom…</p>}
+      <Section icon={<UserRound size={13} className="text-brand" />} title={tr("Autres noms")}>
+        {names.length === 0 && <p className="text-xs text-muted-foreground mb-2">{tr("Nom de naissance, nom d'épouse, surnom…")}</p>}
         <ul className="space-y-1 mb-2">
           {names.map((n) => (
             <li key={n.id} className="flex items-center justify-between text-sm">
-              <span><span className="text-muted-foreground text-xs mr-2">{n.kind}</span>{[n.given, n.surname].filter(Boolean).join(' ')}</span>
-              <button className="text-muted-foreground hover:text-destructive" title="Supprimer"
+              <span><span className="text-muted-foreground text-xs mr-2">{tr(n.kind ?? "")}</span>{[n.given, n.surname].filter(Boolean).join(' ')}</span>
+              <button className="text-muted-foreground hover:text-destructive" title={tr("Supprimer")}
                       onClick={() => run('genealogy:name-remove', n.id)}><Trash2 size={13} /></button>
             </li>
           ))}
@@ -122,20 +123,20 @@ export function PersonRecords({ personId, personName }: { personId: string; pers
                   className="h-8 rounded-md border border-input bg-background px-2 text-sm">
             {NAME_KINDS.map((k) => <option key={k} value={k}>{k}</option>)}
           </select>
-          <Input className={`${small} w-28`} placeholder="Prénom" value={nameForm.given} onChange={(e) => setNameForm({ ...nameForm, given: e.target.value })} />
-          <Input className={`${small} w-28`} placeholder="Nom" value={nameForm.surname} onChange={(e) => setNameForm({ ...nameForm, surname: e.target.value })} />
-          <Button size="sm" variant="outline" className="h-8 px-2" onClick={addName} title="Ajouter"><Plus size={14} /></Button>
+          <Input className={`${small} w-28`} placeholder={tr("Prénom")} value={nameForm.given} onChange={(e) => setNameForm({ ...nameForm, given: e.target.value })} />
+          <Input className={`${small} w-28`} placeholder={tr("Nom")} value={nameForm.surname} onChange={(e) => setNameForm({ ...nameForm, surname: e.target.value })} />
+          <Button size="sm" variant="outline" className="h-8 px-2" onClick={addName} title={tr("Ajouter")}><Plus size={14} /></Button>
         </div>
       </Section>
 
-      <Section icon={<CalendarClock size={13} className="text-brand" />} title="Événements de vie">
-        {events.length === 0 && <p className="text-xs text-muted-foreground mb-2">Baptême, résidence, métier, service militaire…</p>}
+      <Section icon={<CalendarClock size={13} className="text-brand" />} title={tr("Événements de vie")}>
+        {events.length === 0 && <p className="text-xs text-muted-foreground mb-2">{tr("Baptême, résidence, métier, service militaire…")}</p>}
         <ul className="space-y-1.5 mb-3">
           {events.map((e) => (
             <li key={e.id} className="text-sm flex items-start justify-between gap-2">
               <div className="min-w-0">
                 <span className="font-medium">{labelOf(e.event_type)}</span>
-                {e.role && <span className="ml-1.5 rounded bg-brand/15 text-brand px-1.5 py-0.5 text-[10px]">{e.role} · chez {e.owner_name}</span>}
+                {e.role && <span className="ml-1.5 rounded bg-brand/15 text-brand px-1.5 py-0.5 text-[10px]">{tr("{0} · chez {1}", tr(e.role), e.owner_name)}</span>}
                 {e.event_date && <span className="text-muted-foreground"> · {e.event_date}</span>}
                 {e.place_label && <span className="text-muted-foreground"> · {e.place_label}</span>}
                 {e.description && <p className="text-xs text-muted-foreground whitespace-pre-line">{e.description}</p>}
@@ -145,16 +146,16 @@ export function PersonRecords({ personId, personName }: { personId: string; pers
               </div>
               <div className="flex gap-1.5 shrink-0 items-center">
                 {(photoCounts[e.id] ?? 0) > 0 && (
-                  <button className="flex items-center gap-1 text-xs text-brand hover:underline" title="Voir les photos de cet événement"
+                  <button className="flex items-center gap-1 text-xs text-brand hover:underline" title={tr("Voir les photos de cet événement")}
                           onClick={() => navigate(`/library?event=${e.id}`)}><Images size={12} />{photoCounts[e.id]}</button>
                 )}
                 {e.role ? (
-                  <button className="text-muted-foreground hover:text-destructive" title="Me retirer de cet événement" aria-label="Retirer cette personne de l'événement"
+                  <button className="text-muted-foreground hover:text-destructive" title={tr("Me retirer de cet événement")} aria-label={tr("Retirer cette personne de l'événement")}
                           onClick={() => run('genealogy:event-person-remove', { eventId: e.id, personId })}><X size={13} /></button>
                 ) : (<>
-                <button className="text-muted-foreground hover:text-foreground" title="Modifier"
+                <button className="text-muted-foreground hover:text-foreground" title={tr("Modifier")}
                         onClick={() => setEv({ id: e.id, event_type: e.event_type, event_date: e.event_date ?? '', place_label: e.place_label ?? '', description: e.description ?? '' })}><Pencil size={13} /></button>
-                <button className="text-muted-foreground hover:text-destructive" title="Supprimer"
+                <button className="text-muted-foreground hover:text-destructive" title={tr("Supprimer")}
                         onClick={() => run('genealogy:event-delete', e.id)}><Trash2 size={13} /></button>
                 </>)}
               </div>
@@ -163,38 +164,38 @@ export function PersonRecords({ personId, personName }: { personId: string; pers
         </ul>
         <div className="space-y-1.5">
           <div className="flex gap-1.5">
-            <Input className={`${small} w-36`} list="pw-event-types" value={ev.event_type} placeholder="Type"
+            <Input className={`${small} w-36`} list="pw-event-types" value={ev.event_type} placeholder={tr("Type")}
                    onChange={(e) => setEv({ ...ev, event_type: e.target.value })} />
             <datalist id="pw-event-types">{EVENT_TYPES.map((t) => <option key={t} value={t}>{labelOf(t)}</option>)}</datalist>
-            <Input className={small} value={ev.event_date} placeholder="Date (ex. vers 1950)" onChange={(e) => setEv({ ...ev, event_date: e.target.value })} />
+            <Input className={small} value={ev.event_date} placeholder={tr("Date (ex. vers 1950)")} onChange={(e) => setEv({ ...ev, event_date: e.target.value })} />
           </div>
           <div className="flex gap-1.5">
-            <PlaceInput value={ev.place_label} placeholder="Lieu" onChange={(t) => setEv((o) => ({ ...o, place_label: t }))} />
-            <Input className={small} value={ev.description} placeholder="Détail" onChange={(e) => setEv({ ...ev, description: e.target.value })} />
-            <Button size="sm" variant="outline" className="h-8 px-2" onClick={saveEvent} title={ev.id ? 'Enregistrer' : 'Ajouter'}>
+            <PlaceInput value={ev.place_label} placeholder={tr("Lieu")} onChange={(t) => setEv((o) => ({ ...o, place_label: t }))} />
+            <Input className={small} value={ev.description} placeholder={tr("Détail")} onChange={(e) => setEv({ ...ev, description: e.target.value })} />
+            <Button size="sm" variant="outline" className="h-8 px-2" onClick={saveEvent} title={ev.id ? tr("Enregistrer") : tr("Ajouter")}>
               {ev.id ? <Check size={14} /> : <Plus size={14} />}
             </Button>
-            {ev.id && <Button size="sm" variant="ghost" className="h-8 px-2" onClick={() => setEv(emptyEvent)} title="Annuler"><X size={14} /></Button>}
+            {ev.id && <Button size="sm" variant="ghost" className="h-8 px-2" onClick={() => setEv(emptyEvent)} title={tr("Annuler")}><X size={14} /></Button>}
           </div>
         </div>
       </Section>
 
-      <Section icon={<Heart size={13} className="text-brand" />} title="Unions">
-        {unions.length === 0 && <p className="text-xs text-muted-foreground">Aucune union. Ajoutez une relation « conjoint(e) » depuis l'arbre.</p>}
+      <Section icon={<Heart size={13} className="text-brand" />} title={tr("Unions")}>
+        {unions.length === 0 && <p className="text-xs text-muted-foreground">{tr("Aucune union. Ajoutez une relation « conjoint(e) » depuis l'arbre.")}</p>}
         <ul className="space-y-2">
           {unions.map((u) => (editUnion?.id === u.id ? (
             <li key={u.id} className="space-y-1.5 text-sm">
-              <div className="font-medium">avec {u.partner_name}</div>
+              <div className="font-medium">{tr("avec {0}", u.partner_name)}</div>
               <div className="flex gap-1.5">
                 <select value={editUnion.kind} onChange={(e) => setEditUnion({ ...editUnion, kind: e.target.value })}
                         className="h-8 rounded-md border border-input bg-background px-2 text-sm">
                   {Object.entries(UNION_KINDS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
                 </select>
-                <Input className={small} placeholder="Début (ex. 1975)" value={editUnion.start_date ?? ''} onChange={(e) => setEditUnion({ ...editUnion, start_date: e.target.value })} />
-                <Input className={small} placeholder="Fin (divorce, décès…)" value={editUnion.end_date ?? ''} onChange={(e) => setEditUnion({ ...editUnion, end_date: e.target.value })} />
+                <Input className={small} placeholder={tr("Début (ex. 1975)")} value={editUnion.start_date ?? ''} onChange={(e) => setEditUnion({ ...editUnion, start_date: e.target.value })} />
+                <Input className={small} placeholder={tr("Fin (divorce, décès…)")} value={editUnion.end_date ?? ''} onChange={(e) => setEditUnion({ ...editUnion, end_date: e.target.value })} />
               </div>
               <div className="flex gap-1.5">
-                <PlaceInput placeholder="Lieu" value={editUnion.place ?? ''} onChange={(t) => setEditUnion((o) => (o ? { ...o, place: t } : o))} />
+                <PlaceInput placeholder={tr("Lieu")} value={editUnion.place ?? ''} onChange={(t) => setEditUnion((o) => (o ? { ...o, place: t } : o))} />
                 <Button size="sm" variant="outline" className="h-8 px-2" onClick={saveUnion}><Check size={14} /></Button>
                 <Button size="sm" variant="ghost" className="h-8 px-2" onClick={() => setEditUnion(null)}><X size={14} /></Button>
               </div>
@@ -206,7 +207,7 @@ export function PersonRecords({ personId, personName }: { personId: string; pers
                 <span className="text-muted-foreground"> · {UNION_KINDS[u.kind] ?? u.kind}
                   {u.start_date && ` · ${u.start_date}`}{u.end_date && ` → ${u.end_date}`}{u.place && ` · ${u.place}`}</span>
               </div>
-              <button className="text-muted-foreground hover:text-foreground" title="Modifier" onClick={() => setEditUnion(u)}><Pencil size={13} /></button>
+              <button className="text-muted-foreground hover:text-foreground" title={tr("Modifier")} onClick={() => setEditUnion(u)}><Pencil size={13} /></button>
             </li>
           )))}
         </ul>

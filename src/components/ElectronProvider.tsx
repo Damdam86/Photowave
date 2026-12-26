@@ -1,3 +1,4 @@
+import { tr } from "@/lib/i18n";
 import { createContext, useContext, useEffect, useState, ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -50,7 +51,7 @@ export function ElectronProvider({ children }: ElectronProviderProps) {
 
         // Import events
         window.electronAPI.on('import-folder', (folderPath: string) => {
-          toast.info(`Importing from folder: ${folderPath}`);
+          toast.info(tr("Import du dossier : {0}", folderPath));
           // Trigger folder import
           window.dispatchEvent(new CustomEvent('photobridge:import-folder', { 
             detail: { folderPath } 
@@ -58,7 +59,7 @@ export function ElectronProvider({ children }: ElectronProviderProps) {
         });
 
         window.electronAPI.on('import-files', (filePaths: string[]) => {
-          toast.info(`Importing ${filePaths.length} files`);
+          toast.info(tr("Import de {0} fichiers", filePaths.length));
           // Trigger file import
           window.dispatchEvent(new CustomEvent('photobridge:import-files', { 
             detail: { filePaths } 
@@ -90,20 +91,20 @@ export function ElectronProvider({ children }: ElectronProviderProps) {
       // Listen for file watcher events
       window.addEventListener('photobridge:newfile', (event: any) => {
         const { filePath, file } = event.detail;
-        toast.success(`New photo detected: ${filePath}`);
+        toast.success(tr("Nouvelle photo détectée : {0}", filePath));
         // Trigger library refresh
         window.dispatchEvent(new CustomEvent('photobridge:refresh-library'));
       });
 
       window.addEventListener('photobridge:removedfile', (event: any) => {
         const { filePath } = event.detail;
-        toast.info(`Photo removed: ${filePath}`);
+        toast.info(tr("Photo retirée : {0}", filePath));
         window.dispatchEvent(new CustomEvent('photobridge:refresh-library'));
       });
 
       window.addEventListener('photobridge:changedfile', (event: any) => {
         const { filePath } = event.detail;
-        toast.info(`Photo updated: ${filePath}`);
+        toast.info(tr("Photo mise à jour : {0}", filePath));
         window.dispatchEvent(new CustomEvent('photobridge:refresh-library'));
       });
 

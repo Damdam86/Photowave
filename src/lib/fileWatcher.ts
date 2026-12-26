@@ -1,3 +1,4 @@
+import { tr } from "@/lib/i18n";
 import { getDB } from './database';
 import { toast } from 'sonner';
 
@@ -89,14 +90,14 @@ export class FileWatcher {
         .on('change', (filePath: string) => this.handleFileChanged(filePath))
         .on('error', (error: Error) => {
           console.error('File watcher error:', error);
-          toast.error('File watcher error: ' + error.message);
+          toast.error(tr("Erreur de surveillance du dossier : ") + error.message);
         });
 
       this.isActive = true;
-      toast.success(`Watching ${this.watchedPaths.size} folder(s) for changes`);
+      toast.success(tr("{0} dossier(s) surveillé(s)", this.watchedPaths.size));
     } catch (error) {
       console.error('Failed to start file watcher:', error);
-      toast.error('Failed to start file watcher');
+      toast.error(tr("La surveillance des dossiers n’a pas démarré"));
     }
   }
 
@@ -124,7 +125,7 @@ export class FileWatcher {
         if (file) {
           // Process the file similar to how we process dropped files
           // This would integrate with the existing import logic
-          toast.success(`New photo detected: ${path?.basename(filePath) || filePath}`);
+          toast.success(tr("Nouvelle photo détectée : {0}", path?.basename(filePath) || filePath));
           
           // Trigger a library refresh event
           window.dispatchEvent(new CustomEvent('photobridge:newfile', { 
@@ -133,7 +134,7 @@ export class FileWatcher {
         }
     } catch (error) {
       console.error('Error processing new file:', error);
-      toast.error(`Failed to process new file: ${path.basename(filePath)}`);
+      toast.error(tr("Nouveau fichier non traité : {0}", path.basename(filePath)));
     }
   }
 
@@ -145,7 +146,7 @@ export class FileWatcher {
     try {
       // Remove from database if it exists
       // This would need to be implemented in the database class
-      toast.info(`Photo removed: ${path?.basename(filePath) || filePath}`);
+      toast.info(tr("Photo retirée : {0}", path?.basename(filePath) || filePath));
       
       // Trigger a library refresh event
       window.dispatchEvent(new CustomEvent('photobridge:removedfile', { 
@@ -163,7 +164,7 @@ export class FileWatcher {
 
     try {
       // Re-process the changed file
-      toast.info(`Photo updated: ${path?.basename(filePath) || filePath}`);
+      toast.info(tr("Photo mise à jour : {0}", path?.basename(filePath) || filePath));
       
       // Trigger a library refresh event
       window.dispatchEvent(new CustomEvent('photobridge:changedfile', { 

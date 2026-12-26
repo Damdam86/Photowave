@@ -1,5 +1,6 @@
 // Dates dans les calendriers d'époque : équivalent grégorien d'une date saisie, et convertisseur entre calendriers.
 
+import { tr } from "@/lib/i18n";
 import React, { useEffect, useState } from 'react';
 import { CalendarDays, Copy } from 'lucide-react';
 import { toast } from 'sonner';
@@ -9,7 +10,7 @@ import { weekdayOfText } from '@/lib/history';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 
 const invoke = (channel: string, ...args: unknown[]) => window.electronAPI!.invoke(channel, ...args);
-const CAL_LABEL: Record<string, string> = { republicain: 'calendrier républicain', julien: 'calendrier julien', hebreu: 'calendrier hébraïque' };
+const CAL_LABEL: Record<string, string> = { republicain: tr("calendrier républicain"), julien: tr("calendrier julien"), hebreu: tr("calendrier hébraïque") };
 
 /** Sous un champ de date : « = 9 novembre 1799 (grégorien) » quand la date est saisie dans un autre calendrier. */
 export function DateHint({ text }: { text: string }) {
@@ -22,17 +23,17 @@ export function DateHint({ text }: { text: string }) {
   }, [text]);
   const day = weekdayOfText(text);
   if (!info) return day ? <p className="text-[11px] text-muted-foreground mt-1">{day}</p> : null;
-  return <p className="text-[11px] text-muted-foreground mt-1" aria-live="polite">{CAL_LABEL[info.calendar]} · équivaut au <strong className="text-foreground">{info.gregorian}</strong> (grégorien)</p>;
+  return <p className="text-[11px] text-muted-foreground mt-1" aria-live="polite">{tr("{0} · équivaut au", CAL_LABEL[info.calendar])}{" "}<strong className="text-foreground">{info.gregorian}</strong>{" "}{tr("(grégorien)")}</p>;
 }
 
-const GREG_MONTHS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+const GREG_MONTHS = [tr("janvier"), tr("février"), tr("mars"), tr("avril"), tr("mai"), tr("juin"), tr("juillet"), tr("août"), tr("septembre"), tr("octobre"), tr("novembre"), tr("décembre")];
 const MONTHS: Record<string, string[]> = {
   gregorien: GREG_MONTHS,
   julien: GREG_MONTHS,
-  republicain: ['vendémiaire', 'brumaire', 'frimaire', 'nivôse', 'pluviôse', 'ventôse', 'germinal', 'floréal', 'prairial', 'messidor', 'thermidor', 'fructidor', 'jours complémentaires'],
-  hebreu: ['nissan', 'iyar', 'sivan', 'tamouz', 'av', 'elloul', 'tishri', 'hechvan', 'kislev', 'tevet', 'chevat', 'adar (adar I)', 'adar II'],
+  republicain: [tr("vendémiaire"), tr("brumaire"), tr("frimaire"), tr("nivôse"), tr("pluviôse"), tr("ventôse"), tr("germinal"), tr("floréal"), tr("prairial"), tr("messidor"), tr("thermidor"), tr("fructidor"), tr("jours complémentaires")],
+  hebreu: [tr("nissan"), tr("iyar"), tr("sivan"), tr("tamouz"), tr("av"), tr("elloul"), tr("tishri"), tr("hechvan"), tr("kislev"), tr("tevet"), tr("chevat"), tr("adar (adar I)"), tr("adar II")],
 };
-const CALS = [['gregorien', 'Grégorien'], ['julien', 'Julien'], ['republicain', 'Républicain'], ['hebreu', 'Hébraïque']] as const;
+const CALS = [['gregorien', tr("Grégorien")], ['julien', tr("Julien")], ['republicain', tr("Républicain")], ['hebreu', tr("Hébraïque")]] as const;
 type Result = { ok: boolean; error?: string; gregorien?: Out; julien?: Out; republicain?: Out | null; hebreu?: Out };
 type Out = { text: string };
 
@@ -52,40 +53,40 @@ export function DateConverter({ open, onOpenChange }: { open: boolean; onOpenCha
     return () => { cancelled = true; };
   }, [open, cal, d, m, y]);
 
-  const copy = (text: string) => { navigator.clipboard?.writeText(text).then(() => toast.success('Copié : collez-le dans un champ de date')).catch(() => toast.error('Copie impossible')); };
+  const copy = (text: string) => { navigator.clipboard?.writeText(text).then(() => toast.success(tr("Copié : collez-le dans un champ de date"))).catch(() => toast.error(tr("Copie impossible"))); };
   const rows: [string, string, string | undefined, string | undefined][] = res?.ok ? [
-    ['Grégorien', 'gregorien', res.gregorien?.text, res.gregorien?.text],
-    ['Julien', 'julien', res.julien?.text, res.julien ? `${res.julien.text} (julien)` : undefined],
-    ['Républicain', 'republicain', res.republicain?.text ?? undefined, res.republicain?.text],
-    ['Hébraïque', 'hebreu', res.hebreu?.text, res.hebreu?.text],
+    [tr("Grégorien"), 'gregorien', res.gregorien?.text, res.gregorien?.text],
+    [tr("Julien"), 'julien', res.julien?.text, res.julien ? tr("{0} (julien)", res.julien.text) : undefined],
+    [tr("Républicain"), 'republicain', res.republicain?.text ?? undefined, res.republicain?.text],
+    [tr("Hébraïque"), 'hebreu', res.hebreu?.text, res.hebreu?.text],
   ] : [];
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-lg">
-        <DialogHeader><DialogTitle className="flex items-center gap-2"><CalendarDays size={16} />Convertisseur de dates</DialogTitle></DialogHeader>
-        <DialogDescription>Un acte du 18 brumaire an VIII, une date hébraïque, une date julienne d'avant 1582 : saisissez-la telle qu'elle est écrite, lisez-la dans les autres calendriers.</DialogDescription>
-        <div className="grid grid-cols-[1fr_72px_1.4fr_88px] gap-2 items-end">
-          <label className="text-xs space-y-1">Calendrier
-            <select className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm" value={cal} onChange={(e) => { setCal(e.target.value); setM('1'); }} aria-label="Calendrier de la date saisie">
+        <DialogHeader><DialogTitle className="flex items-center gap-2"><CalendarDays size={16} />{tr("Convertisseur de dates")}</DialogTitle></DialogHeader>
+        <DialogDescription>{tr("Un acte du 18 brumaire an VIII, une date hébraïque, une date julienne d'avant 1582 : saisissez-la telle qu'elle est écrite, lisez-la dans les autres calendriers.")}</DialogDescription>
+        <div className="grid grid-cols-[1.5fr_60px_1.3fr_84px] gap-2 items-end">
+          <label className="text-xs space-y-1">{tr("Calendrier")}
+            <select className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm" value={cal} onChange={(e) => { setCal(e.target.value); setM('1'); }} aria-label={tr("Calendrier de la date saisie")}>
               {CALS.map(([k, v]) => <option key={k} value={k}>{v}</option>)}
             </select>
           </label>
-          <label className="text-xs space-y-1">Jour<Input className="h-9" inputMode="numeric" value={d} onChange={(e) => setD(e.target.value)} aria-label="Jour" /></label>
-          <label className="text-xs space-y-1">Mois
-            <select className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm" value={m} onChange={(e) => setM(e.target.value)} aria-label="Mois">
+          <label className="text-xs space-y-1">{tr("Jour")}<Input className="h-9" inputMode="numeric" value={d} onChange={(e) => setD(e.target.value)} aria-label={tr("Jour")} /></label>
+          <label className="text-xs space-y-1">{tr("Mois")}
+            <select className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm" value={m} onChange={(e) => setM(e.target.value)} aria-label={tr("Mois")}>
               {MONTHS[cal].map((name, i) => <option key={name} value={i + 1}>{name}</option>)}
             </select>
           </label>
-          <label className="text-xs space-y-1">{cal === 'republicain' ? 'An (1 à 14)' : 'Année'}<Input className="h-9" inputMode="numeric" value={y} onChange={(e) => setY(e.target.value)} aria-label="Année" /></label>
+          <label className="text-xs space-y-1">{cal === 'republicain' ? tr("An (1 à 14)") : tr("Année")}<Input className="h-9" inputMode="numeric" value={y} onChange={(e) => setY(e.target.value)} aria-label={tr("Année")} /></label>
         </div>
         {res && !res.ok && <p className="text-sm text-amber-500" role="alert">{res.error}</p>}
         {res?.ok && (
-          <ul className="space-y-1.5" aria-label="Résultat de la conversion">
+          <ul className="space-y-1.5" aria-label={tr("Résultat de la conversion")}>
             {rows.map(([label, key, text, copyText]) => (
               <li key={key} className="flex items-center justify-between gap-2 rounded-md border border-border px-3 py-2 text-sm" style={{ background: key === cal ? 'hsl(var(--muted) / 0.5)' : undefined }}>
-                <span><span className="text-xs text-muted-foreground mr-2">{label}</span>{text ?? <em className="text-muted-foreground">hors du calendrier (1792-1805)</em>}</span>
-                {copyText && <Button variant="ghost" size="icon" className="h-7 w-7" aria-label={`Copier la date ${label}`} onClick={() => copy(copyText)}><Copy size={13} /></Button>}
+                <span><span className="text-xs text-muted-foreground mr-2">{label}</span>{text ?? <em className="text-muted-foreground">{tr("hors du calendrier (1792-1805)")}</em>}</span>
+                {copyText && <Button variant="ghost" size="icon" className="h-7 w-7" aria-label={tr("Copier la date {0}", label)} onClick={() => copy(copyText)}><Copy size={13} /></Button>}
               </li>
             ))}
           </ul>

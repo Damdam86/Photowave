@@ -2,6 +2,7 @@
 // Un acte (naissance, mariage, décès) crée d'un seul geste les personnes, leurs liens, les dates et lieux, les témoins
 // et la citation de la source : tout ou rien (une erreur n'enregistre rien).
 
+const { tr } = require('./i18n.cjs');
 const clean = (v) => (v == null ? null : String(v).trim() || null);
 
 const ACT_TYPES = ['birth', 'marriage', 'death'];
@@ -12,7 +13,7 @@ function createAdvanced(db, gen, { tx }) {
     if (!spec || typeof spec !== 'object') return null;
     if (spec.id) {
       const p = gen.getPerson(spec.id);
-      if (!p) throw new Error(`${label} : personne introuvable`);
+      if (!p) throw new Error(tr("{0} : personne introuvable", label));
       return p;
     }
     const given = clean(spec.given), surname = clean(spec.surname), name = clean(spec.name) || [given, surname].filter(Boolean).join(' ');
@@ -35,14 +36,14 @@ function createAdvanced(db, gen, { tx }) {
    * }
    */
   function recordAct(act) {
-    if (!act || !ACT_TYPES.includes(act.type)) throw new Error("Type d'acte inconnu");
+    if (!act || !ACT_TYPES.includes(act.type)) throw new Error(tr("Type d'acte inconnu"));
     const date = clean(act.date), place = clean(act.place);
     const pp = act.people || {};
     return tx(() => {
       const created = [], links = [];
       const P = (key, label) => resolvePerson(pp[key], label, created);
       const parentsOf = (child, fatherKey, motherKey, who) => {
-        const father = P(fatherKey, `Père ${who}`), mother = P(motherKey, `Mère ${who}`);
+        const father = P(fatherKey, tr("Père {0}", who)), mother = P(motherKey, tr("Mère {0}", who));
         if (father) { gen.addParent(father.id, child.id); links.push(`${father.name} → ${child.name}`); if (!father.gender) gen.updatePerson(father.id, { gender: 'M' }); }
         if (mother) { gen.addParent(mother.id, child.id); links.push(`${mother.name} → ${child.name}`); if (!mother.gender) gen.updatePerson(mother.id, { gender: 'F' }); }
         if (father && mother) { try { gen.addUnion(father.id, mother.id); } catch (_) { /* déjà unis */ } }
@@ -51,20 +52,20 @@ function createAdvanced(db, gen, { tx }) {
       let main, event = null, cited = [];
 
       if (act.type === 'birth') {
-        const child = P('child', "L'enfant");
-        if (!child) throw new Error("Le nom de l'enfant est obligatoire");
+        const child = P('child', tr("L'enfant"));
+        if (!child) throw new Error(tr("Le nom de l'enfant est obligatoire"));
         main = child;
         gen.updatePerson(child.id, { ...(date ? { birth_date: date } : {}), ...(place ? { birth_place: place } : {}) });
-        parentsOf(child, 'father', 'mother', "de l'enfant");
+        parentsOf(child, 'father', 'mother', tr("de l'enfant"));
         cited = [child.id];
       } else if (act.type === 'marriage') {
-        const groom = P('groom', "L'époux"), bride = P('bride', "L'épouse");
-        if (!groom || !bride) throw new Error("Les noms de l'époux et de l'épouse sont obligatoires");
-        if (groom.id === bride.id) throw new Error('Les deux époux sont la même personne');
+        const groom = P('groom', tr("L'époux")), bride = P('bride', tr("L'épouse"));
+        if (!groom || !bride) throw new Error(tr("Les noms de l'époux et de l'épouse sont obligatoires"));
+        if (groom.id === bride.id) throw new Error(tr("Les deux époux sont la même personne"));
         if (!groom.gender) gen.updatePerson(groom.id, { gender: 'M' });
         if (!bride.gender) gen.updatePerson(bride.id, { gender: 'F' });
-        parentsOf(groom, 'groomFather', 'groomMother', "de l'époux");
-        parentsOf(bride, 'brideFather', 'brideMother', "de l'épouse");
+        parentsOf(groom, 'groomFather', 'groomMother', tr("de l'époux"));
+        parentsOf(bride, 'brideFather', 'brideMother', tr("de l'épouse"));
         const unionId = gen.addUnion(groom.id, bride.id, { kind: 'marriage', start_date: date || undefined, place: place || undefined });
         gen.updateUnion(unionId, { ...(date ? { start_date: date } : {}), ...(place ? { place } : {}) });
         main = groom;
@@ -72,22 +73,22 @@ function createAdvanced(db, gen, { tx }) {
         gen.addEventPerson(event.id, bride.id, 'épouse');
         cited = [{ type: 'union', id: unionId }, { type: 'event', id: event.id }];
       } else {
-        const deceased = P('deceased', 'Le défunt');
-        if (!deceased) throw new Error('Le nom du défunt est obligatoire');
+        const deceased = P('deceased', tr("Le défunt"));
+        if (!deceased) throw new Error(tr("Le nom du défunt est obligatoire"));
         main = deceased;
         gen.updatePerson(deceased.id, { living: false, ...(date ? { death_date: date } : {}), ...(place ? { death_place: place } : {}) });
-        parentsOf(deceased, 'father', 'mother', 'du défunt');
-        const spouse = P('spouse', 'Le conjoint');
+        parentsOf(deceased, 'father', 'mother', tr("du défunt"));
+        const spouse = P('spouse', tr("Le conjoint"));
         if (spouse) { try { gen.addUnion(deceased.id, spouse.id); } catch (_) { /* déjà unis */ } }
         cited = [deceased.id];
       }
 
       // Témoins, déclarants : rattachés à un événement (créé pour une naissance ou un décès, existant pour un mariage).
       const witnesses = Array.isArray(act.witnesses) ? act.witnesses.slice(0, 20) : [];
-      const resolved = witnesses.map((w) => ({ p: resolvePerson(w && w.person, 'Témoin', created), role: clean(w && w.role) || 'témoin' })).filter((w) => w.p);
+      const resolved = witnesses.map((w) => ({ p: resolvePerson(w && w.person, tr("Témoin"), created), role: clean(w && w.role) || 'témoin' })).filter((w) => w.p);
       if (resolved.length) {
         if (!event) {
-          event = gen.createEvent({ person_id: main.id, event_type: act.type === 'birth' ? 'birth-registration' : 'death-registration', event_date: date || undefined, place_label: place || undefined, description: act.type === 'birth' ? 'Déclaration de naissance' : 'Déclaration de décès' });
+          event = gen.createEvent({ person_id: main.id, event_type: act.type === 'birth' ? 'birth-registration' : 'death-registration', event_date: date || undefined, place_label: place || undefined, description: act.type === 'birth' ? tr("Déclaration de naissance") : tr("Déclaration de décès") });
           cited.push({ type: 'event', id: event.id });
         }
         for (const w of resolved) if (w.p.id !== main.id) gen.addEventPerson(event.id, w.p.id, w.role);
@@ -121,10 +122,10 @@ function createAdvanced(db, gen, { tx }) {
     return { name: t, birth_date: undefined };
   }
   function bulkAddRelatives(personId, kind, text) {
-    if (!['child', 'sibling', 'father', 'mother', 'spouse'].includes(kind)) throw new Error('Type de proche inconnu');
+    if (!['child', 'sibling', 'father', 'mother', 'spouse'].includes(kind)) throw new Error(tr("Type de proche inconnu"));
     const lines = String(text || '').split(/\r?\n/).map(parseBulkLine).filter((x) => x && x.name);
-    if (!lines.length) throw new Error('Indiquez au moins un nom');
-    if (lines.length > 40) throw new Error('40 personnes au plus à la fois');
+    if (!lines.length) throw new Error(tr("Indiquez au moins un nom"));
+    if (lines.length > 40) throw new Error(tr("40 personnes au plus à la fois"));
     return tx(() => lines.map((l) => {
       const p = gen.addRelative(personId, kind, { name: l.name, birth_date: l.birth_date });
       return { id: p.id, name: p.name };
@@ -214,13 +215,13 @@ function createAdvanced(db, gen, { tx }) {
    * le résultat dit qui a été réutilisé, pour que rien ne soit fusionné à l'insu de l'utilisateur.
    */
   function recordCensus(c) {
-    if (!c || typeof c !== 'object') throw new Error('Recensement invalide');
+    if (!c || typeof c !== 'object') throw new Error(tr("Recensement invalide"));
     const year = Number(c.year);
-    if (!Number.isInteger(year) || year < 1500 || year > 2100) throw new Error("L'année du recensement est obligatoire");
+    if (!Number.isInteger(year) || year < 1500 || year > 2100) throw new Error(tr("L'année du recensement est obligatoire"));
     const rows = (Array.isArray(c.rows) ? c.rows : []).filter((r) => r && clean(r.name));
-    if (!rows.length) throw new Error('Indiquez au moins une personne');
-    if (rows.length > 40) throw new Error('40 personnes au plus par foyer');
-    if (rows.filter((r) => r.relation === 'head').length > 1) throw new Error('Un seul chef de ménage par foyer');
+    if (!rows.length) throw new Error(tr("Indiquez au moins une personne"));
+    if (rows.length > 40) throw new Error(tr("40 personnes au plus par foyer"));
+    if (rows.filter((r) => r.relation === 'head').length > 1) throw new Error(tr("Un seul chef de ménage par foyer"));
     const place = clean(c.place);
     return tx(() => {
       const created = [], reused = [], people = [];
@@ -229,7 +230,7 @@ function createAdvanced(db, gen, { tx }) {
         const est = Number.isFinite(age) && age >= 0 && age < 120 ? year - age : null;
         const birth = clean(r.birth_date) || (est != null ? `vers ${est}` : undefined);
         let p = null;
-        if (r.existingId) { p = gen.getPerson(r.existingId); if (!p) throw new Error(`${r.name} : personne introuvable`); }
+        if (r.existingId) { p = gen.getPerson(r.existingId); if (!p) throw new Error(tr("{0} : personne introuvable", r.name)); }
         else if (est != null || clean(r.birth_date)) {
           const key = normName(r.name);
           const by = clean(r.birth_date) ? Math.floor((require('./fuzzyDate.cjs').parseDate(r.birth_date).from || 0) / 10000) || est : est;

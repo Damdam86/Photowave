@@ -2,8 +2,10 @@
 // Rien ne part sans accord. Seules les fiches utiles à la question sont envoyées (pas tout l'arbre) ; les personnes vivantes n'ont ni dates,
 // ni lieux, ni notes sauf si l'utilisateur le choisit. La réponse est affichée telle quelle : texte simple, jamais exécuté.
 
+const { tr, getLang } = require('../i18n.cjs');
 const STOP = new Set(('le la les un une des de du d l et ou en au aux a à est sont qui que quoi quel quelle quels quelles dans sur sous par pour avec sans ce cet cette ces mon ma mes ton ta tes son sa ses notre nos leur leurs ' +
-  'je tu il elle on nous vous ils elles y ne pas plus quand comment combien où ai as avons avez ont été être avait avaient fait faire tous toutes tout toute').split(/\s+/));
+  'je tu il elle on nous vous ils elles y ne pas plus quand comment combien où ai as avons avez ont été être avait avaient fait faire tous toutes tout toute ' +
+  'the and for was were are who whom whose what when where which how why did does has had have his her their from with that this they she him them been born').split(/\s+/));
 const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const tokens = (q) => [...new Set(norm(q).split(/[^a-z0-9]+/).filter((t) => t.length >= 3 && !STOP.has(t)))].slice(0, 12);
 
@@ -87,12 +89,12 @@ function createTreeChat(db, gen) {
   /** @param ai client de ai/client.cjs ; @param history [{ role: 'user'|'assistant', text }] (4 derniers échanges au plus) */
   async function ask(ai, question, { focusId, includeLiving = false, history = [] } = {}) {
     const q = String(question || '').trim().slice(0, MAX_QUESTION);
-    if (!q) throw new Error('Posez une question');
+    if (!q) throw new Error(tr("Posez une question"));
     const ctx = buildContext(q, { focusId, includeLiving });
-    if (!ctx.text) throw new Error("Votre arbre est vide : il n'y a rien à interroger.");
+    if (!ctx.text) throw new Error(tr("Votre arbre est vide : il n'y a rien à interroger."));
     const prior = (Array.isArray(history) ? history : []).slice(-6).map((h) => `${h && h.role === 'assistant' ? 'Assistant' : 'Utilisateur'} : ${String((h && h.text) || '').slice(0, 600)}`).join('\n');
     const user = `FICHES DE L'ARBRE (${ctx.people.length} sur ${ctx.total} personnes, choisies pour cette question) :\n${ctx.text}\n\n${prior ? `ÉCHANGES PRÉCÉDENTS :\n${prior}\n\n` : ''}QUESTION : ${q}`;
-    const r = await ai.complete({ system: SYSTEM, user, json: false, maxTokens: 1200 });
+    const r = await ai.complete({ system: getLang() === 'en' ? SYSTEM.replace('Tu réponds en français', 'Tu réponds en anglais').replace('Je ne trouve pas cette information dans les fiches fournies', 'I cannot find this in the records provided') : SYSTEM, user, json: false, maxTokens: 1200 });
     return { answer: String(r.text || '').trim().slice(0, 6000), usage: r.usage, used: ctx.people, truncated: !!r.truncated };
   }
   return { buildContext, ask, tokens };

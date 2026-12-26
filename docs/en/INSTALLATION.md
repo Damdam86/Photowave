@@ -6,7 +6,7 @@ No server, no separate database, no account: download, install, open. The librar
 
 Download the file for your system from the **[Releases](https://github.com/Damdam86/Photowave/releases/latest)** page ("Assets" section).
 
-> The interface is in French for now. The menu names below are given in French with their meaning.
+> From version 0.4.0, the app follows your computer's language: French on a French computer, English everywhere else. To choose yourself: *Preferences › Appearance › Language*; the app then restarts. What you have typed is not translated. Version 0.3.0 is in French only.
 
 ## Windows 10 / 11
 
@@ -38,16 +38,16 @@ A welcome screen asks **where your photos are**: choose a folder (subfolders are
 | macOS | `~/Library/Application Support/PhotoWave Nexus` |
 | Linux | `~/.config/PhotoWave Nexus` |
 
-The `photobridge.db` file is your library. **Aide › Ouvrir le dossier de données** (Help › Open the data folder) takes you straight to it.
+The `photobridge.db` file is your library. **Help › Open the data folder** takes you straight to it.
 
-- **Back up**: *Fichier › Sauvegarder la bibliothèque…* (File › Back up the library…) makes a full copy, even while you work. For extra safety, turn on XMP sidecars in *Préférences* (Preferences): your information is then also written next to your photos.
+- **Back up**: *File › Back up the library…* makes a full copy, even while you work. For extra safety, turn on XMP sidecars in *Preferences*: your information is then also written next to your photos.
 - **Restore**: close PhotoWave, replace `photobridge.db` with your copy, reopen.
 - **Move to another computer**: copy the data folder (or a backup) to the same place on the new computer, then select your photo folder again if its path has changed.
 - Before every database upgrade, a `photobridge.db.avant-v…bak` copy is created automatically.
 
 ## Updates
 
-At startup PhotoWave checks whether a new version has been published (Windows, macOS, AppImage) and offers to restart to install it; your data is not touched. *Aide › Rechercher une mise à jour…* (Help › Check for updates…) does it on demand, and *Préférences › Mises à jour* (Preferences › Updates) lets you turn it off. Automatic updates on macOS will only work once the app is signed. Other possible Internet connections are listed in the [README](../../README.en.md#your-data-stays-with-you).
+At startup PhotoWave checks whether a new version has been published (Windows, macOS, AppImage) and offers to restart to install it; your data is not touched. *Help › Check for updates…* does it on demand, and *Preferences › Updates* lets you turn it off. Automatic updates on macOS will only work once the app is signed. Other possible Internet connections are listed in the [README](../../README.en.md#your-data-stays-with-you).
 
 ## Uninstalling
 
@@ -56,9 +56,9 @@ At startup PhotoWave checks whether a new version has been published (Windows, m
 
 ## Face recognition
 
-Optional, off by default, 100% local: see the **Qui est-ce ?** (Who is it?) page. The models are included with the app.
+Optional, off by default, 100% local: see the **Who is it?** page. The models are included with the app.
 
 ## Something wrong?
 
 - If the app does not start, a message gives the cause and the data folder; your photos are not touched.
-- *Aide › Signaler un problème…* (Help › Report a problem…) opens the GitHub form.
+- *Help › Report a problem…* opens the GitHub form.

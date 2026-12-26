@@ -1,3 +1,4 @@
+import { LOCALE, tr } from "@/lib/i18n";
 // PhotoWave — Family helpers
 
 export type Gender = 'M' | 'F' | null | undefined;
@@ -66,7 +67,7 @@ export function completenessColor(c: number): string {
 
 export function fmt(n: number | null | undefined): string {
   if (n === null || n === undefined) return '—';
-  return Number(n).toLocaleString('fr-FR').replace(/\u202f/g, ' ');
+  return Number(n).toLocaleString(LOCALE).replace(/\u202f/g, ' ');
 }
 
 export function polar(cx: number, cy: number, r: number, deg: number): [number, number] {
@@ -79,9 +80,9 @@ export function polar(cx: number, cy: number, r: number, deg: number): [number, 
  * -1 : parents, -2 : grands-parents… +1 : enfants, +2 : petits-enfants.
  */
 export function generationLabel(delta: number, rootName?: string): string {
-  if (delta === 0) return rootName ? `Génération de ${rootName.split(' ')[0]}` : 'Même génération';
-  const up = ['Parents', 'Grands-parents', 'Arrière-grands-parents', 'Arrière-arrière-grands-parents'];
-  const down = ['Enfants', 'Petits-enfants', 'Arrière-petits-enfants', 'Arrière-arrière-petits-enfants'];
-  if (delta < 0) return up[-delta - 1] ?? `${-delta} générations avant`;
-  return down[delta - 1] ?? `${delta} générations après`;
+  if (delta === 0) return rootName ? tr("Génération de {0}", rootName.split(' ')[0]) : tr("Même génération");
+  const up = [tr("Parents"), tr("Grands-parents"), tr("Arrière-grands-parents"), tr("Arrière-arrière-grands-parents")];
+  const down = [tr("Enfants"), tr("Petits-enfants"), tr("Arrière-petits-enfants"), tr("Arrière-arrière-petits-enfants")];
+  if (delta < 0) return up[-delta - 1] ?? tr("{0} générations avant", -delta);
+  return down[delta - 1] ?? tr("{0} générations après", delta);
 }

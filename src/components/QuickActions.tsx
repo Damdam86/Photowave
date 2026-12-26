@@ -1,3 +1,4 @@
+import { tr } from "@/lib/i18n";
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -36,7 +37,7 @@ export function QuickActions({ item, onUpdate, onApplyToSelected, selectedCount 
       <div className="space-y-2">
         <div className="flex items-center gap-2">
           <Star className="w-4 h-4 text-brand" />
-          <h4 className="text-sm font-medium">Note</h4>
+          <h4 className="text-sm font-medium">{tr("Note")}</h4>
         </div>
         <div className="flex gap-1">
           {RATINGS.map(r => (
@@ -57,7 +58,7 @@ export function QuickActions({ item, onUpdate, onApplyToSelected, selectedCount 
       <div className="space-y-2">
         <div className="flex items-center gap-2">
           <TagIcon className="w-4 h-4 text-brand" />
-          <h4 className="text-sm font-medium">Mots-clés</h4>
+          <h4 className="text-sm font-medium">{tr("Mots-clés")}</h4>
         </div>
         <div className="flex flex-wrap gap-1.5">
           {(item.keywords || []).map((kw) => (
@@ -73,7 +74,7 @@ export function QuickActions({ item, onUpdate, onApplyToSelected, selectedCount 
         </div>
         <div className="flex gap-2">
           <Input
-            placeholder="Ajouter un mot-clé…"
+            placeholder={tr("Ajouter un mot-clé…")}
             value={newKeyword}
             onChange={(e) => setNewKeyword(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && addKeyword()}
@@ -89,7 +90,7 @@ export function QuickActions({ item, onUpdate, onApplyToSelected, selectedCount 
       <div className="space-y-2">
         <div className="flex items-center gap-2">
           <MapPinIcon className="w-4 h-4 text-brand-accent" />
-          <h4 className="text-sm font-medium">Lieu</h4>
+          <h4 className="text-sm font-medium">{tr("Lieu")}</h4>
         </div>
         {item.location && (
           <Badge
@@ -101,7 +102,7 @@ export function QuickActions({ item, onUpdate, onApplyToSelected, selectedCount 
           </Badge>
         )}
         <LocationAutocomplete
-          placeholder="Rechercher un lieu…"
+          placeholder={tr("Rechercher un lieu…")}
           onSelect={(location, lat, lon) => onUpdate({ location, gps_lat: lat, gps_lon: lon } as any)}
         />
       </div>
@@ -112,7 +113,7 @@ export function QuickActions({ item, onUpdate, onApplyToSelected, selectedCount 
             onClick={() => onApplyToSelected({ keywords: item.keywords, location: item.location, rating: item.rating })}
             className="w-full bg-gradient-primary hover:shadow-glow"
           >
-            Appliquer à {selectedCount} photos
+            {tr("Appliquer à {0} photos", selectedCount)}
           </Button>
         </div>
       )}

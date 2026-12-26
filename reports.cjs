@@ -2,28 +2,29 @@
 // (numérotation d'Aboville ou Henry). Ce module construit un DOCUMENT (titres, tableaux, listes) puis le rend en HTML ;
 // Electron transforme cette page en PDF. Tout texte saisi est échappé : un nom ne peut jamais injecter du code.
 
-const { describeDate, parseDate, toFrench } = require('./fuzzyDate.cjs');
+const { tr, getLang, locale } = require('./i18n.cjs');
+const { describeDate, parseDate, toText } = require('./fuzzyDate.cjs');
 
 const E = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const GEN_LABELS = ['Personne de départ', 'Parents', 'Grands-parents', 'Arrière-grands-parents', 'Arrière-arrière-grands-parents'];
-const genLabel = (g) => GEN_LABELS[g] || `${g + 1}ᵉ génération`;
+const ordinal = (n) => (getLang() === 'en' ? `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'}` : `${n}ᵉ`);
+const genLabel = (g) => [tr("Personne de départ"), tr("Parents"), tr("Grands-parents"), tr("Arrière-grands-parents"), tr("Arrière-arrière-grands-parents")][g] || tr("{0} génération", ordinal(g + 1));
 const MAX_LINES = 5000;
 
 function createReports(gen, db) {
   const nowYear = () => new Date().getFullYear();
-  const SEX = { M: 'Masculin', F: 'Féminin' };
+  const SEX = { M: tr("Masculin"), F: tr("Féminin") };
 
   const fmtDate = (text) => {
     if (!text) return '';
     const d = describeDate(text);
     return d ? `${text} (${d.gregorian})` : text;
   };
-  const place = (name) => (name ? ` à ${name}` : '');
+  const place = (name) => (name ? ` ${tr("à {0}", name)}` : '');
   const isLiving = (p) => gen.livingStatus(p, nowYear()) === 'living';
-  const fullName = (p, hide) => (hide && isLiving(p) ? 'Personne vivante' : p.name);
+  const fullName = (p, hide) => (hide && isLiving(p) ? tr("Personne vivante") : p.name);
 
-  const birthLine = (p, hide) => (hide && isLiving(p) ? '' : [p.birth_date ? fmtDate(p.birth_date) : '', p.birth_place ? `à ${p.birth_place}` : ''].filter(Boolean).join(' '));
-  const deathLine = (p, hide) => (hide && isLiving(p) ? '' : [p.death_date ? fmtDate(p.death_date) : '', p.death_place ? `à ${p.death_place}` : ''].filter(Boolean).join(' '));
+  const birthLine = (p, hide) => (hide && isLiving(p) ? '' : [p.birth_date ? fmtDate(p.birth_date) : '', p.birth_place ? tr("à {0}", p.birth_place) : ''].filter(Boolean).join(' '));
+  const deathLine = (p, hide) => (hide && isLiving(p) ? '' : [p.death_date ? fmtDate(p.death_date) : '', p.death_place ? tr("à {0}", p.death_place) : ''].filter(Boolean).join(' '));
 
   const parentRows = db.prepare(`SELECT parent_id, kind FROM parent_child WHERE child_id = ?
                                  ORDER BY CASE kind WHEN 'biological' THEN 0 WHEN 'adoptive' THEN 1 WHEN 'foster' THEN 2 ELSE 3 END, rowid`);
@@ -45,90 +46,90 @@ function createReports(gen, db) {
   // ─── Fiche individuelle ────────────────────────────────────────────────────
   function personSheet(personId, { hideLiving = false } = {}) {
     const p = gen.getPerson(personId);
-    if (!p) throw new Error('Personne introuvable');
+    if (!p) throw new Error(tr("Personne introuvable"));
     const hide = hideLiving && isLiving(p);
     const blocks = [];
     const state = [];
-    if (SEX[p.gender]) state.push(['Sexe', SEX[p.gender]]);
+    if (SEX[p.gender]) state.push([tr("Sexe"), SEX[p.gender]]);
     if (!hide) {
       const b = birthLine(p, false), d = deathLine(p, false);
-      if (b) state.push(['Naissance', b]);
-      if (d) state.push(['Décès', d]);
-      else if (p.living === 1) state.push(['Décès', 'Vivant(e)']);
-      if (p.profession) state.push(['Profession', p.profession]);
-      for (const n of gen.listNames(p.id)) state.push([n.kind ? `Autre nom (${n.kind})` : 'Autre nom', [n.given, n.surname].filter(Boolean).join(' ')]);
+      if (b) state.push([tr("Naissance"), b]);
+      if (d) state.push([tr("Décès"), d]);
+      else if (p.living === 1) state.push([tr("Décès"), tr("Vivant(e)")]);
+      if (p.profession) state.push([tr("Profession"), p.profession]);
+      for (const n of gen.listNames(p.id)) state.push([n.kind ? tr("Autre nom ({0})", tr(n.kind)) : tr("Autre nom"), [n.given, n.surname].filter(Boolean).join(' ')]);
       for (const cf of gen.listCustomFields(p.id)) state.push([cf.label, cf.value]);
-    } else state.push(['Information', 'Fiche masquée : personne vivante']);
-    blocks.push({ kind: 'kv', title: 'État civil', rows: state });
+    } else state.push([tr("Information"), tr("Fiche masquée : personne vivante")]);
+    blocks.push({ kind: 'kv', title: tr("État civil"), rows: state });
 
     if (!hide) {
       const { father, mother } = parentsOf(p.id);
       const parents = [];
-      if (father) parents.push(['Père', `${father.name}${father.birth_date ? ` · né(e) ${fmtDate(father.birth_date)}` : ''}`]);
-      if (mother) parents.push(['Mère', `${mother.name}${mother.birth_date ? ` · né(e) ${fmtDate(mother.birth_date)}` : ''}`]);
-      if (parents.length) blocks.push({ kind: 'kv', title: 'Parents', rows: parents });
+      if (father) parents.push([tr("Père"), `${father.name}${father.birth_date ? tr(" · né(e) {0}", fmtDate(father.birth_date)) : ''}`]);
+      if (mother) parents.push([tr("Mère"), `${mother.name}${mother.birth_date ? tr(" · né(e) {0}", fmtDate(mother.birth_date)) : ''}`]);
+      if (parents.length) blocks.push({ kind: 'kv', title: tr("Parents"), rows: parents });
 
       const unions = gen.listUnionsFor(p.id);
       const sheets = gen.familySheets(p.id).sheets;
       for (const s of sheets) {
         const rows = [];
-        if (s.partner) rows.push(['Conjoint(e)', s.partner.name]);
-        if (s.unionId) rows.push([{ marriage: 'Mariage', partnership: 'Union libre', pacs: 'PACS' }[s.kind] || 'Union', [s.start_date ? fmtDate(s.start_date) : 'date inconnue', s.place ? `à ${s.place}` : ''].filter(Boolean).join(' ')]);
-        if (s.end_date) rows.push(['Fin de l\'union', fmtDate(s.end_date)]);
-        s.children.forEach((c, i) => rows.push([i === 0 ? 'Enfants' : '', `${hideLiving && isLiving(gen.getPerson(c.id)) ? 'Personne vivante' : c.name}${c.birth_date && !(hideLiving && isLiving(gen.getPerson(c.id))) ? ` · ${fmtDate(c.birth_date)}` : ''}`]));
-        if (rows.length) blocks.push({ kind: 'kv', title: s.partner ? `Famille avec ${s.partner.name}` : 'Enfants', rows });
+        if (s.partner) rows.push([tr("Conjoint(e)"), s.partner.name]);
+        if (s.unionId) rows.push([{ marriage: tr("Mariage"), partnership: tr("Union libre"), pacs: 'PACS' }[s.kind] || tr("Union"), [s.start_date ? fmtDate(s.start_date) : tr("date inconnue"), s.place ? tr("à {0}", s.place) : ''].filter(Boolean).join(' ')]);
+        if (s.end_date) rows.push([tr("Fin de l'union"), fmtDate(s.end_date)]);
+        s.children.forEach((c, i) => rows.push([i === 0 ? tr("Enfants") : '', `${hideLiving && isLiving(gen.getPerson(c.id)) ? tr("Personne vivante") : c.name}${c.birth_date && !(hideLiving && isLiving(gen.getPerson(c.id))) ? ` · ${fmtDate(c.birth_date)}` : ''}`]));
+        if (rows.length) blocks.push({ kind: 'kv', title: s.partner ? tr("Famille avec {0}", s.partner.name) : tr("Enfants"), rows });
       }
       void unions;
 
       const siblingIds = new Set();
       for (const r of parentRows.all(p.id)) for (const c of childRows.all(r.parent_id)) if (c.id !== p.id) siblingIds.add(c.id);
-      if (siblingIds.size) blocks.push({ kind: 'list', title: 'Frères et sœurs', items: [...siblingIds].map((id) => gen.getPerson(id)).filter(Boolean).sort((a, b) => (a.birth_from ?? 1e9) - (b.birth_from ?? 1e9)).map((s) => `${fullName(s, hideLiving)}${s.birth_date && !(hideLiving && isLiving(s)) ? ` · ${fmtDate(s.birth_date)}` : ''}`) });
+      if (siblingIds.size) blocks.push({ kind: 'list', title: tr("Frères et sœurs"), items: [...siblingIds].map((id) => gen.getPerson(id)).filter(Boolean).sort((a, b) => (a.birth_from ?? 1e9) - (b.birth_from ?? 1e9)).map((s) => `${fullName(s, hideLiving)}${s.birth_date && !(hideLiving && isLiving(s)) ? ` · ${fmtDate(s.birth_date)}` : ''}`) });
 
       const events = gen.listEvents(p.id);
       if (events.length) {
-        blocks.push({ kind: 'list', title: 'Événements', items: events.map((e) => {
-          const who = e.role ? ` — ${e.role} chez ${e.owner_name}` : '';
-          const witnesses = !e.role ? gen.listEventPeople(e.id).map((w) => `${w.name} (${w.role})`) : [];
-          return `${e.event_type}${e.event_date ? ` · ${fmtDate(e.event_date)}` : ''}${e.place_label ? ` · ${e.place_label}` : ''}${who}${e.description ? ` — ${e.description}` : ''}${witnesses.length ? ` — avec ${witnesses.join(', ')}` : ''}`;
+        blocks.push({ kind: 'list', title: tr("Événements"), items: events.map((e) => {
+          const who = e.role ? tr(" — {0} chez {1}", tr(e.role), e.owner_name) : '';
+          const witnesses = !e.role ? gen.listEventPeople(e.id).map((w) => `${w.name} (${tr(w.role)})`) : [];
+          return `${e.event_type}${e.event_date ? ` · ${fmtDate(e.event_date)}` : ''}${e.place_label ? ` · ${e.place_label}` : ''}${who}${e.description ? ` — ${e.description}` : ''}${witnesses.length ? tr(" — avec {0}", witnesses.join(', ')) : ''}`;
         }) });
       }
-      if (p.notes) blocks.push({ kind: 'text', title: 'Notes', text: p.notes });
+      if (p.notes) blocks.push({ kind: 'text', title: tr("Notes"), text: p.notes });
 
       const cites = [...gen.listCitations('person', p.id), ...events.flatMap((e) => gen.listCitations('event', e.id))];
       if (cites.length) {
-        const QUALITY = ['non évaluée', 'douteuse', 'plausible', 'certaine'];
-        blocks.push({ kind: 'list', title: 'Sources', items: cites.map((c) => `${c.source_title}${c.page ? `, ${c.page}` : ''} · fiabilité ${QUALITY[c.quality]}${c.source_reference ? ` · ${c.source_reference}` : ''}`) });
+        const QUALITY = [tr("non évaluée"), tr("douteuse"), tr("plausible"), tr("certaine")];
+        blocks.push({ kind: 'list', title: tr("Sources"), items: cites.map((c) => `${c.source_title}${c.page ? `, ${c.page}` : ''} · ${tr("fiabilité {0}", QUALITY[c.quality])}${c.source_reference ? ` · ${c.source_reference}` : ''}`) });
       }
     }
-    return { title: fullName(p, hideLiving), subtitle: 'Fiche individuelle', blocks };
+    return { title: fullName(p, hideLiving), subtitle: tr("Fiche individuelle"), blocks };
   }
 
   // ─── Fiche famille ─────────────────────────────────────────────────────────
   function familySheet(personId, partnerId = null, { hideLiving = false } = {}) {
     const p = gen.getPerson(personId);
-    if (!p) throw new Error('Personne introuvable');
+    if (!p) throw new Error(tr("Personne introuvable"));
     const sheets = gen.familySheets(personId).sheets.filter((s) => (partnerId ? s.partner && s.partner.id === partnerId : true));
-    if (!sheets.length) throw new Error('Aucune famille à présenter pour cette personne');
+    if (!sheets.length) throw new Error(tr("Aucune famille à présenter pour cette personne"));
     const blocks = [];
     for (const s of sheets) {
       const partner = s.partner ? gen.getPerson(s.partner.id) : null;
       const person = (q, label) => {
         const hide = hideLiving && isLiving(q);
-        return { kind: 'kv', title: label, rows: [['Nom', fullName(q, hideLiving)], ...(hide ? [] : [['Naissance', birthLine(q, false)], ['Décès', deathLine(q, false)], ['Profession', q.profession || '']].filter((r) => r[1]))] };
+        return { kind: 'kv', title: label, rows: [[tr("Nom"), fullName(q, hideLiving)], ...(hide ? [] : [[tr("Naissance"), birthLine(q, false)], [tr("Décès"), deathLine(q, false)], [tr("Profession"), q.profession || '']].filter((r) => r[1]))] };
       };
-      blocks.push(person(p, 'Époux ou parent'));
-      if (partner) blocks.push(person(partner, 'Conjoint(e)'));
-      if (s.unionId) blocks.push({ kind: 'kv', title: 'Union', rows: [['Type', { marriage: 'Mariage', partnership: 'Union libre', pacs: 'PACS' }[s.kind] || 'Union'], ['Date', s.start_date ? fmtDate(s.start_date) : ''], ['Lieu', s.place || ''], ['Fin', s.end_date ? fmtDate(s.end_date) : '']].filter((r) => r[1]) });
-      blocks.push({ kind: 'table', title: `Enfants (${s.children.length})`, head: ['Nom', 'Naissance', 'Décès'], rows: s.children.map((c) => { const q = gen.getPerson(c.id); return [fullName(q, hideLiving), hideLiving && isLiving(q) ? '' : fmtDate(c.birth_date), hideLiving && isLiving(q) ? '' : fmtDate(c.death_date)]; }) });
+      blocks.push(person(p, tr("Époux ou parent")));
+      if (partner) blocks.push(person(partner, tr("Conjoint(e)")));
+      if (s.unionId) blocks.push({ kind: 'kv', title: tr("Union"), rows: [[tr("Type"), { marriage: tr("Mariage"), partnership: tr("Union libre"), pacs: 'PACS' }[s.kind] || tr("Union")], [tr("Date"), s.start_date ? fmtDate(s.start_date) : ''], [tr("Lieu"), s.place || ''], [tr("Fin"), s.end_date ? fmtDate(s.end_date) : '']].filter((r) => r[1]) });
+      blocks.push({ kind: 'table', title: tr("Enfants ({0})", s.children.length), head: [tr("Nom"), tr("Naissance"), tr("Décès")], rows: s.children.map((c) => { const q = gen.getPerson(c.id); return [fullName(q, hideLiving), hideLiving && isLiving(q) ? '' : fmtDate(c.birth_date), hideLiving && isLiving(q) ? '' : fmtDate(c.death_date)]; }) });
     }
-    return { title: sheets.length === 1 && sheets[0].partner ? `${p.name} et ${sheets[0].partner.name}` : p.name, subtitle: 'Fiche famille', blocks };
+    return { title: sheets.length === 1 && sheets[0].partner ? tr("{0} et {1}", p.name, sheets[0].partner.name) : p.name, subtitle: tr("Fiche famille"), blocks };
   }
 
   // ─── Ascendance : numérotation Sosa-Stradonitz ────────────────────────────
   /** Personne de départ = 1 ; père = 2n, mère = 2n + 1. */
   function ascendants(personId, { generations = 5, hideLiving = false } = {}) {
     const root = gen.getPerson(personId);
-    if (!root) throw new Error('Personne introuvable');
+    if (!root) throw new Error(tr("Personne introuvable"));
     const max = Math.min(12, Math.max(1, Math.trunc(Number(generations)) || 5));
     const byGen = [];
     let count = 0;
@@ -143,10 +144,10 @@ function createReports(gen, db) {
     };
     visit(root, 1, 0, new Set());
     const blocks = byGen.map((rows, g) => ({
-      kind: 'table', title: `Génération ${g + 1} · ${genLabel(g)}`, head: ['N° Sosa', 'Nom', 'Naissance', 'Décès', 'Profession'],
+      kind: 'table', title: tr("Génération {0} · {1}", g + 1, genLabel(g)), head: [tr("N° Sosa"), tr("Nom"), tr("Naissance"), tr("Décès"), tr("Profession")],
       rows: rows.sort((a, b) => a.sosa - b.sosa).map(({ sosa, p }) => { const hide = hideLiving && isLiving(p); return [String(sosa), fullName(p, hideLiving), hide ? '' : birthLine(p, false), hide ? '' : deathLine(p, false), hide ? '' : p.profession || '']; }),
     }));
-    return { title: `Ascendance de ${fullName(root, hideLiving)}`, subtitle: `Liste d'ascendance · numérotation Sosa · ${count} personne${count > 1 ? 's' : ''} sur ${byGen.length} génération${byGen.length > 1 ? 's' : ''}`, blocks };
+    return { title: tr("Ascendance de {0}", fullName(root, hideLiving)), subtitle: tr("Liste d'ascendance · numérotation Sosa · {0} personne{1} sur {2} génération{3}", count, count > 1 ? 's' : '', byGen.length, byGen.length > 1 ? 's' : ''), blocks };
   }
 
   // ─── Descendance : numérotation d'Aboville (1, 1.1, 1.2.1…) ou Henry (1, 11, 12, 121…) ────────
@@ -156,10 +157,10 @@ function createReports(gen, db) {
 
   function descendants(personId, { generations = 5, hideLiving = false, numbering = 'aboville' } = {}) {
     const root = gen.getPerson(personId);
-    if (!root) throw new Error('Personne introuvable');
+    if (!root) throw new Error(tr("Personne introuvable"));
     const max = Math.min(12, Math.max(1, Math.trunc(Number(generations)) || 5));
     const lines = [];
-    const spouseOf = (p) => gen.listUnionsFor(p.id).map((u) => `${hideLiving && isLiving(gen.getPerson(u.partner_id)) ? 'Personne vivante' : u.partner_name}${u.start_date && !hideLiving ? ` (${u.kind === 'marriage' ? 'mariage' : 'union'} ${fmtDate(u.start_date)})` : ''}`);
+    const spouseOf = (p) => gen.listUnionsFor(p.id).map((u) => `${hideLiving && isLiving(gen.getPerson(u.partner_id)) ? tr("Personne vivante") : u.partner_name}${u.start_date && !hideLiving ? ` (${u.kind === 'marriage' ? tr("mariage") : tr("union")} ${fmtDate(u.start_date)})` : ''}`);
     const walk = (p, path, depth, seen) => {
       if (lines.length >= MAX_LINES) return;
       const hide = hideLiving && isLiving(p);
@@ -174,7 +175,7 @@ function createReports(gen, db) {
       }
     };
     walk(root, [1], 0, new Set());
-    return { title: `Descendance de ${fullName(root, hideLiving)}`, subtitle: `Liste de descendance · numérotation ${numbering === 'henry' ? 'Henry' : "d'Aboville"} · ${lines.length} personne${lines.length > 1 ? 's' : ''}`, blocks: [{ kind: 'tree', lines }] };
+    return { title: tr("Descendance de {0}", fullName(root, hideLiving)), subtitle: tr("Liste de descendance · numérotation {0} · {1} personne{2}", numbering === 'henry' ? 'Henry' : tr("d'Aboville"), lines.length, lines.length > 1 ? 's' : ''), blocks: [{ kind: 'tree', lines }] };
   }
 
 
@@ -182,7 +183,7 @@ function createReports(gen, db) {
   const CARD_W = 214, CARD_H = 74, GAP_X = 46, GAP_Y = 12;
   function pedigree(personId, { generations = 4, hideLiving = false } = {}) {
     const root = gen.getPerson(personId);
-    if (!root) throw new Error('Personne introuvable');
+    if (!root) throw new Error(tr("Personne introuvable"));
     const G = Math.min(5, Math.max(2, Math.trunc(Number(generations)) || 4));
     const cards = [], links = [];
     let deepest = 0;
@@ -213,7 +214,7 @@ function createReports(gen, db) {
     const width = depth * (CARD_W + GAP_X) - GAP_X, height = rows * (CARD_H + GAP_Y) - GAP_Y;
     const X = (d) => d * (CARD_W + GAP_X), Y = (row) => (row - 0.5) * (CARD_H + GAP_Y);
     return {
-      title: `Ascendance de ${fullName(root, hideLiving)}`, subtitle: `Arbre d'ascendance · ${cards.length} personne${cards.length > 1 ? 's' : ''} sur ${depth} génération${depth > 1 ? 's' : ''} · numéros Sosa en haut à droite de chaque carte`,
+      title: tr("Ascendance de {0}", fullName(root, hideLiving)), subtitle: tr("Arbre d'ascendance · {0} personne{1} sur {2} génération{3} · numéros Sosa en haut à droite de chaque carte", cards.length, cards.length > 1 ? 's' : '', depth, depth > 1 ? 's' : ''),
       landscape: true,
       blocks: [{
         kind: 'pedigree', width, height,
@@ -229,43 +230,97 @@ function createReports(gen, db) {
     if (!text) return '';
     const d = parseDate(text);
     if (!d.parts) return String(text);
-    const body = toFrench(d);
+    const body = toText(d);
     const eq = describeDate(d);
     const withEq = eq && d.kind === 'exact' ? `${body} (${eq.gregorian})` : body;
-    if (d.kind === 'exact') return `le ${withEq}`;
-    if (d.kind === 'month' || d.kind === 'year') return `en ${withEq}`;
+    if (d.kind === 'exact') return tr("le {0}", withEq);
+    if (d.kind === 'month' || d.kind === 'year') return tr("en {0}", withEq);
     return withEq;
   }
   const cap = (t) => (t ? t.charAt(0).toUpperCase() + t.slice(1) : t);
-  const EVENT_VERBS = {
-    baptism: (g) => `est ${g('baptisé', 'baptisée', 'baptisé(e)')}`, christening: (g) => `est ${g('baptisé', 'baptisée', 'baptisé(e)')}`,
-    census: () => 'figure au recensement', residence: () => 'habite', military: () => 'effectue son service militaire',
-    migration: () => 'change de pays', emigration: () => 'émigre', immigration: () => 'immigre', education: () => 'fait ses études',
-    graduation: () => 'obtient un diplôme', burial: (g) => `est ${g('inhumé', 'inhumée', 'inhumé(e)')}`, cremation: (g) => `est ${g('incinéré', 'incinérée', 'incinéré(e)')}`,
-    occupation: () => 'exerce un métier', will: () => 'rédige son testament', adoption: (g) => `est ${g('adopté', 'adoptée', 'adopté(e)')}`,
-    confirmation: (g) => `est ${g('confirmé', 'confirmée', 'confirmé(e)')}`, 'first-communion': () => 'fait sa première communion',
+  // Les phrases de la biographie : la grammaire diffère trop (genre, ordre, temps) pour une traduction mot à mot.
+  const PHRASES = {
+    fr: {
+      verbs: {
+        baptism: (g) => `est ${g('baptisé', 'baptisée', 'baptisé(e)')}`, christening: (g) => `est ${g('baptisé', 'baptisée', 'baptisé(e)')}`,
+        census: () => 'figure au recensement', residence: () => 'habite', military: () => 'effectue son service militaire',
+        migration: () => 'change de pays', emigration: () => 'émigre', immigration: () => 'immigre', education: () => 'fait ses études',
+        graduation: () => 'obtient un diplôme', burial: (g) => `est ${g('inhumé', 'inhumée', 'inhumé(e)')}`, cremation: (g) => `est ${g('incinéré', 'incinérée', 'incinéré(e)')}`,
+        occupation: () => 'exerce un métier', will: () => 'rédige son testament', adoption: (g) => `est ${g('adopté', 'adoptée', 'adopté(e)')}`,
+        confirmation: (g) => `est ${g('confirmé', 'confirmée', 'confirmé(e)')}`, 'first-communion': () => 'fait sa première communion',
+      },
+      nouns: { marriage: 'du mariage', baptism: 'du baptême', christening: 'du baptême', census: 'du recensement', 'birth-registration': 'de la déclaration de naissance', 'death-registration': 'de la déclaration de décès', burial: 'des obsèques' },
+      he: 'il', she: 'elle',
+      born: (name, g) => `${name} est ${g('né', 'née', 'né(e)')}`,
+      childOf: (g, parents) => `${g('fils', 'fille', 'enfant')} de ${parents.join(' et de ')}`,
+      isChild: (name, f) => `${name} est ${f}.`,
+      noBirth: (name) => `Les circonstances de la naissance de ${name} ne sont pas documentées.`,
+      siblings: (S, b, s_, o, list) => `${S} a ${[b && `${b} frère${b > 1 ? 's' : ''}`, s_ && `${s_} sœur${s_ > 1 ? 's' : ''}`, o && `${o} frère${o > 1 ? 's' : ''} ou sœur${o > 1 ? 's' : ''}`].filter(Boolean).join(' et ')} : ${list}.`,
+      job: (S, job) => `${S} exerce la profession de ${job}.`,
+      role: (role, noun, owner) => `est ${role} lors ${noun || "d'un événement"} de ${owner}`,
+      trade: (job) => `exerce le métier de ${job}`,
+      other: (type, desc) => `fait l'objet d'un événement : ${type}${desc ? ` (${desc})` : ''}`,
+      lives: (where) => `habite${where}`,
+      married: (S, partner, tail) => `${S} épouse ${partner}${tail}.`,
+      pacs: (S, partner, tail) => `${S} conclut un PACS avec ${partner}${tail}.`,
+      couple: (S, partner, tail) => `${S} vit en couple avec ${partner}${tail}.`,
+      unionEnd: (d) => ` L'union prend fin ${d}.`,
+      kidsOfUnion: (n, list) => `De cette union ${n > 1 ? `naissent ${n} enfants` : 'naît 1 enfant'} : ${list}.`,
+      kids: (S, n, list) => `${S} a ${n > 1 ? 'des enfants' : 'un enfant'} : ${list}.`,
+      died: (S, d, where, age) => `${S} meurt${d ? ` ${d}` : ''}${where}${age != null ? `, à l'âge de ${age} an${age > 1 ? 's' : ''}` : ''}.`,
+      alive: (S, g) => `${S} est ${g('vivant', 'vivante', 'vivant(e)')}.`,
+    },
+    en: {
+      verbs: {
+        baptism: () => 'was baptised', christening: () => 'was christened', census: () => 'appeared in the census', residence: () => 'lived', military: () => 'did military service',
+        migration: () => 'moved to another country', emigration: () => 'emigrated', immigration: () => 'immigrated', education: () => 'studied',
+        graduation: () => 'graduated', burial: () => 'was buried', cremation: () => 'was cremated', occupation: () => 'was working', will: () => 'made a will',
+        adoption: () => 'was adopted', confirmation: () => 'was confirmed', 'first-communion': () => 'made a first communion',
+      },
+      nouns: { marriage: 'wedding', baptism: 'baptism', christening: 'christening', census: 'census entry', 'birth-registration': 'birth registration', 'death-registration': 'death registration', burial: 'funeral' },
+      he: 'he', she: 'she',
+      born: (name) => `${name} was born`,
+      childOf: (g, parents) => `${g('son', 'daughter', 'child')} of ${parents.join(' and ')}`,
+      isChild: (name, f) => `${name} was the ${f}.`,
+      noBirth: (name) => `The circumstances of ${name}’s birth are not documented.`,
+      siblings: (S, b, s_, o, list) => `${S} had ${[b && `${b} brother${b > 1 ? 's' : ''}`, s_ && `${s_} sister${s_ > 1 ? 's' : ''}`, o && `${o} sibling${o > 1 ? 's' : ''}`].filter(Boolean).join(' and ')}: ${list}.`,
+      job: (S, job) => `${S} worked as: ${job}.`,
+      role: (role, noun, owner) => `was recorded as ${role} at ${owner}’s ${noun || 'event'}`,
+      trade: (job) => `was working as: ${job}`,
+      other: (type, desc) => `was the subject of an event: ${type}${desc ? ` (${desc})` : ''}`,
+      lives: (where) => `lived${where}`,
+      married: (S, partner, tail) => `${S} married ${partner}${tail}.`,
+      pacs: (S, partner, tail) => `${S} entered a civil partnership (PACS) with ${partner}${tail}.`,
+      couple: (S, partner, tail) => `${S} lived with ${partner} as a couple${tail}.`,
+      unionEnd: (d) => ` The union ended ${d}.`,
+      kidsOfUnion: (n, list) => `They had ${n > 1 ? `${n} children` : '1 child'}: ${list}.`,
+      kids: (S, n, list) => `${S} had ${n > 1 ? `${n} children` : 'one child'}: ${list}.`,
+      died: (S, d, where, age) => `${S} died${d ? ` ${d}` : ''}${where}${age != null ? `, aged ${age}` : ''}.`,
+      alive: (S) => `${S} is living.`,
+    },
   };
-  const EVENT_NOUN = { marriage: 'du mariage', baptism: 'du baptême', christening: 'du baptême', census: 'du recensement', 'birth-registration': 'de la déclaration de naissance', 'death-registration': 'de la déclaration de décès', burial: 'des obsèques' };
 
   function biography(personId, { hideLiving = false } = {}) {
     const p = gen.getPerson(personId);
-    if (!p) throw new Error('Personne introuvable');
-    if (hideLiving && isLiving(p)) return { title: 'Personne vivante', subtitle: 'Biographie', blocks: [{ kind: 'text', title: '', text: 'Cette personne est vivante : sa biographie est masquée.' }] };
+    if (!p) throw new Error(tr("Personne introuvable"));
+    if (hideLiving && isLiving(p)) return { title: tr("Personne vivante"), subtitle: tr("Biographie"), blocks: [{ kind: 'text', title: '', text: tr("Cette personne est vivante : sa biographie est masquée.") }] };
     const g = (m, f, u) => (p.gender === 'M' ? m : p.gender === 'F' ? f : u);
+    const P = PHRASES[getLang()];
     const first = (p.given || p.name.split(/\s+/)[0] || p.name);
-    const subject = g('il', 'elle', first);
+    const subject = g(P.he, P.she, first);
     const Subject = cap(subject);
     const para = [];
 
     // Naissance et parents
     const { father, mother } = parentsOf(p.id);
     const nameOf = (q) => fullName(q, hideLiving);
-    let birth = `${p.name} est ${g('né', 'née', 'né(e)')}`;
+    let birth = P.born(p.name, g);
     const bd = datePhrase(p.birth_date);
     if (bd) birth += ` ${bd}`;
-    if (p.birth_place) birth += ` à ${p.birth_place}`;
-    const filiation = father && mother ? `${g('fils', 'fille', 'enfant')} de ${nameOf(father)} et de ${nameOf(mother)}` : father ? `${g('fils', 'fille', 'enfant')} de ${nameOf(father)}` : mother ? `${g('fils', 'fille', 'enfant')} de ${nameOf(mother)}` : '';
-    if (!bd && !p.birth_place) para.push(filiation ? `${p.name} est ${filiation}.` : `Les circonstances de la naissance de ${p.name} ne sont pas documentées.`);
+    if (p.birth_place) birth += place(p.birth_place);
+    const known = [father, mother].filter(Boolean).map(nameOf);
+    const filiation = known.length ? P.childOf(g, known) : '';
+    if (!bd && !p.birth_place) para.push(filiation ? P.isChild(p.name, filiation) : P.noBirth(p.name));
     else para.push(`${birth}${filiation ? `, ${filiation}` : ''}.`);
 
     // Fratrie
@@ -274,23 +329,22 @@ function createReports(gen, db) {
     if (sibIds.size) {
       const sibs = [...sibIds].map((id) => gen.getPerson(id)).filter(Boolean).sort((a, b) => (a.birth_from ?? 1e9) - (b.birth_from ?? 1e9));
       const brothers = sibs.filter((x) => x.gender === 'M').length, sisters = sibs.filter((x) => x.gender === 'F').length, others = sibs.length - brothers - sisters;
-      const parts = [brothers && `${brothers} frère${brothers > 1 ? 's' : ''}`, sisters && `${sisters} sœur${sisters > 1 ? 's' : ''}`, others && `${others} frère${others > 1 ? 's' : ''} ou sœur${others > 1 ? 's' : ''}`].filter(Boolean).join(' et ');
-      para.push(`${Subject} a ${parts} : ${sibs.map((x) => nameOf(x)).join(', ')}.`);
+      para.push(P.siblings(Subject, brothers, sisters, others, sibs.map((x) => nameOf(x)).join(', ')));
     }
-    if (p.profession) para.push(`${Subject} exerce la profession de ${p.profession.toLowerCase()}.`);
+    if (p.profession) para.push(P.job(Subject, p.profession.toLowerCase()));
 
     // Événements de la vie (hors mariage, traité avec les unions)
     const events = gen.listEvents(p.id).filter((e) => !(e.event_type === 'marriage' && !e.role) && e.event_type !== 'birth-registration' && e.event_type !== 'death-registration' || e.role);
     const sentences = [];
     for (const e of events) {
       const when = datePhrase(e.event_date);
-      const where = e.place_label ? ` à ${e.place_label}` : '';
+      const where = place(e.place_label);
       let verbPhrase;
-      if (e.role) verbPhrase = `est ${e.role} lors ${EVENT_NOUN[e.event_type] || "d'un événement"} de ${e.owner_name}`;
-      else if (e.event_type === 'occupation' && e.description) verbPhrase = `exerce le métier de ${e.description.toLowerCase()}`;
-      else if (EVENT_VERBS[e.event_type]) verbPhrase = EVENT_VERBS[e.event_type](g);
-      else verbPhrase = `fait l'objet d'un événement : ${e.event_type}${e.description ? ` (${e.description})` : ''}`;
-      const body = e.event_type === 'residence' && !e.role ? `habite${where || ''}` : `${verbPhrase}${where}`;
+      if (e.role) verbPhrase = P.role(tr(e.role), P.nouns[e.event_type], e.owner_name);
+      else if (e.event_type === 'occupation' && e.description) verbPhrase = P.trade(e.description.toLowerCase());
+      else if (P.verbs[e.event_type]) verbPhrase = P.verbs[e.event_type](g);
+      else verbPhrase = P.other(e.event_type, e.description);
+      const body = e.event_type === 'residence' && !e.role ? P.lives(where) : `${verbPhrase}${where}`;
       sentences.push(when ? `${cap(when)}, ${subject} ${body}.` : `${Subject} ${body}.`);
     }
     if (sentences.length) para.push(sentences.join(' '));
@@ -299,17 +353,15 @@ function createReports(gen, db) {
     const sheets = gen.familySheets(p.id).sheets;
     const familyText = [];
     for (const sh of sheets) {
-      const kids = sh.children.map((c) => { const q = gen.getPerson(c.id); const hid = hideLiving && isLiving(q); return hid ? 'Personne vivante' : `${c.name}${c.birth_date ? ` (${toFrench(c.birth_date) || c.birth_date})` : ''}`; });
+      const kids = sh.children.map((c) => { const q = gen.getPerson(c.id); const hid = hideLiving && isLiving(q); return hid ? tr("Personne vivante") : `${c.name}${c.birth_date ? ` (${toText(c.birth_date) || c.birth_date})` : ''}`; });
       let line = '';
       if (sh.partner) {
-        const w = datePhrase(sh.start_date), where = sh.place ? ` à ${sh.place}` : '';
+        const w = datePhrase(sh.start_date), tail = `${w ? ` ${w}` : ''}${place(sh.place)}`;
         const partnerName = fullName(gen.getPerson(sh.partner.id), hideLiving);
-        if (sh.kind === 'marriage') line = `${Subject} épouse ${partnerName}${w ? ` ${w}` : ''}${where}.`;
-        else if (sh.kind === 'pacs') line = `${Subject} conclut un PACS avec ${partnerName}${w ? ` ${w}` : ''}${where}.`;
-        else line = `${Subject} vit en couple avec ${partnerName}${w ? ` ${w}` : ''}${where}.`;
-        if (sh.end_date) line += ` L'union prend fin ${datePhrase(sh.end_date)}.`;
+        line = (sh.kind === 'marriage' ? P.married : sh.kind === 'pacs' ? P.pacs : P.couple)(Subject, partnerName, tail);
+        if (sh.end_date) line += P.unionEnd(datePhrase(sh.end_date));
       }
-      if (kids.length) line += `${line ? ' ' : ''}${sh.partner ? 'De cette union' : `${Subject} a ${kids.length > 1 ? 'des enfants' : 'un enfant'}`}${sh.partner ? (kids.length > 1 ? ` naissent ${kids.length} enfants` : ' naît 1 enfant') : ''} : ${kids.join(', ')}.`;
+      if (kids.length) line += `${line ? ' ' : ''}${sh.partner ? P.kidsOfUnion(kids.length, kids.join(', ')) : P.kids(Subject, kids.length, kids.join(', '))}`;
       if (line) familyText.push(line);
     }
     if (familyText.length) para.push(familyText.join(' '));
@@ -321,14 +373,14 @@ function createReports(gen, db) {
       let age = by != null && dy != null && dy >= by ? dy - by : null;
       const exact = p.birth_from != null && p.birth_from === p.birth_to && p.death_from != null && p.death_from === p.death_to;
       if (exact && age != null && (p.death_from % 10000) < (p.birth_from % 10000)) age -= 1;
-      para.push(`${Subject} meurt${dd ? ` ${dd}` : ''}${p.death_place ? ` à ${p.death_place}` : ''}${age != null ? `, à l'âge de ${age} an${age > 1 ? 's' : ''}` : ''}.`);
-    } else if (p.living === 1) para.push(`${Subject} est ${g('vivant', 'vivante', 'vivant(e)')}.`);
+      para.push(P.died(Subject, dd, place(p.death_place), age));
+    } else if (p.living === 1) para.push(P.alive(Subject, g));
 
-    const blocks = [{ kind: 'text', title: 'Biographie', text: para.join('\n\n') }];
-    if (p.notes) blocks.push({ kind: 'text', title: 'Notes', text: p.notes });
+    const blocks = [{ kind: 'text', title: tr("Biographie"), text: para.join('\n\n') }];
+    if (p.notes) blocks.push({ kind: 'text', title: tr("Notes"), text: p.notes });
     const cites = [...gen.listCitations('person', p.id), ...gen.listEvents(p.id).flatMap((e) => gen.listCitations('event', e.id))];
-    if (cites.length) blocks.push({ kind: 'list', title: 'Sources', items: [...new Set(cites.map((c) => `${c.source_title}${c.page ? `, ${c.page}` : ''}`))] });
-    return { title: nameOf(p), subtitle: 'Biographie', blocks };
+    if (cites.length) blocks.push({ kind: 'list', title: tr("Sources"), items: [...new Set(cites.map((c) => `${c.source_title}${c.page ? `, ${c.page}` : ''}`))] });
+    return { title: nameOf(p), subtitle: tr("Biographie"), blocks };
   }
 
   return { personSheet, familySheet, ascendants, descendants, pedigree, numberOf, biography, datePhrase, parentsOf, childIdsOf: (id) => childRows.all(id).map((r) => r.id), isLiving };
@@ -367,7 +419,7 @@ function renderHtml(doc, { generatedOn = new Date() } = {}) {
     if (b.kind === 'kv') return `${head}<table class="kv"><tbody>${b.rows.map(([k, v]) => `<tr><td>${E(k)}</td><td>${E(v)}</td></tr>`).join('')}</tbody></table>`;
     if (b.kind === 'list') return `${head}<ul>${b.items.map((i) => `<li>${E(i)}</li>`).join('')}</ul>`;
     if (b.kind === 'text') return `${head}<p class="text">${E(b.text)}</p>`;
-    if (b.kind === 'table') return `${head}<table class="${b.head[0] === 'N° Sosa' ? 'gen' : ''}"><thead><tr>${b.head.map((h) => `<th>${E(h)}</th>`).join('')}</tr></thead><tbody>${b.rows.map((r) => `<tr>${r.map((c) => `<td>${E(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+    if (b.kind === 'table') return `${head}<table class="${b.head[0] === tr("N° Sosa") ? 'gen' : ''}"><thead><tr>${b.head.map((h) => `<th>${E(h)}</th>`).join('')}</tr></thead><tbody>${b.rows.map((r) => `<tr>${r.map((c) => `<td>${E(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
     if (b.kind === 'pedigree') {
       // Le graphique est réduit pour tenir sur une page A4 paysage (zone utile ≈ 986 × 580 px).
       const s = Math.min(1, 986 / b.width, 580 / b.height);
@@ -383,8 +435,8 @@ function renderHtml(doc, { generatedOn = new Date() } = {}) {
     }).join('')}</div>`;
     return '';
   }).join('\n');
-  const date = generatedOn.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
-  return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><title>${E(doc.title)}</title><style>${doc.landscape ? CSS.replace('@page { size: A4; }', '@page { size: A4 landscape; }') : CSS}</style></head><body><h1>${E(doc.title)}</h1><div class="sub">${E(doc.subtitle)}</div>${body}<div class="foot">Établi le ${E(date)} avec PhotoWave Nexus</div></body></html>`;
+  const date = generatedOn.toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' });
+  return `<!doctype html><html lang="${getLang()}"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><title>${E(doc.title)}</title><style>${doc.landscape ? CSS.replace('@page { size: A4; }', '@page { size: A4 landscape; }') : CSS}</style></head><body><h1>${E(doc.title)}</h1><div class="sub">${E(doc.subtitle)}</div>${body}<div class="foot">${E(tr("Établi le {0} avec PhotoWave Nexus", date))}</div></body></html>`;
 }
 
-module.exports = { createReports, renderHtml, escapeHtml: E };
+module.exports = { ordinal, createReports, renderHtml, escapeHtml: E };

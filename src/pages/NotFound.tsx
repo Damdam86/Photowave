@@ -1,3 +1,4 @@
+import { tr } from "@/lib/i18n";
 import { useLocation, NavLink } from "react-router-dom";
 import { useEffect } from "react";
 import { Button } from "@/components/ui/button";
@@ -26,11 +27,11 @@ const NotFound = () => {
           </h1>
           
           <h2 className="text-2xl font-semibold text-foreground mb-2">
-            Page not found
+            {tr("Page introuvable")}
           </h2>
           
           <p className="text-muted-foreground mb-8">
-            Oops! The page you're looking for doesn't exist or has been moved.
+            {tr("Cette page n'existe pas ou a été déplacée.")}
           </p>
         </div>
 
@@ -38,20 +39,20 @@ const NotFound = () => {
           <NavLink to="/">
             <Button className="w-full bg-gradient-primary hover:shadow-glow transition-[color,background-color,border-color,box-shadow,opacity,transform]">
               <Home className="w-4 h-4 mr-2" />
-              Return to Home
+              {tr("Retour à l'accueil")}
             </Button>
           </NavLink>
           
           <NavLink to="/library">
             <Button variant="outline" className="w-full border-brand/20 hover:bg-brand/5">
               <Search className="w-4 h-4 mr-2" />
-              Browse Library
+              {tr("Ouvrir la bibliothèque")}
             </Button>
           </NavLink>
         </div>
 
         <p className="text-xs text-muted-foreground mt-8">
-          Route attempted: <code className="bg-muted px-2 py-1 rounded text-xs">{location.pathname}</code>
+          {tr("Adresse demandée :")}{" "}<code className="bg-muted px-2 py-1 rounded text-xs">{location.pathname}</code>
         </p>
       </div>
     </div>

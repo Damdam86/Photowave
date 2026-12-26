@@ -1,3 +1,4 @@
+import { LANG, tr } from "@/lib/i18n";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from "recharts";
@@ -5,7 +6,7 @@ import { api, AppStats } from "@/lib/api";
 import { Images, FolderOpen, Users, Tag, Camera, Star, TrendingUp, Clock } from "lucide-react";
 import { HomeTodo } from "@/components/HomeTodo";
 import { format } from "date-fns";
-import { fr } from "date-fns/locale";
+import { enGB, fr } from "date-fns/locale";
 
 function StatCard({ icon: Icon, label, value, color }: { icon: any; label: string; value: number | string; color: string }) {
   return (
@@ -46,7 +47,7 @@ export default function Dashboard() {
     });
   }, [stats]);
 
-  const today = format(new Date(), "EEEE d MMMM yyyy", { locale: fr });
+  const today = format(new Date(), "EEEE d MMMM yyyy", { locale: LANG === "en" ? enGB : fr });
 
   const chartData = stats?.byMonth.map(m => ({
     name: m.month.slice(5), // MM
@@ -58,25 +59,24 @@ export default function Dashboard() {
     <div className="p-8 space-y-8">
       {/* Header */}
       <div>
-        <h1 className="text-3xl font-bold text-foreground">Tableau de bord</h1>
+        <h1 className="text-3xl font-bold text-foreground">{tr("Tableau de bord")}</h1>
         <p className="text-muted-foreground mt-1 capitalize">{today}</p>
       </div>
 
       {/* Premier lancement : on guide en une étape */}
       {stats && stats.photos === 0 && stats.albums === 0 && (
         <div className="card-dark rounded-xl p-6 border border-brand/40 space-y-4" data-testid="welcome">
-          <h2 className="text-xl font-semibold text-foreground">Bienvenue dans PhotoWave Nexus</h2>
+          <h2 className="text-xl font-semibold text-foreground">{tr("Bienvenue dans PhotoWave Nexus")}</h2>
           <p className="text-muted-foreground max-w-2xl">
-            Tout est prêt, rien à configurer : votre bibliothèque est enregistrée sur cet ordinateur. Commencez par indiquer le dossier où se trouvent vos photos —
-            elles ne sont ni copiées ni modifiées.
+            {tr("Tout est prêt, rien à configurer : votre bibliothèque est enregistrée sur cet ordinateur. Commencez par indiquer le dossier où se trouvent vos photos — elles ne sont ni copiées ni modifiées.")}
           </p>
           <div className="flex flex-wrap gap-3">
             <button className="px-4 py-2 rounded-lg bg-brand text-white font-medium hover:opacity-90"
                     onClick={async () => { const r = await api.addAlbum(); if (r) navigate("/library"); }}>
-              Choisir mon dossier de photos
+              {tr("Choisir mon dossier de photos")}
             </button>
             <button className="px-4 py-2 rounded-lg border border-border text-foreground hover:bg-muted/40" onClick={() => navigate("/family")}>
-              Commencer par ma famille (importer un GEDCOM)
+              {tr("Commencer par ma famille (importer un GEDCOM)")}
             </button>
           </div>
         </div>
@@ -86,10 +86,10 @@ export default function Dashboard() {
 
       {/* Stats row */}
       <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
-        <StatCard icon={Images} label="Photos" value={stats?.photos ?? 0} color={BRAND} />
-        <StatCard icon={FolderOpen} label="Albums" value={stats?.albums ?? 0} color={BRAND_BOOST} />
-        <StatCard icon={Users} label="Personnes" value={stats?.persons ?? 0} color={BRAND_ACCENT} />
-        <StatCard icon={Tag} label="Mots-clés" value={stats?.tags ?? 0} color={BRAND_SUCCESS} />
+        <StatCard icon={Images} label={tr("Photos")} value={stats?.photos ?? 0} color={BRAND} />
+        <StatCard icon={FolderOpen} label={tr("Albums")} value={stats?.albums ?? 0} color={BRAND_BOOST} />
+        <StatCard icon={Users} label={tr("Personnes")} value={stats?.persons ?? 0} color={BRAND_ACCENT} />
+        <StatCard icon={Tag} label={tr("Mots-clés")} value={stats?.tags ?? 0} color={BRAND_SUCCESS} />
       </div>
 
       {/* Main row */}
@@ -98,7 +98,7 @@ export default function Dashboard() {
         <div className="card-dark rounded-xl p-5 xl:col-span-3">
           <div className="flex items-center gap-2 mb-4">
             <TrendingUp className="h-4 w-4 text-brand" />
-            <h2 className="text-sm font-semibold text-foreground">Photos par mois</h2>
+            <h2 className="text-sm font-semibold text-foreground">{tr("Photos par mois")}</h2>
           </div>
           {chartData.length > 0 ? (
             <ResponsiveContainer width="100%" height={180}>
@@ -120,7 +120,7 @@ export default function Dashboard() {
             </ResponsiveContainer>
           ) : (
             <div className="h-[180px] flex items-center justify-center text-muted-foreground text-sm">
-              Aucune donnée disponible
+              {tr("Aucune donnée disponible")}
             </div>
           )}
         </div>
@@ -130,13 +130,13 @@ export default function Dashboard() {
           <div className="flex items-center justify-between mb-4">
             <div className="flex items-center gap-2">
               <Clock className="h-4 w-4 text-brand" />
-              <h2 className="text-sm font-semibold text-foreground">Récentes</h2>
+              <h2 className="text-sm font-semibold text-foreground">{tr("Récentes")}</h2>
             </div>
             <button
               onClick={() => navigate("/library")}
               className="text-xs text-muted-foreground hover:text-brand transition-colors"
             >
-              Voir tout →
+              {tr("Voir tout →")}
             </button>
           </div>
           <div className="grid grid-cols-4 gap-1.5">
@@ -170,7 +170,7 @@ export default function Dashboard() {
         <div className="card-dark rounded-xl p-5">
           <div className="flex items-center gap-2 mb-4">
             <Camera className="h-4 w-4 text-brand" />
-            <h2 className="text-sm font-semibold text-foreground">Appareils photo</h2>
+            <h2 className="text-sm font-semibold text-foreground">{tr("Appareils photo")}</h2>
           </div>
           {(stats?.cameras ?? []).length > 0 ? (
             <ul className="space-y-2">
@@ -181,7 +181,7 @@ export default function Dashboard() {
                   <li key={i}>
                     <div className="flex items-center justify-between mb-1">
                       <span className="text-sm text-foreground truncate">
-                        {[cam.make, cam.model].filter(Boolean).join(" ") || "Inconnu"}
+                        {[cam.make, cam.model].filter(Boolean).join(" ") || tr("Inconnu")}
                       </span>
                       <span className="text-xs text-muted-foreground ml-2 flex-shrink-0">{cam.count}</span>
                     </div>
@@ -196,7 +196,7 @@ export default function Dashboard() {
               })}
             </ul>
           ) : (
-            <p className="text-sm text-muted-foreground">Scannez un dossier pour voir vos appareils.</p>
+            <p className="text-sm text-muted-foreground">{tr("Scannez un dossier pour voir vos appareils.")}</p>
           )}
         </div>
 
@@ -204,7 +204,7 @@ export default function Dashboard() {
         <div className="card-dark rounded-xl p-5">
           <div className="flex items-center gap-2 mb-4">
             <Star className="h-4 w-4 text-brand-accent" style={{ color: BRAND_ACCENT }} />
-            <h2 className="text-sm font-semibold text-foreground">Meilleures photos</h2>
+            <h2 className="text-sm font-semibold text-foreground">{tr("Meilleures photos")}</h2>
           </div>
           {(stats?.topRated ?? []).length > 0 ? (
             <div className="flex gap-2">
@@ -229,7 +229,7 @@ export default function Dashboard() {
               ))}
             </div>
           ) : (
-            <p className="text-sm text-muted-foreground">Notez vos photos pour les voir ici.</p>
+            <p className="text-sm text-muted-foreground">{tr("Notez vos photos pour les voir ici.")}</p>
           )}
         </div>
       </div>

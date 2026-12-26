@@ -1,5 +1,6 @@
 // CompletenessStrip — distribution of profile completeness across the tree.
 
+import { tr } from "@/lib/i18n";
 import React from 'react';
 
 interface Props {
@@ -21,11 +22,11 @@ export function CompletenessStrip({ completenessValues }: Props) {
     <div className="bg-card border border-border rounded-xl p-4">
       <div className="flex justify-between items-center mb-3">
         <div>
-          <div className="eyebrow">Complétude</div>
-          <h3 className="text-sm font-medium mt-1">État des profils</h3>
+          <div className="eyebrow">{tr("Complétude")}</div>
+          <h3 className="text-sm font-medium mt-1">{tr("État des profils")}</h3>
         </div>
         <span className="text-xs text-muted-foreground tabular-nums">
-          {counts[0]}/{total} complets
+          {tr("{0}/{1} complets", counts[0], total)}
         </span>
       </div>
 

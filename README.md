@@ -48,7 +48,7 @@ Le projet est jeune (version 0.x). Gardez une sauvegarde de vos données importa
 - Import et export GEDCOM, rapports PDF, livre de famille au format Word
 
 **Pour travailler tranquille**
-- Annulation, sauvegardes automatiques, thèmes clair et sombre, texte agrandissable
+- Annulation, sauvegardes automatiques, thèmes clair et sombre, texte agrandissable, interface en français ou en anglais (à partir de la version 0.4.0)
 
 <table>
 <tr>

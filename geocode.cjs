@@ -1,17 +1,18 @@
 // Recherche des coordonnées d'un lieu auprès d'OpenStreetMap (Nominatim). Seul le NOM du lieu est envoyé (jamais un nom de personne),
 // uniquement quand l'utilisateur le demande, une requête par seconde (règle d'usage du service), et rien n'est enregistré sans validation.
 
+const { tr } = require('./i18n.cjs');
 const HOST = 'https://nominatim.openstreetmap.org/search';
 const MAX_PLACES = 60;
 
 function createGeocoder({ fetchImpl = (...a) => globalThis.fetch(...a), userAgent, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), minDelayMs = 1100 } = {}) {
-  if (!userAgent) throw new Error('User-Agent requis');
+  if (!userAgent) throw new Error(tr("User-Agent requis"));
   async function lookupOne(name) {
     const q = String(name || '').trim().slice(0, 200);
     if (!q) return null;
     const url = `${HOST}?format=jsonv2&limit=1&accept-language=fr&q=${encodeURIComponent(q)}`;
     const res = await fetchImpl(url, { headers: { 'User-Agent': userAgent, Accept: 'application/json' } });
-    if (!res.ok) throw new Error(`OpenStreetMap a répondu ${res.status}`);
+    if (!res.ok) throw new Error(tr("OpenStreetMap a répondu {0}", res.status));
     const rows = await res.json();
     const r = Array.isArray(rows) ? rows[0] : null;
     const lat = r ? Number(r.lat) : NaN, lon = r ? Number(r.lon) : NaN;

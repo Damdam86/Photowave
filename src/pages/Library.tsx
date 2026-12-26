@@ -1,3 +1,4 @@
+import { LOCALE, tr } from "@/lib/i18n";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
@@ -66,9 +67,9 @@ function filtersToRule(f: SearchFilters): SmartRule | null {
 }
 
 const EVENT_LABELS: Record<string, string> = {
-  birth: 'Naissance', death: 'Décès', baptism: 'Baptême', marriage: 'Mariage', residence: 'Résidence', occupation: 'Profession',
-  military: 'Service militaire', migration: 'Migration', education: 'Études', burial: 'Inhumation', other: 'Événement',
-  'birth-registration': 'Déclaration de naissance', 'death-registration': 'Déclaration de décès',
+  birth: tr("Naissance"), death: tr("Décès"), baptism: tr("Baptême"), marriage: tr("Mariage"), residence: tr("Résidence"), occupation: tr("Profession"),
+  military: tr("Service militaire"), migration: tr("Migration"), education: tr("Études"), burial: tr("Inhumation"), other: tr("Événement"),
+  'birth-registration': tr("Déclaration de naissance"), 'death-registration': tr("Déclaration de décès"),
 };
 const eventTitle = (e: LifeEventInfo) => `${EVENT_LABELS[e.event_type] ?? e.event_type} · ${e.person_name}${e.event_date ? ` · ${e.event_date}` : ''}`;
 
@@ -165,7 +166,7 @@ export default function Library() {
   };
 
   useEffect(() => {
-    document.title = 'PhotoWave — Photos';
+    document.title = tr("PhotoWave — Photos");
     loadAlbums();
 
     window.electronAPI.on('scan:progress', (_event: any, progress: ScanProgress) => {
@@ -258,7 +259,7 @@ export default function Library() {
         setHasMore(page.length === PAGE_SIZE);
       } catch (err) {
         console.error('loadFiles error:', err);
-        if (req === reqRef.current) toast.error('Erreur lors du chargement des photos');
+        if (req === reqRef.current) toast.error(tr("Erreur lors du chargement des photos"));
       } finally {
         if (req === reqRef.current) setLoading(false);
       }
@@ -290,7 +291,7 @@ export default function Library() {
       if (req !== reqRef.current) return;
       setFiles(prev => [...prev, ...page]);
       setHasMore(page.length === PAGE_SIZE);
-    } catch { toast.error('Erreur lors du chargement des photos'); }
+    } catch { toast.error(tr("Erreur lors du chargement des photos")); }
     finally { if (req === reqRef.current) setLoading(false); }
   }, [currentValbId, loading, hasMore, albumScope, files.length, sortBy, serverFilter]);
 
@@ -333,7 +334,7 @@ export default function Library() {
   const handleAddLibrary = async () => {
     const result = await api.addAlbum();
     if (result) {
-      toast.success(`Bibliothèque "${result.name}" ajoutée — scan en cours…`);
+      toast.success(tr("Bibliothèque \"{0}\" ajoutée — scan en cours…", result.name));
       await loadAlbums();               // la liste des dossiers doit connaître le nouveau avant de le sélectionner
       setCurrentAlbumId(result.id);
       setReloadTick(t => t + 1);
@@ -343,7 +344,7 @@ export default function Library() {
   const handleRescan = async () => {
     if (currentAlbumId === null) return;
     await api.rescanAlbum(currentAlbumId);
-    toast.success('Rescan lancé…');
+    toast.success(tr("Rescan lancé…"));
   };
 
   const patchLocal = (fileId: number, patch: Partial<LibraryFile>) => {
@@ -391,7 +392,7 @@ export default function Library() {
     const tags: FaceTag[] = previewItem.face_tags || [];
     await unassignFaces(tags.filter(t => t.person === name));
     await handleMetadataUpdate(previewItem.id, { faceTags: tags.filter(t => t.person !== name), people: (previewItem.people || []).filter(p => p !== name) });
-    toast.success(`${name} retiré(e) de cette photo`);
+    toast.success(tr("{0} retiré(e) de cette photo", name));
   };
 
   const updatePreviewItem = (updates: any) => {
@@ -409,7 +410,7 @@ export default function Library() {
 
   const rotate = async (ids: number[], turns: number) => {
     const res = await api.rotateFiles(ids, turns);
-    if (!res.success) { toast.error(res.error || 'Rotation impossible'); return; }
+    if (!res.success) { toast.error(res.error || tr("Rotation impossible")); return; }
     ids.forEach(forgetThumb);
     setThumbVersion(prev => { const n = { ...prev }; ids.forEach(i => { n[i] = (n[i] || 0) + 1; }); return n; });
     setPreviewImages(prev => { const n = { ...prev }; ids.forEach(i => { delete n[i]; }); return n; });
@@ -423,8 +424,8 @@ export default function Library() {
     const ids = previewItem && selectedIds.size === 0 ? [previewItem.id] : Array.from(selectedIds);
     if (!dateValue || !ids.length) return;
     const res = await api.setFilesDate(ids, new Date(`${dateValue}T12:00:00`).getTime());
-    if (!res.success) { toast.error(res.error || 'Date invalide'); return; }
-    toast.success(`${res.count} photo${(res.count ?? 0) > 1 ? 's' : ''} datée${(res.count ?? 0) > 1 ? 's' : ''} du ${new Date(`${dateValue}T12:00:00`).toLocaleDateString('fr-FR')}`);
+    if (!res.success) { toast.error(res.error || tr("Date invalide")); return; }
+    toast.success(tr("{0} photo{1} datée{2} du {3}", res.count, (res.count ?? 0) > 1 ? 's' : '', (res.count ?? 0) > 1 ? 's' : '', new Date(`${dateValue}T12:00:00`).toLocaleDateString(LOCALE)));
     setDateOpen(false);
     setSelectedIds(new Set());
     setReloadTick(t => t + 1);
@@ -441,7 +442,7 @@ export default function Library() {
     if (!smartRule || !smartName.trim()) return;
     const res: any = await api.createValb(smartName.trim(), smartRule);
     if (res?.error) { toast.error(res.error); return; }
-    toast.success(`Album « ${smartName.trim()} » créé — il se remplit tout seul (${res.file_count} photo${res.file_count > 1 ? 's' : ''} pour l'instant)`);
+    toast.success(tr("Album « {0} » créé — il se remplit tout seul ({1} photo{2} pour l'instant)", smartName.trim(), res.file_count, res.file_count > 1 ? 's' : ''));
     setSmartOpen(false);
     refreshSideData();
   };
@@ -471,12 +472,12 @@ export default function Library() {
     let id = evChoice;
     if (id === '_new') {
       const created = await window.electronAPI.invoke('genealogy:event-save', { personId: evPerson, patch: { event_type: evType, event_date: evDate || undefined, place_label: evPlace || undefined } });
-      if (!created?.success) { toast.error(created?.error || 'Événement non créé'); return; }
+      if (!created?.success) { toast.error(created?.error || tr("Événement non créé")); return; }
       id = created.event.id;
     }
     const res = await api.linkEventFiles(id, ids);
-    if (!res.success) { toast.error(res.error || 'Rattachement impossible'); return; }
-    toast.success(`${ids.length} photo${ids.length > 1 ? 's' : ''} rattachée${ids.length > 1 ? 's' : ''} à l'événement`);
+    if (!res.success) { toast.error(res.error || tr("Rattachement impossible")); return; }
+    toast.success(tr("{0} photo{1} rattachée{2} à l'événement", ids.length, ids.length > 1 ? 's' : '', ids.length > 1 ? 's' : ''));
     setEventOpen(false); setSelectedIds(new Set());
     navigate(`/library?event=${id}`);
   };
@@ -536,7 +537,7 @@ export default function Library() {
 
   const toggleFullscreen = () => {
     if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
-    else viewerRef.current?.requestFullscreen?.().catch(() => toast.error('Plein écran indisponible'));
+    else viewerRef.current?.requestFullscreen?.().catch(() => toast.error(tr("Plein écran indisponible")));
   };
   const zoomBy = (factor: number) => setZoom(z => { const n = Math.min(8, Math.max(1, z * factor)); if (n === 1) setPan({ x: 0, y: 0 }); return n; });
 
@@ -596,13 +597,13 @@ export default function Library() {
           <div className="w-24 h-24 bg-brand/10 rounded-3xl flex items-center justify-center mx-auto">
             <FolderOpen className="w-12 h-12 text-brand" />
           </div>
-          <h1 className="text-3xl font-bold">Bienvenue dans PhotoWave</h1>
+          <h1 className="text-3xl font-bold">{tr("Bienvenue dans PhotoWave")}</h1>
           <p className="text-muted-foreground">
-            Ajoutez un dossier de photos pour commencer. L'application scanera automatiquement toutes vos images.
+            {tr("Ajoutez un dossier de photos pour commencer. L'application scanera automatiquement toutes vos images.")}
           </p>
           <Button size="lg" onClick={handleAddLibrary} className="bg-gradient-primary text-brand-contrast">
             <Plus className="w-5 h-5 mr-2" />
-            Ajouter une bibliothèque
+            {tr("Ajouter une bibliothèque")}
           </Button>
         </div>
       </div>
@@ -612,10 +613,10 @@ export default function Library() {
   const gridCols = gridSize === 'small' ? 'grid-cols-6' : gridSize === 'medium' ? 'grid-cols-4' : 'grid-cols-2';
   const title = currentValbId
     ? (currentValb?.name ?? 'Album')
-    : eventId ? (eventInfo ? `${eventTitle(eventInfo)}` : 'Événement')
-    : noPeopleMode ? 'Photos à identifier'
-    : undatedMode ? 'Photos à dater'
-    : crossAlbumMode ? 'Recherche' : allPhotosView ? 'Toutes les photos' : (currentAlbum?.name || 'Bibliothèque');
+    : eventId ? (eventInfo ? `${eventTitle(eventInfo)}` : tr("Événement"))
+    : noPeopleMode ? tr("Photos à identifier")
+    : undatedMode ? tr("Photos à dater")
+    : crossAlbumMode ? tr("Recherche") : allPhotosView ? tr("Toutes les photos") : (currentAlbum?.name || tr("Bibliothèque"));
   const hasActiveFilters = JSON.stringify(filters) !== JSON.stringify(EMPTY_FILTERS);
 
   return (
@@ -628,10 +629,10 @@ export default function Library() {
             {albums.length > 1 && !crossAlbumMode && (
               <Select value={allPhotosView ? '_all' : String(currentAlbumId)} onValueChange={v => { if (v === '_all') setShowAll(true); else { setShowAll(false); setCurrentAlbumId(Number(v)); } }}>
                 <SelectTrigger className="w-56">
-                  <SelectValue placeholder="Bibliothèque" />
+                  <SelectValue placeholder={tr("Bibliothèque")} />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="_all">Toutes les photos ({albums.reduce((n, a) => n + (a.total || 0), 0)})</SelectItem>
+                  <SelectItem value="_all">{tr("Toutes les photos ({0})", albums.reduce((n, a) => n + (a.total || 0), 0))}</SelectItem>
                   {albums.map(a => (
                     <SelectItem key={a.id} value={String(a.id)}>{a.name} ({a.total})</SelectItem>
                   ))}
@@ -640,25 +641,25 @@ export default function Library() {
             )}
             <Button onClick={handleAddLibrary} variant="outline" size="sm">
               <Plus className="w-4 h-4 mr-2" />
-              Ajouter un dossier
+              {tr("Ajouter un dossier")}
             </Button>
             {currentAlbumId && !scopeAll && (
               <Button onClick={handleRescan} variant="ghost" size="sm">
                 <RefreshCw className="w-4 h-4 mr-2" />
-                Actualiser
+                {tr("Actualiser")}
               </Button>
             )}
           </div>
 
           <div className="text-center flex-1 min-w-[200px]">
             <h1 className="text-3xl font-bold text-foreground flex items-center justify-center gap-2">
-              {currentValb?.rule && <Sparkles className="w-6 h-6 text-brand" aria-label="Album intelligent" />}
+              {currentValb?.rule && <Sparkles className="w-6 h-6 text-brand" aria-label={tr("Album intelligent")} />}
               {title}
             </h1>
             <p className="text-sm text-muted-foreground">
-              {shownTotal ?? '…'} photo{(shownTotal ?? 0) !== 1 ? 's' : ''}
-              {currentValb?.rule && <> · album intelligent : {describeRule(currentValb.rule)}</>}
-              {selectedIds.size > 0 && ` • ${selectedIds.size} sélectionnée${selectedIds.size > 1 ? 's' : ''}`}
+              {tr("{0} photo{1}", shownTotal ?? '…', (shownTotal ?? 0) !== 1 ? 's' : '')}
+              {currentValb?.rule && <>{" "}{tr("· album intelligent : {0}", describeRule(currentValb.rule))}</>}
+              {selectedIds.size > 0 && tr(" • {0} sélectionnée{1}", selectedIds.size, selectedIds.size > 1 ? 's' : '')}
             </p>
             {(crossAlbumMode || undatedMode || noPeopleMode || eventId) && (
               <button
@@ -668,7 +669,7 @@ export default function Library() {
                   if (searchParams.toString()) window.history.replaceState(null, '', window.location.pathname + '#/library');
                 }}
               >
-                Retour à la bibliothèque
+                {tr("Retour à la bibliothèque")}
               </button>
             )}
           </div>
@@ -678,15 +679,15 @@ export default function Library() {
               <Button
                 variant={undatedMode ? 'default' : 'outline'} size="sm" className="h-10 gap-1.5"
                 onClick={() => { setUndatedMode(m => !m); setCrossAlbumMode(true); }}
-                title="Photos dont la date n'est qu'une estimation (scans, photos sans date de prise de vue)"
+                title={tr("Photos dont la date n'est qu'une estimation (scans, photos sans date de prise de vue)")}
               >
-                <CalendarClock className="w-4 h-4" />À dater ({undatedCount})
+                <CalendarClock className="w-4 h-4" />{tr("À dater ({0})", undatedCount)}
               </Button>
             )}
             {smartRule && currentValbId === null && (
               <Button variant="outline" size="sm" className="h-10 gap-1.5" onClick={openSmartDialog}
-                title="Enregistre ces filtres : l'album se remplira tout seul avec les futures photos qui correspondent">
-                <Sparkles className="w-4 h-4" />Enregistrer en album
+                title={tr("Enregistre ces filtres : l'album se remplira tout seul avec les futures photos qui correspondent")}>
+                <Sparkles className="w-4 h-4" />{tr("Enregistrer en album")}
               </Button>
             )}
             <Select
@@ -699,29 +700,29 @@ export default function Library() {
                 }
               }}
             >
-              <SelectTrigger className="w-28"><SelectValue placeholder="Année" /></SelectTrigger>
+              <SelectTrigger className="w-28"><SelectValue placeholder={tr("Année")} /></SelectTrigger>
               <SelectContent>
-                <SelectItem value="_all">Toutes</SelectItem>
+                <SelectItem value="_all">{tr("Toutes")}</SelectItem>
                 {facets.years.map(y => <SelectItem key={y} value={String(y)}>{y}</SelectItem>)}
               </SelectContent>
             </Select>
 
             <Select value={gridSize} onValueChange={setGridSize}>
-              <SelectTrigger className="w-28"><SelectValue /></SelectTrigger>
+              <SelectTrigger className="w-36"><SelectValue /></SelectTrigger>
               <SelectContent>
-                <SelectItem value="small"><Grid3X3 className="w-4 h-4 inline mr-1" />Petit</SelectItem>
-                <SelectItem value="medium"><Grid2X2 className="w-4 h-4 inline mr-1" />Moyen</SelectItem>
-                <SelectItem value="large"><Rows3 className="w-4 h-4 inline mr-1" />Grand</SelectItem>
+                <SelectItem value="small"><Grid3X3 className="w-4 h-4 inline mr-1" />{tr("Petit")}</SelectItem>
+                <SelectItem value="medium"><Grid2X2 className="w-4 h-4 inline mr-1" />{tr("Moyen")}</SelectItem>
+                <SelectItem value="large"><Rows3 className="w-4 h-4 inline mr-1" />{tr("Grand")}</SelectItem>
               </SelectContent>
             </Select>
 
             <Select value={sortBy} onValueChange={setSortBy}>
               <SelectTrigger className="w-40"><SelectValue /></SelectTrigger>
               <SelectContent>
-                <SelectItem value="taken_date">Date de prise</SelectItem>
-                <SelectItem value="name">Nom</SelectItem>
-                <SelectItem value="rating">Note</SelectItem>
-                <SelectItem value="modified_at">Modifié</SelectItem>
+                <SelectItem value="taken_date">{tr("Date de prise")}</SelectItem>
+                <SelectItem value="name">{tr("Nom")}</SelectItem>
+                <SelectItem value="rating">{tr("Note")}</SelectItem>
+                <SelectItem value="modified_at">{tr("Modifié")}</SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -731,7 +732,7 @@ export default function Library() {
           <div className="bg-brand/10 border border-brand/20 rounded-xl p-4 space-y-2">
             <div className="flex items-center justify-between text-sm">
               <span className="text-brand font-medium">
-                {scanProgress.status === 'done' ? '✓ Scan terminé' : `Scan en cours… ${scanProgress.processed} / ${scanProgress.total}`}
+                {scanProgress.status === 'done' ? tr("✓ Scan terminé") : tr("Scan en cours… {0} / {1}", scanProgress.processed, scanProgress.total)}
               </span>
             </div>
             <Progress value={scanProgress.total ? (scanProgress.processed / scanProgress.total) * 100 : 0} className="h-1.5" />
@@ -749,12 +750,12 @@ export default function Library() {
         {/* Grille */}
         {displayed.length === 0 && !loading && (
           <div className="card-dark rounded-xl border border-dashed border-border p-12 text-center text-muted-foreground">
-            {undatedMode ? 'Toutes vos photos ont une date. Bravo !'
-              : noPeopleMode ? 'Toutes vos photos ont une personne identifiée. Bravo !'
-              : eventId ? 'Aucune photo n’est encore rattachée à cet événement.'
-              : hasActiveFilters ? 'Aucune photo ne correspond à ces filtres.'
-              : currentValb?.rule ? 'Aucune photo ne correspond (encore) à la règle de cet album.'
-              : 'Aucune photo ici pour l’instant.'}
+            {undatedMode ? tr("Toutes vos photos ont une date. Bravo !")
+              : noPeopleMode ? tr("Toutes vos photos ont une personne identifiée. Bravo !")
+              : eventId ? tr("Aucune photo n’est encore rattachée à cet événement.")
+              : hasActiveFilters ? tr("Aucune photo ne correspond à ces filtres.")
+              : currentValb?.rule ? tr("Aucune photo ne correspond (encore) à la règle de cet album.")
+              : tr("Aucune photo ici pour l’instant.")}
           </div>
         )}
         <div className={`grid gap-4 ${gridCols}`}>
@@ -784,7 +785,7 @@ export default function Library() {
                   <div
                     role="checkbox"
                     aria-checked={isSelected}
-                    aria-label={`Sélectionner ${file.name}`}
+                    aria-label={tr("Sélectionner {0}", file.name)}
                     className={`absolute top-2 left-2 w-6 h-6 rounded-full border-2 flex items-center justify-center z-10 transition-[color,background-color,border-color,box-shadow,opacity,transform] ${isSelected ? 'bg-brand border-brand' : 'border-white/80 bg-black/20 opacity-70 group-hover:opacity-100'}`}
                     onClick={e => {
                       e.stopPropagation();
@@ -795,7 +796,7 @@ export default function Library() {
                   </div>
 
                   {uncertainDate && (
-                    <div className="absolute top-2 right-2 rounded-full bg-black/55 p-1 text-white" title="Date incertaine : elle vient du fichier, pas de la prise de vue">
+                    <div className="absolute top-2 right-2 rounded-full bg-black/55 p-1 text-white" title={tr("Date incertaine : elle vient du fichier, pas de la prise de vue")}>
                       <CalendarClock className="w-3.5 h-3.5" />
                     </div>
                   )}
@@ -822,7 +823,7 @@ export default function Library() {
                 <div className="p-2">
                   <p className="text-xs font-medium truncate">{file.name}</p>
                   {file.taken_date && (
-                    <p className="text-xs text-muted-foreground">{new Date(file.taken_date).toLocaleDateString('fr-FR')}</p>
+                    <p className="text-xs text-muted-foreground">{new Date(file.taken_date).toLocaleDateString(LOCALE)}</p>
                   )}
                 </div>
               </Card>
@@ -832,7 +833,7 @@ export default function Library() {
 
         {moreToShow && (
           <div ref={sentinelRef} className="flex justify-center py-6 text-sm text-muted-foreground" aria-live="polite">
-            {loading ? 'Chargement…' : <Button variant="ghost" size="sm" onClick={() => loadMore()}>Afficher la suite</Button>}
+            {loading ? tr("Chargement…") : <Button variant="ghost" size="sm" onClick={() => loadMore()}>{tr("Afficher la suite")}</Button>}
           </div>
         )}
 
@@ -840,7 +841,7 @@ export default function Library() {
         {selectedIds.size > 0 && (
           <div className="fixed bottom-6 left-1/2 -translate-x-1/2 flex items-center gap-2 px-4 py-2.5 rounded-xl bg-card border border-border shadow-2xl z-50 whitespace-nowrap">
             <span className="text-sm font-medium text-foreground">
-              {selectedIds.size} photo{selectedIds.size > 1 ? 's' : ''} sélectionnée{selectedIds.size > 1 ? 's' : ''}
+              {tr("{0} photo{1} sélectionnée{2}", selectedIds.size, selectedIds.size > 1 ? 's' : '', selectedIds.size > 1 ? 's' : '')}
             </span>
             <div className="w-px h-4 bg-border" />
             <Select
@@ -852,34 +853,34 @@ export default function Library() {
                 const res = await api.addFilesToValb(albumId, ids);
                 if (res.success) {
                   const albumName = valbums.find(a => a.id === albumId)?.name ?? 'album';
-                  toast.success(`${ids.length} photo${ids.length > 1 ? 's' : ''} ajoutée${ids.length > 1 ? 's' : ''} à « ${albumName} »`);
+                  toast.success(tr("{0} photo{1} ajoutée{2} à « {3} »", ids.length, ids.length > 1 ? 's' : '', ids.length > 1 ? 's' : '', albumName));
                   api.listValbums().then(setValbums).catch(() => {});
                 } else {
-                  toast.error(res.error || 'Erreur');
+                  toast.error(res.error || tr("Erreur"));
                 }
               }}
             >
               <SelectTrigger className="h-8 w-48 text-sm border-brand/30 hover:border-brand">
-                <SelectValue placeholder="Ajouter à un album…" />
+                <SelectValue placeholder={tr("Ajouter à un album…")} />
               </SelectTrigger>
               <SelectContent>
                 {valbums.filter(v => !v.rule).length === 0
-                  ? <SelectItem value="_empty" disabled>Aucun album manuel</SelectItem>
+                  ? <SelectItem value="_empty" disabled>{tr("Aucun album manuel")}</SelectItem>
                   : valbums.filter(v => !v.rule).map(v => (
                       <SelectItem key={v.id} value={String(v.id)}>{v.name} ({v.file_count})</SelectItem>
                     ))}
               </SelectContent>
             </Select>
-            <Button size="sm" variant="ghost" className="h-8 w-8 p-0" title="Tourner à gauche" aria-label="Tourner à gauche" onClick={() => rotate(Array.from(selectedIds), -1)}><RotateCcw className="w-4 h-4" /></Button>
-            <Button size="sm" variant="ghost" className="h-8 w-8 p-0" title="Tourner à droite" aria-label="Tourner à droite" onClick={() => rotate(Array.from(selectedIds), 1)}><RotateCw className="w-4 h-4" /></Button>
+            <Button size="sm" variant="ghost" className="h-8 w-8 p-0" title={tr("Tourner à gauche")} aria-label={tr("Tourner à gauche")} onClick={() => rotate(Array.from(selectedIds), -1)}><RotateCcw className="w-4 h-4" /></Button>
+            <Button size="sm" variant="ghost" className="h-8 w-8 p-0" title={tr("Tourner à droite")} aria-label={tr("Tourner à droite")} onClick={() => rotate(Array.from(selectedIds), 1)}><RotateCw className="w-4 h-4" /></Button>
             <Button size="sm" variant="ghost" className="h-8 gap-1" onClick={openEventDialog}>
-              <PartyPopper className="w-4 h-4" />Événement…
+              <PartyPopper className="w-4 h-4" />{tr("Événement…")}
             </Button>
             <Button size="sm" variant="ghost" className="h-8 gap-1" onClick={() => { setDateValue(''); setDateOpen(true); }}>
-              <CalendarClock className="w-4 h-4" />Dater…
+              <CalendarClock className="w-4 h-4" />{tr("Dater…")}
             </Button>
             <Button size="sm" variant="ghost" className="h-8 gap-1 text-muted-foreground" onClick={() => setSelectedIds(new Set())}>
-              <X className="w-3.5 h-3.5" />Désélectionner
+              <X className="w-3.5 h-3.5" />{tr("Désélectionner")}
             </Button>
           </div>
         )}
@@ -887,14 +888,14 @@ export default function Library() {
         {/* Dater */}
         <Dialog open={dateOpen} onOpenChange={setDateOpen}>
           <DialogContent>
-            <DialogHeader><DialogTitle>Dater {selectedIds.size > 1 ? `ces ${selectedIds.size} photos` : 'cette photo'}</DialogTitle></DialogHeader>
+            <DialogHeader><DialogTitle>{tr("Dater {0}", selectedIds.size > 1 ? tr("ces {0} photos", selectedIds.size) : tr("cette photo"))}</DialogTitle></DialogHeader>
             <DialogDescription>
-              Pour des photos scannées ou sans date de prise de vue. Un jour approximatif suffit (le 1ᵉʳ juillet pour « l'été 1962 »). Cette date ne sera pas écrasée par un nouveau scan.
+              {tr("Pour des photos scannées ou sans date de prise de vue. Un jour approximatif suffit (le 1ᵉʳ juillet pour « l'été 1962 »). Cette date ne sera pas écrasée par un nouveau scan.")}
             </DialogDescription>
-            <Input type="date" value={dateValue} max={new Date().toISOString().slice(0, 10)} onChange={e => setDateValue(e.target.value)} autoFocus aria-label="Date de prise de vue" />
+            <Input type="date" value={dateValue} max={new Date().toISOString().slice(0, 10)} onChange={e => setDateValue(e.target.value)} autoFocus aria-label={tr("Date de prise de vue")} />
             <DialogFooter>
-              <Button variant="outline" onClick={() => setDateOpen(false)}>Annuler</Button>
-              <Button onClick={applyDate} disabled={!dateValue}>Appliquer</Button>
+              <Button variant="outline" onClick={() => setDateOpen(false)}>{tr("Annuler")}</Button>
+              <Button onClick={applyDate} disabled={!dateValue}>{tr("Appliquer")}</Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>
@@ -902,18 +903,18 @@ export default function Library() {
         {/* Événement de vie */}
         <Dialog open={eventOpen} onOpenChange={setEventOpen}>
           <DialogContent>
-            <DialogHeader><DialogTitle>Rattacher {selectedIds.size > 1 ? `ces ${selectedIds.size} photos` : 'cette photo'} à un événement</DialogTitle></DialogHeader>
-            <DialogDescription>Un mariage, une naissance, des vacances… L'événement vit dans la fiche de la personne concernée, et ses photos s'y retrouvent.</DialogDescription>
+            <DialogHeader><DialogTitle>{tr("Rattacher {0} à un événement", selectedIds.size > 1 ? tr("ces {0} photos", selectedIds.size) : tr("cette photo"))}</DialogTitle></DialogHeader>
+            <DialogDescription>{tr("Un mariage, une naissance, des vacances… L'événement vit dans la fiche de la personne concernée, et ses photos s'y retrouvent.")}</DialogDescription>
             <div className="space-y-3">
               <Select value={evPerson} onValueChange={setEvPerson}>
-                <SelectTrigger aria-label="Personne concernée"><SelectValue placeholder="Personne concernée…" /></SelectTrigger>
+                <SelectTrigger aria-label={tr("Personne concernée")}><SelectValue placeholder={tr("Personne concernée…")} /></SelectTrigger>
                 <SelectContent>{evPeople.map(pp => <SelectItem key={pp.id} value={pp.id}>{pp.name}</SelectItem>)}</SelectContent>
               </Select>
               {evPerson && (
                 <Select value={evChoice} onValueChange={setEvChoice}>
-                  <SelectTrigger aria-label="Événement"><SelectValue /></SelectTrigger>
+                  <SelectTrigger aria-label={tr("Événement")}><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="_new">+ Nouvel événement</SelectItem>
+                    <SelectItem value="_new">{tr("+ Nouvel événement")}</SelectItem>
                     {evExisting.map(ev => <SelectItem key={ev.id} value={ev.id}>{EVENT_LABELS[ev.event_type] ?? ev.event_type}{ev.event_date ? ` · ${ev.event_date}` : ''}{ev.place_label ? ` · ${ev.place_label}` : ''}</SelectItem>)}
                   </SelectContent>
                 </Select>
@@ -921,17 +922,17 @@ export default function Library() {
               {evPerson && evChoice === '_new' && (
                 <div className="space-y-2">
                   <Select value={evType} onValueChange={setEvType}>
-                    <SelectTrigger aria-label="Type d'événement"><SelectValue /></SelectTrigger>
+                    <SelectTrigger aria-label={tr("Type d'événement")}><SelectValue /></SelectTrigger>
                     <SelectContent>{Object.entries(EVENT_LABELS).filter(([k]) => !['birth', 'death'].includes(k) || true).map(([k, v]) => <SelectItem key={k} value={k}>{v}</SelectItem>)}</SelectContent>
                   </Select>
-                  <Input value={evDate} onChange={e => setEvDate(e.target.value)} placeholder="Date : 18 juin 1988, vers 1950, été 1975…" aria-label="Date de l'événement" />
-                  <Input value={evPlace} onChange={e => setEvPlace(e.target.value)} placeholder="Lieu (facultatif)" aria-label="Lieu de l'événement" />
+                  <Input value={evDate} onChange={e => setEvDate(e.target.value)} placeholder={tr("Date : 18 juin 1988, vers 1950, été 1975…")} aria-label={tr("Date de l'événement")} />
+                  <Input value={evPlace} onChange={e => setEvPlace(e.target.value)} placeholder={tr("Lieu (facultatif)")} aria-label={tr("Lieu de l'événement")} />
                 </div>
               )}
             </div>
             <DialogFooter>
-              <Button variant="outline" onClick={() => setEventOpen(false)}>Annuler</Button>
-              <Button onClick={attachToEvent} disabled={!evPerson}>Rattacher</Button>
+              <Button variant="outline" onClick={() => setEventOpen(false)}>{tr("Annuler")}</Button>
+              <Button onClick={attachToEvent} disabled={!evPerson}>{tr("Rattacher")}</Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>
@@ -939,15 +940,15 @@ export default function Library() {
         {/* Album intelligent */}
         <Dialog open={smartOpen} onOpenChange={setSmartOpen}>
           <DialogContent>
-            <DialogHeader><DialogTitle>Enregistrer en album intelligent</DialogTitle></DialogHeader>
+            <DialogHeader><DialogTitle>{tr("Enregistrer en album intelligent")}</DialogTitle></DialogHeader>
             <DialogDescription>
-              Cet album contiendra toujours les photos qui correspondent à : <strong>{smartRule ? describeRule(smartRule) : ''}</strong>. Les nouvelles photos qui correspondent y entreront toutes seules.
+              {tr("Cet album contiendra toujours les photos qui correspondent à :")}{" "}<strong>{smartRule ? describeRule(smartRule) : ''}</strong>{tr(". Les nouvelles photos qui correspondent y entreront toutes seules.")}
             </DialogDescription>
-            <Input placeholder="Nom de l'album (ex : Montagne)" value={smartName} onChange={e => setSmartName(e.target.value)}
-              onKeyDown={e => { if (e.key === 'Enter') createSmartAlbum(); }} autoFocus aria-label="Nom de l'album" />
+            <Input placeholder={tr("Nom de l'album (ex : Montagne)")} value={smartName} onChange={e => setSmartName(e.target.value)}
+              onKeyDown={e => { if (e.key === 'Enter') createSmartAlbum(); }} autoFocus aria-label={tr("Nom de l'album")} />
             <DialogFooter>
-              <Button variant="outline" onClick={() => setSmartOpen(false)}>Annuler</Button>
-              <Button onClick={createSmartAlbum} disabled={!smartName.trim()}>Créer l'album</Button>
+              <Button variant="outline" onClick={() => setSmartOpen(false)}>{tr("Annuler")}</Button>
+              <Button onClick={createSmartAlbum} disabled={!smartName.trim()}>{tr("Créer l'album")}</Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>
@@ -956,8 +957,8 @@ export default function Library() {
         <Dialog open={!!previewItem} onOpenChange={(o) => { if (!o) closeViewer(); }}>
           <DialogContent className="max-w-7xl max-h-[95vh] p-0 bg-card border-border"
             onOpenAutoFocus={(e) => { e.preventDefault(); viewerRef.current?.focus(); }}>
-            <DialogTitle className="sr-only">Visionneuse : {previewItem?.name}</DialogTitle>
-            <DialogDescription className="sr-only">Photo en grand avec ses mots-clés, ses personnes et son lieu. Flèches : photo précédente ou suivante. Espace : diaporama. R : tourner. F : plein écran. Plus et moins : zoom.</DialogDescription>
+            <DialogTitle className="sr-only">{tr("Visionneuse : {0}", previewItem?.name)}</DialogTitle>
+            <DialogDescription className="sr-only">{tr("Photo en grand avec ses mots-clés, ses personnes et son lieu. Flèches : photo précédente ou suivante. Espace : diaporama. R : tourner. F : plein écran. Plus et moins : zoom.")}</DialogDescription>
 
             {previewItem && (
               <div className="flex h-[85vh]">
@@ -991,36 +992,36 @@ export default function Library() {
                   )}
 
                   {viewerIndex > 0 && (
-                    <Button variant="secondary" size="sm" aria-label="Photo précédente" className="absolute left-3 top-1/2 -translate-y-1/2 h-10 w-10 p-0 rounded-full bg-black/50 border-0 text-white hover:bg-black/70" onClick={() => stepViewer(-1)}>
+                    <Button variant="secondary" size="sm" aria-label={tr("Photo précédente")} className="absolute left-3 top-1/2 -translate-y-1/2 h-10 w-10 p-0 rounded-full bg-black/50 border-0 text-white hover:bg-black/70" onClick={() => stepViewer(-1)}>
                       <ChevronLeft className="w-5 h-5" />
                     </Button>
                   )}
                   {(viewerIndex < displayed.length - 1 || moreToShow) && viewerIndex >= 0 && (
-                    <Button variant="secondary" size="sm" aria-label="Photo suivante" className="absolute right-3 top-1/2 -translate-y-1/2 h-10 w-10 p-0 rounded-full bg-black/50 border-0 text-white hover:bg-black/70" onClick={() => stepViewer(1)}>
+                    <Button variant="secondary" size="sm" aria-label={tr("Photo suivante")} className="absolute right-3 top-1/2 -translate-y-1/2 h-10 w-10 p-0 rounded-full bg-black/50 border-0 text-white hover:bg-black/70" onClick={() => stepViewer(1)}>
                       <ChevronRight className="w-5 h-5" />
                     </Button>
                   )}
 
-                  <Button onClick={closeViewer} variant="secondary" size="sm" aria-label="Fermer" className="absolute top-4 right-4 bg-black/50 border-0 text-white hover:bg-black/70">
+                  <Button onClick={closeViewer} variant="secondary" size="sm" aria-label={tr("Fermer")} className="absolute top-4 right-4 bg-black/50 border-0 text-white hover:bg-black/70">
                     <X className="w-4 h-4" />
                   </Button>
 
                   {/* Barre d'outils de la visionneuse */}
-                  <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex items-center gap-1 rounded-full bg-black/60 px-2 py-1 text-white" role="toolbar" aria-label="Outils de la visionneuse">
-                    <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-white hover:bg-white/20 hover:text-white" title="Tourner à gauche (Maj+R)" aria-label="Tourner à gauche" onClick={() => rotate([previewItem.id], -1)}><RotateCcw className="w-4 h-4" /></Button>
-                    <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-white hover:bg-white/20 hover:text-white" title="Tourner à droite (R)" aria-label="Tourner à droite" onClick={() => rotate([previewItem.id], 1)}><RotateCw className="w-4 h-4" /></Button>
+                  <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex items-center gap-1 rounded-full bg-black/60 px-2 py-1 text-white" role="toolbar" aria-label={tr("Outils de la visionneuse")}>
+                    <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-white hover:bg-white/20 hover:text-white" title={tr("Tourner à gauche (Maj+R)")} aria-label={tr("Tourner à gauche")} onClick={() => rotate([previewItem.id], -1)}><RotateCcw className="w-4 h-4" /></Button>
+                    <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-white hover:bg-white/20 hover:text-white" title={tr("Tourner à droite (R)")} aria-label={tr("Tourner à droite")} onClick={() => rotate([previewItem.id], 1)}><RotateCw className="w-4 h-4" /></Button>
                     <span className="w-px h-4 bg-white/30 mx-1" />
-                    <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-white hover:bg-white/20 hover:text-white" title="Zoom arrière (−)" aria-label="Zoom arrière" onClick={() => zoomBy(1 / 1.4)}><ZoomOut className="w-4 h-4" /></Button>
+                    <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-white hover:bg-white/20 hover:text-white" title={tr("Zoom arrière (−)")} aria-label={tr("Zoom arrière")} onClick={() => zoomBy(1 / 1.4)}><ZoomOut className="w-4 h-4" /></Button>
                     <span className="text-xs w-12 text-center tabular-nums whitespace-nowrap">{Math.round(zoom * 100)} %</span>
-                    <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-white hover:bg-white/20 hover:text-white" title="Zoom avant (+)" aria-label="Zoom avant" onClick={() => zoomBy(1.4)}><ZoomIn className="w-4 h-4" /></Button>
+                    <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-white hover:bg-white/20 hover:text-white" title={tr("Zoom avant (+)")} aria-label={tr("Zoom avant")} onClick={() => zoomBy(1.4)}><ZoomIn className="w-4 h-4" /></Button>
                     <span className="w-px h-4 bg-white/30 mx-1" />
-                    <Button variant="ghost" size="sm" aria-pressed={tagMode} className={`h-8 px-2 gap-1 text-xs text-white hover:bg-white/20 hover:text-white ${tagMode ? 'bg-white/25' : ''}`} title="Tagger un visage sur la photo (T)" aria-label="Tagger un visage sur la photo" onClick={() => setTagMode(t => !t)}><ScanFace className="w-4 h-4" />Tagger</Button>
-                    <Button variant="ghost" size="sm" aria-pressed={showFaceBoxes} className={`h-8 w-8 p-0 text-white hover:bg-white/20 hover:text-white ${showFaceBoxes ? 'bg-white/25' : ''}`} title="Afficher les noms sur la photo (N)" aria-label="Afficher les noms sur la photo" onClick={() => setShowFaceBoxes(v => !v)}><Users className="w-4 h-4" /></Button>
+                    <Button variant="ghost" size="sm" aria-pressed={tagMode} className={`h-8 px-2 gap-1 text-xs text-white hover:bg-white/20 hover:text-white ${tagMode ? 'bg-white/25' : ''}`} title={tr("Tagger un visage sur la photo (T)")} aria-label={tr("Tagger un visage sur la photo")} onClick={() => setTagMode(t => !t)}><ScanFace className="w-4 h-4" />{tr("Tagger")}</Button>
+                    <Button variant="ghost" size="sm" aria-pressed={showFaceBoxes} className={`h-8 w-8 p-0 text-white hover:bg-white/20 hover:text-white ${showFaceBoxes ? 'bg-white/25' : ''}`} title={tr("Afficher les noms sur la photo (N)")} aria-label={tr("Afficher les noms sur la photo")} onClick={() => setShowFaceBoxes(v => !v)}><Users className="w-4 h-4" /></Button>
                     <span className="w-px h-4 bg-white/30 mx-1" />
-                    <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-white hover:bg-white/20 hover:text-white" title={playing ? 'Arrêter le diaporama (Espace)' : 'Lancer le diaporama (Espace)'} aria-label={playing ? 'Arrêter le diaporama' : 'Lancer le diaporama'} onClick={() => setPlaying(p => !p)}>
+                    <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-white hover:bg-white/20 hover:text-white" title={playing ? tr("Arrêter le diaporama (Espace)") : tr("Lancer le diaporama (Espace)")} aria-label={playing ? tr("Arrêter le diaporama") : tr("Lancer le diaporama")} onClick={() => setPlaying(p => !p)}>
                       {playing ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
                     </Button>
-                    <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-white hover:bg-white/20 hover:text-white" title="Plein écran (F)" aria-label={fullscreen ? 'Quitter le plein écran' : 'Plein écran'} onClick={toggleFullscreen}><Maximize className="w-4 h-4" /></Button>
+                    <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-white hover:bg-white/20 hover:text-white" title={tr("Plein écran (F)")} aria-label={fullscreen ? tr("Quitter le plein écran") : tr("Plein écran")} onClick={toggleFullscreen}><Maximize className="w-4 h-4" /></Button>
                     <span className="text-xs text-white/70 px-2 tabular-nums whitespace-nowrap">{viewerIndex >= 0 ? `${viewerIndex + 1} / ${shownTotal ?? displayed.length}` : ''}</span>
                   </div>
                 </div>
@@ -1035,29 +1036,29 @@ export default function Library() {
                     </p>
                     <div className="flex items-center gap-2 mt-1">
                       {previewItem.taken_date && (
-                        <p className="text-sm text-muted-foreground">{new Date(previewItem.taken_date).toLocaleString('fr-FR')}</p>
+                        <p className="text-sm text-muted-foreground">{new Date(previewItem.taken_date).toLocaleString(LOCALE)}</p>
                       )}
                       <Button variant="ghost" size="sm" className="h-6 px-2 text-xs gap-1" onClick={() => { setDateValue(previewItem.taken_date ? new Date(previewItem.taken_date).toISOString().slice(0, 10) : ''); setSelectedIds(new Set()); setDateOpen(true); }}>
-                        <CalendarClock className="w-3 h-3" />Dater
+                        <CalendarClock className="w-3 h-3" />{tr("Dater")}
                       </Button>
                     </div>
                   </div>
 
                   {peopleInfo.length > 0 && (
-                    <div className="px-6 pt-5" aria-label="Personnes sur cette photo">
-                      <h4 className="font-semibold mb-2 flex items-center gap-2 text-sm"><Users className="w-4 h-4 text-brand" />Sur cette photo</h4>
+                    <div className="px-6 pt-5" aria-label={tr("Personnes sur cette photo")}>
+                      <h4 className="font-semibold mb-2 flex items-center gap-2 text-sm"><Users className="w-4 h-4 text-brand" />{tr("Sur cette photo")}</h4>
                       <div className="flex flex-wrap gap-1.5">
                         {peopleInfo.map(pp => (
                           <span key={pp.id} className={`inline-flex items-center rounded-full border text-xs ${pp.warning ? 'border-amber-500/50 text-amber-300' : 'border-border'}`}>
                             <button type="button" onClick={() => { closeViewer(); navigate(`/family?person=${pp.id}`); }}
-                              title={pp.warning === 'before-birth' ? `${pp.name} n’était pas encore né(e) à cette date : mauvaise date ou mauvaise personne ?`
-                                : pp.warning === 'after-death' ? `${pp.name} était déjà décédé(e) à cette date.` : `Ouvrir la fiche de ${pp.name}`}
+                              title={pp.warning === 'before-birth' ? tr("{0} n’était pas encore né(e) à cette date : mauvaise date ou mauvaise personne ?", pp.name)
+                                : pp.warning === 'after-death' ? tr("{0} était déjà décédé(e) à cette date.", pp.name) : tr("Ouvrir la fiche de {0}", pp.name)}
                               className="inline-flex items-center gap-1.5 rounded-l-full pl-2.5 pr-1.5 py-1 hover:bg-muted">
                               {pp.warning && <AlertTriangle className="w-3 h-3" />}
                               <span className="font-medium">{pp.name}</span>
-                              {pp.age != null && <span className="text-muted-foreground">{pp.age} an{pp.age > 1 ? 's' : ''}{pp.dateReliable ? '' : ' (?)'}</span>}
+                              {pp.age != null && <span className="text-muted-foreground">{tr("{0} an{1}{2}", pp.age, pp.age > 1 ? 's' : '', pp.dateReliable ? '' : ' (?)')}</span>}
                             </button>
-                            <button type="button" aria-label={`Retirer ${pp.name} de cette photo`} title={`${pp.name} n'est pas sur cette photo : la retirer`}
+                            <button type="button" aria-label={tr("Retirer {0} de cette photo", pp.name)} title={tr("{0} n'est pas sur cette photo : la retirer", pp.name)}
                               onClick={() => removePersonFromPhoto(pp.name)} className="rounded-r-full px-1.5 py-1 text-muted-foreground hover:bg-destructive/20 hover:text-destructive">
                               <X className="w-3 h-3" />
                             </button>
@@ -1075,7 +1076,7 @@ export default function Library() {
                     <div className="p-6 border-t border-border">
                       <h4 className="font-semibold mb-3 flex items-center gap-2 text-sm">
                         <Users className="w-4 h-4 text-brand" />
-                        Qui est sur cette photo ?
+                        {tr("Qui est sur cette photo ?")}
                       </h4>
                       <FaceTagging
                         existingTags={previewItem.face_tags || []}
@@ -1094,12 +1095,12 @@ export default function Library() {
                     <div className="p-6 border-t border-border">
                       <h4 className="font-semibold mb-3 flex items-center gap-2 text-sm">
                         <Wand2 className="w-4 h-4 text-brand" />
-                        Appareil photo
+                        {tr("Appareil photo")}
                       </h4>
                       <div className="space-y-1 text-sm">
-                        {previewItem.e_make && <div className="flex justify-between"><span className="text-muted-foreground">Marque</span><span>{previewItem.e_make}</span></div>}
-                        {previewItem.e_model && <div className="flex justify-between"><span className="text-muted-foreground">Modèle</span><span>{previewItem.e_model}</span></div>}
-                        {previewItem.e_lens && <div className="flex justify-between"><span className="text-muted-foreground">Objectif</span><span>{previewItem.e_lens}</span></div>}
+                        {previewItem.e_make && <div className="flex justify-between"><span className="text-muted-foreground">{tr("Marque")}</span><span>{previewItem.e_make}</span></div>}
+                        {previewItem.e_model && <div className="flex justify-between"><span className="text-muted-foreground">{tr("Modèle")}</span><span>{previewItem.e_model}</span></div>}
+                        {previewItem.e_lens && <div className="flex justify-between"><span className="text-muted-foreground">{tr("Objectif")}</span><span>{previewItem.e_lens}</span></div>}
                       </div>
                     </div>
                   )}

@@ -3,14 +3,15 @@
 // Un « lot » = tout ce qu'a fait un seul appel de l'interface (une fusion, un ajout d'acte, une suppression…) : on l'annule d'un bloc.
 // Limites assumées : les photos, étiquettes de visage et albums ne sont pas suivis ; pas de « rétablir » ; l'historique garde 90 jours / 300 lots.
 
+const { tr } = require('./i18n.cjs');
 const TRACKED = ['people', 'person_names', 'parent_child', 'unions', 'associations', 'events', 'event_people', 'sources', 'citations', 'custom_fields', 'research_log', 'places', 'documents'];
 const KEEP_BATCHES = 300, KEEP_DAYS = 90;
 
 const LABELS = {
-  'genealogy:add-relative': 'Ajout d’un proche', 'genealogy:merge': 'Fusion de deux fiches', 'genealogy:merge-many': 'Fusion après import',
-  'genealogy:record-act': 'Saisie d’un acte', 'genealogy:record-census': 'Recensement d’un foyer', 'genealogy:bulk-add': 'Ajout de plusieurs proches',
-  'genealogy:apply-parent': 'Parents donnés à la fratrie', 'genealogy:import-gedcom': 'Import GEDCOM', 'documents:remove': 'Document retiré',
-  'pg:persons:create': 'Nouvelle personne', 'pg:persons:update': 'Fiche modifiée', 'pg:persons:delete': 'Personne supprimée',
+  'genealogy:add-relative': tr("Ajout d’un proche"), 'genealogy:merge': tr("Fusion de deux fiches"), 'genealogy:merge-many': tr("Fusion après import"),
+  'genealogy:record-act': tr("Saisie d’un acte"), 'genealogy:record-census': tr("Recensement d’un foyer"), 'genealogy:bulk-add': tr("Ajout de plusieurs proches"),
+  'genealogy:apply-parent': tr("Parents donnés à la fratrie"), 'genealogy:import-gedcom': tr("Import GEDCOM"), 'documents:remove': tr("Document retiré"),
+  'pg:persons:create': tr("Nouvelle personne"), 'pg:persons:update': tr("Fiche modifiée"), 'pg:persons:delete': tr("Personne supprimée"),
 };
 
 function install(db) {
@@ -45,7 +46,7 @@ function install(db) {
     return rows.map((r) => {
       const first = db.prepare("SELECT tbl, op, old, new FROM change_log WHERE batch = ? AND tbl IN ('people','sources') ORDER BY seq LIMIT 1").get(r.batch);
       const who = first ? nameOf(first.new || first.old) : null;
-      return { batch: r.batch, ts: r.ts, label: LABELS[r.label] || (r.label ? 'Modification' : 'Modification'), channel: r.label, changes: r.n, about: who };
+      return { batch: r.batch, ts: r.ts, label: LABELS[r.label] || (r.label ? tr("Modification") : tr("Modification")), channel: r.label, changes: r.n, about: who };
     });
   }
 
@@ -64,7 +65,7 @@ function install(db) {
   /** Annule tous les lots dont le numéro est ≥ fromBatch (le plus récent d'abord). Tout ou rien. */
   function undoFrom(fromBatch) {
     const rows = db.prepare('SELECT * FROM change_log WHERE batch >= ? AND batch > 0 ORDER BY seq DESC').all(fromBatch);
-    if (!rows.length) throw new Error('Rien à annuler');
+    if (!rows.length) throw new Error(tr("Rien à annuler"));
     const batches = new Set(rows.map((r) => r.batch));
     db.pragma('foreign_keys = OFF');                          // l'ordre des lignes d'une suppression en cascade n'est pas garanti : on vérifie à la fin
     try {
@@ -72,7 +73,7 @@ function install(db) {
       db.transaction(() => {
         revertRows(rows);
         const bad = db.pragma('foreign_key_check');
-        if (bad.length) throw new Error('Annulation impossible : des données ont changé depuis (liens orphelins)');
+        if (bad.length) throw new Error(tr("Annulation impossible : des données ont changé depuis (liens orphelins)"));
         db.prepare('DELETE FROM change_log WHERE batch >= ? AND batch > 0').run(fromBatch);
       })();
     } finally { db.prepare('UPDATE _cur SET off = 0').run(); db.pragma('foreign_keys = ON'); }
@@ -80,9 +81,9 @@ function install(db) {
   }
   function undoLast() {
     const last = db.prepare('SELECT MAX(batch) b FROM change_log WHERE batch > 0').get().b;
-    if (!last) throw new Error('Rien à annuler');
+    if (!last) throw new Error(tr("Rien à annuler"));
     const label = db.prepare('SELECT label FROM change_log WHERE batch = ? LIMIT 1').get(last).label;
-    return { ...undoFrom(last), label: LABELS[label] || 'Modification' };
+    return { ...undoFrom(last), label: LABELS[label] || tr("Modification") };
   }
   function prune() {
     const cutoff = Math.floor(Date.now() / 1000) - KEEP_DAYS * 86400;

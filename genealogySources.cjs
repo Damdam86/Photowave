@@ -2,6 +2,7 @@
 // Une « source » (acte de mariage de Dijon, recensement de 1901, livre de famille…) peut étayer plusieurs informations ;
 // une « citation » dit précisément quoi (page, fiabilité) pour une personne, un événement ou une union.
 
+const { tr } = require('./i18n.cjs');
 const crypto = require('crypto');
 const uuid = () => crypto.randomUUID();
 const clean = (v) => (v == null ? null : String(v).trim() || null);
@@ -11,13 +12,13 @@ const TARGETS = ['person', 'event', 'union'];
 function createSources(db, gen, { tx }) {
   const mustSource = (id) => {
     const s = db.prepare('SELECT * FROM sources WHERE id = ?').get(id);
-    if (!s) throw new Error('Source introuvable');
+    if (!s) throw new Error(tr("Source introuvable"));
     return s;
   };
 
   function createSource({ title, author, kind, reference, notes } = {}) {
     const t = clean(title);
-    if (!t) throw new Error('Le titre de la source est obligatoire');
+    if (!t) throw new Error(tr("Le titre de la source est obligatoire"));
     const id = uuid();
     db.prepare('INSERT INTO sources (id, title, author, kind, reference, notes) VALUES (?,?,?,?,?,?)')
       .run(id, t, clean(author), KINDS.includes(kind) ? kind : 'autre', clean(reference), clean(notes));
@@ -28,7 +29,7 @@ function createSources(db, gen, { tx }) {
     mustSource(id);
     const sets = [], vals = [];
     const has = (k) => Object.prototype.hasOwnProperty.call(patch, k);
-    if (has('title')) { const t = clean(patch.title); if (!t) throw new Error('Le titre de la source est obligatoire'); sets.push('title = ?'); vals.push(t); }
+    if (has('title')) { const t = clean(patch.title); if (!t) throw new Error(tr("Le titre de la source est obligatoire")); sets.push('title = ?'); vals.push(t); }
     for (const k of ['author', 'reference', 'notes']) if (has(k)) { sets.push(`${k} = ?`); vals.push(clean(patch[k])); }
     if (has('kind')) { sets.push('kind = ?'); vals.push(KINDS.includes(patch.kind) ? patch.kind : 'autre'); }
     if (sets.length) db.prepare(`UPDATE sources SET ${sets.join(', ')} WHERE id = ?`).run(...vals, id);
@@ -48,9 +49,9 @@ function createSources(db, gen, { tx }) {
   }
 
   function addCitation({ source_id, target_type, target_id, page, quality, note } = {}) {
-    if (!TARGETS.includes(target_type)) throw new Error('Type de cible inconnu');
+    if (!TARGETS.includes(target_type)) throw new Error(tr("Type de cible inconnu"));
     mustSource(source_id);
-    if (!targetExists(target_type, target_id)) throw new Error('Cible introuvable');
+    if (!targetExists(target_type, target_id)) throw new Error(tr("Cible introuvable"));
     const q = Math.min(3, Math.max(0, Math.trunc(Number(quality)) || 0));
     const dup = db.prepare('SELECT id FROM citations WHERE source_id = ? AND target_type = ? AND target_id = ? AND COALESCE(page, \'\') = ?')
       .get(source_id, target_type, target_id, clean(page) || '');
@@ -66,7 +67,7 @@ function createSources(db, gen, { tx }) {
     FROM citations c JOIN sources s ON s.id = c.source_id WHERE c.id = ?`).get(id) || null;
 
   function updateCitation(id, patch = {}) {
-    if (!getCitation(id)) throw new Error('Citation introuvable');
+    if (!getCitation(id)) throw new Error(tr("Citation introuvable"));
     const sets = [], vals = [];
     const has = (k) => Object.prototype.hasOwnProperty.call(patch, k);
     if (has('page')) { sets.push('page = ?'); vals.push(clean(patch.page)); }
@@ -99,7 +100,7 @@ function createSources(db, gen, { tx }) {
    */
   function familySheets(personId) {
     const me = gen.getPerson(personId);
-    if (!me) throw new Error('Personne introuvable');
+    if (!me) throw new Error(tr("Personne introuvable"));
     const kids = db.prepare(`
       SELECT p.id, p.name, p.birth_date, p.death_date, p.birth_from
       FROM parent_child pc JOIN people p ON p.id = pc.child_id WHERE pc.parent_id = ?

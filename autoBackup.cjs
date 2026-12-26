@@ -2,6 +2,7 @@
 // et, si l'utilisateur a choisi un dossier secondaire (clé USB, disque externe, dossier synchronisé), une copie là aussi dès qu'il est présent.
 // Aucune détection « magique » de clé USB : le dossier choisi est utilisé quand il existe ; sinon on réessaie à la prochaine occasion.
 
+const { tr } = require('./i18n.cjs');
 const fs = require('fs');
 const path = require('path');
 
@@ -65,7 +66,7 @@ function createAutoBackup({ db, dataDir, now = () => new Date() }) {
   function setExternalDir(dir) {
     if (dir == null || dir === '') meta().del('backup_dir');
     else {
-      if (typeof dir !== 'string' || !path.isAbsolute(dir) || !fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) throw new Error('Dossier introuvable');
+      if (typeof dir !== 'string' || !path.isAbsolute(dir) || !fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) throw new Error(tr("Dossier introuvable"));
       fs.accessSync(dir, fs.constants.W_OK);
       meta().set('backup_dir', dir);
       meta().del('backup_ext_last');

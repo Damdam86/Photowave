@@ -2,6 +2,7 @@
 // précis sur une photo de groupe), le nom se saisit juste à côté du cadre. Les cadres suivent le zoom et le déplacement de la photo.
 // Le composant ne dessine pas la photo : il rend ses cadres dans `overlayHost`, un calque posé par la visionneuse sur l'image.
 
+import { tr } from "@/lib/i18n";
 import React, { useState, useRef, useCallback, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { Button } from '@/components/ui/button';
@@ -91,7 +92,7 @@ export function FaceTagging({ existingTags = [], availablePeople = [], onTagsCha
     const next = tags.map((t) => (t.id === pendingId ? { ...t, person: who } : t));
     setTags(next); onTagsChange(next);
     setPendingId(null); setName('');
-    toast.success(`Personne identifiée : ${who}`);
+    toast.success(tr("Personne identifiée : {0}", who));
   };
 
   const removePerson = (person: string) => { const next = tags.filter((t) => t.person !== person); setTags(next); onTagsChange(next); };
@@ -123,7 +124,7 @@ export function FaceTagging({ existingTags = [], availablePeople = [], onTagsCha
             <div className="absolute left-0 bottom-full mb-0.5 whitespace-nowrap rounded bg-black/85 px-1.5 py-0.5 text-[11px] text-white" style={counter('bottom left')}>{tag.person}</div>
           )}
           {selecting && tag.id !== pendingId && (
-            <button type="button" aria-label={`Supprimer le cadre${tag.person ? ` de ${tag.person}` : ''}`} title="Supprimer ce cadre"
+            <button type="button" aria-label={tr("Supprimer le cadre{0}", tag.person ? tr(" de {0}", tag.person) : '')} title={tr("Supprimer ce cadre")}
               className="absolute right-0 top-0 flex h-5 w-5 items-center justify-center rounded-full bg-red-500 text-white hover:bg-red-600"
               style={{ pointerEvents: 'auto', transform: `translate(50%, -50%) scale(${1 / zoom})` }}
               onPointerDown={(e) => e.stopPropagation()} onClick={() => removeTag(tag.id)}>
@@ -133,25 +134,25 @@ export function FaceTagging({ existingTags = [], availablePeople = [], onTagsCha
         </div>
       ))}
       {pending && (
-        <div className="absolute z-20 w-60 rounded-lg border border-brand/40 bg-card p-2.5 shadow-xl" role="dialog" aria-label="Qui est-ce ?"
+        <div className="absolute z-20 w-60 rounded-lg border border-brand/40 bg-card p-2.5 shadow-xl" role="dialog" aria-label={tr("Qui est-ce ?")}
           style={{ left: `${Math.min(pending.x, 70)}%`, pointerEvents: 'auto',
             // Cadre dans le bas de la photo : la saisie s'ouvre au-dessus, pour ne pas sortir de l'écran.
             ...(pending.y + pending.height > 60 ? { bottom: `${100 - pending.y}%`, marginBottom: 6, ...counter('bottom left') } : { top: `${pending.y + pending.height}%`, marginTop: 6, ...counter('top left') }) }}
           onPointerDown={(e) => e.stopPropagation()}>
-          <div className="mb-1.5 text-xs font-medium">Qui est-ce ?</div>
+          <div className="mb-1.5 text-xs font-medium">{tr("Qui est-ce ?")}</div>
           <div className="flex gap-1.5">
-            <Input ref={inputRef} value={name} onChange={(e) => setName(e.target.value)} placeholder="Nom de la personne…" aria-label="Nom de la personne" className="h-8 text-sm"
+            <Input ref={inputRef} value={name} onChange={(e) => setName(e.target.value)} placeholder={tr("Nom de la personne…")} aria-label={tr("Nom de la personne")} className="h-8 text-sm"
               onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); const exact = availablePeople.find((p) => plain(p) === plain(name.trim())); confirmName(exact ?? name); } }} />
-            <Button size="sm" className="h-8 w-8 p-0 bg-brand hover:bg-brand/80" aria-label="Valider le nom" disabled={!name.trim()} onClick={() => confirmName(name)}><Check className="h-4 w-4" /></Button>
+            <Button size="sm" className="h-8 w-8 p-0 bg-brand hover:bg-brand/80" aria-label={tr("Valider le nom")} disabled={!name.trim()} onClick={() => confirmName(name)}><Check className="h-4 w-4" /></Button>
           </div>
           {matches.length > 0 && (
-            <ul className="mt-1.5 max-h-36 overflow-y-auto" aria-label="Personnes connues">
+            <ul className="mt-1.5 max-h-36 overflow-y-auto" aria-label={tr("Personnes connues")}>
               {matches.map((p) => (
                 <li key={p}><button type="button" className="w-full rounded px-2 py-1 text-left text-sm hover:bg-muted" onClick={() => confirmName(p)}>{p}</button></li>
               ))}
             </ul>
           )}
-          <div className="mt-1.5 text-right"><button type="button" className="text-xs text-muted-foreground hover:text-foreground" onClick={cancelPending}>Annuler</button></div>
+          <div className="mt-1.5 text-right"><button type="button" className="text-xs text-muted-foreground hover:text-foreground" onClick={cancelPending}>{tr("Annuler")}</button></div>
         </div>
       )}
     </div>, overlayHost);
@@ -160,23 +161,23 @@ export function FaceTagging({ existingTags = [], availablePeople = [], onTagsCha
     <div className={cn('space-y-3', className)}>
       <div className="flex gap-2">
         <Button variant={selecting ? 'default' : 'outline'} size="sm" aria-pressed={selecting} onClick={() => onSelectingChange(!selecting)}
-          className={cn('flex items-center gap-2', selecting && 'bg-brand text-white')} title="Raccourci : T">
-          <Plus className="w-4 h-4" />Tagger un visage
+          className={cn('flex items-center gap-2', selecting && 'bg-brand text-white')} title={tr("Raccourci : T")}>
+          <Plus className="w-4 h-4" />{tr("Tagger un visage")}
         </Button>
       </div>
       {selecting && (
         <div className="p-3 bg-brand/10 rounded-lg border border-brand/20">
-          <p className="text-sm text-brand">Sur la grande photo, cliquez et glissez pour encadrer un visage, puis choisissez son nom. Molette ou « + » pour zoomer sur un groupe. Échap pour terminer.</p>
+          <p className="text-sm text-brand">{tr("Sur la grande photo, cliquez et glissez pour encadrer un visage, puis choisissez son nom. Molette ou « + » pour zoomer sur un groupe. Échap pour terminer.")}</p>
         </div>
       )}
       {named.length > 0 && (
         <div className="space-y-2">
-          <h4 className="font-medium text-sm">Personnes taggées :</h4>
+          <h4 className="font-medium text-sm">{tr("Personnes taggées :")}</h4>
           <div className="flex flex-wrap gap-2">
             {named.map((tag) => (
               <Badge key={tag.id} variant="default" className="gap-2">
                 <Users className="w-3 h-3" />{tag.person}
-                <button aria-label={`Supprimer le cadre de ${tag.person}`} onClick={() => removePerson(tag.person)} className="hover:bg-black/10 rounded-full p-0.5"><X className="w-3 h-3" /></button>
+                <button aria-label={tr("Supprimer le cadre de {0}", tag.person)} onClick={() => removePerson(tag.person)} className="hover:bg-black/10 rounded-full p-0.5"><X className="w-3 h-3" /></button>
               </Badge>
             ))}
           </div>

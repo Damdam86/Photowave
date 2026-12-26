@@ -1,5 +1,6 @@
 // Couche généalogie : personnes (UUID), relations, événements, liens photo, exports.
 // Toutes les fonctions travaillent sur la base SQLite passée à createGenealogy(db).
+const { tr } = require('./i18n.cjs');
 const crypto = require('crypto');
 const { parseDate, yearOf, toGedcom } = require('./fuzzyDate.cjs');
 
@@ -62,7 +63,7 @@ function createGenealogy(db) {
   const getPerson = (id) => db.prepare(`${PERSON_SELECT} WHERE p.id = ?`).get(id) || null;
   const mustPerson = (id) => {
     const p = getPerson(id);
-    if (!p) throw new Error('Personne introuvable');
+    if (!p) throw new Error(tr("Personne introuvable"));
     return p;
   };
 
@@ -84,7 +85,7 @@ function createGenealogy(db) {
     }
     if (has('name')) {
       const n = clean(patch.name);
-      if (!n) throw new Error('Le nom ne peut pas être vide');
+      if (!n) throw new Error(tr("Le nom ne peut pas être vide"));
       set('name', n);
       if (!has('given') && !has('surname')) {
         const s = splitName(n);
@@ -122,7 +123,7 @@ function createGenealogy(db) {
     const patch = { ...input };
     let name = clean(patch.name);
     if (!name) name = composeName(clean(patch.given ?? patch.first_name), clean(patch.surname ?? patch.last_name));
-    if (!name) throw new Error('Le nom de la personne est obligatoire');
+    if (!name) throw new Error(tr("Le nom de la personne est obligatoire"));
     if ('first_name' in patch && !('given' in patch)) patch.given = patch.first_name;
     if ('last_name' in patch && !('surname' in patch)) patch.surname = patch.last_name;
     const id = uuid();
@@ -147,7 +148,7 @@ function createGenealogy(db) {
   /** Pour les anciens écrans qui manipulent des noms : réutilise la 1re personne portant ce nom, sinon en crée une. */
   function findOrCreateByName(name) {
     const n = clean(name);
-    if (!n) throw new Error('Le nom ne peut pas être vide');
+    if (!n) throw new Error(tr("Le nom ne peut pas être vide"));
     const ids = findByName(n);
     return ids.length ? getPerson(ids[0]) : createPerson({ name: n });
   }
@@ -177,7 +178,7 @@ function createGenealogy(db) {
   // ─── Autres noms ────────────────────────────────────────────────────────────
   function addName(personId, { kind = 'alias', given, surname }) {
     mustPerson(personId);
-    if (!clean(given) && !clean(surname)) throw new Error('Nom vide');
+    if (!clean(given) && !clean(surname)) throw new Error(tr("Nom vide"));
     const id = uuid();
     db.prepare('INSERT INTO person_names (id, person_id, kind, given, surname) VALUES (?,?,?,?,?)').run(id, personId, kind, clean(given), clean(surname));
     return id;
@@ -197,10 +198,10 @@ function createGenealogy(db) {
   }
 
   function addParent(parentId, childId, kind = 'biological') {
-    if (parentId === childId) throw new Error('Une personne ne peut pas être son propre parent');
+    if (parentId === childId) throw new Error(tr("Une personne ne peut pas être son propre parent"));
     mustPerson(parentId); mustPerson(childId);
     if (isAncestor(childId, parentId)) {
-      throw new Error('Relation impossible : une personne deviendrait son propre ancêtre');
+      throw new Error(tr("Relation impossible : une personne deviendrait son propre ancêtre"));
     }
     db.prepare('INSERT OR IGNORE INTO parent_child (parent_id, child_id, kind) VALUES (?,?,?)').run(parentId, childId, kind);
   }
@@ -208,7 +209,7 @@ function createGenealogy(db) {
   const ordered = (a, b) => (a < b ? [a, b] : [b, a]);
 
   function addUnion(aId, bId, { kind = 'marriage', start_date, end_date, place } = {}) {
-    if (aId === bId) throw new Error('Une personne ne peut pas être son propre conjoint');
+    if (aId === bId) throw new Error(tr("Une personne ne peut pas être son propre conjoint"));
     mustPerson(aId); mustPerson(bId);
     const [a, b] = ordered(aId, bId);
     const existing = db.prepare('SELECT id FROM unions WHERE a_id = ? AND b_id = ?').get(a, b);
@@ -222,7 +223,7 @@ function createGenealogy(db) {
   }
 
   function addSibling(aId, bId) {
-    if (aId === bId) throw new Error('Une personne ne peut pas être son propre frère/sa propre sœur');
+    if (aId === bId) throw new Error(tr("Une personne ne peut pas être son propre frère/sa propre sœur"));
     mustPerson(aId); mustPerson(bId);
     const [a, b] = ordered(aId, bId);
     db.prepare("INSERT OR IGNORE INTO associations (a_id, b_id, kind) VALUES (?,?,'sibling')").run(a, b);
@@ -243,7 +244,7 @@ function createGenealogy(db) {
         case 'child': addParent(B.id, A.id); break;
         case 'spouse': addUnion(A.id, B.id); break;
         case 'sibling': addSibling(A.id, B.id); break;
-        default: throw new Error(`Type de relation inconnu : ${type}`);
+        default: throw new Error(tr("Type de relation inconnu : {0}", type));
       }
       return { a: A.id, b: B.id };
     })();
@@ -265,25 +266,25 @@ function createGenealogy(db) {
           const [x, y] = ordered(A.id, B.id);
           n = db.prepare("DELETE FROM associations WHERE a_id = ? AND b_id = ? AND kind = 'sibling'").run(x, y).changes;
           if (!n && db.prepare('SELECT 1 FROM parent_child p JOIN parent_child q ON q.parent_id = p.parent_id WHERE p.child_id = ? AND q.child_id = ?').get(A.id, B.id)) {
-            throw new Error('Ils sont frères et sœurs parce qu\'ils ont un parent commun : retirez plutôt le lien avec ce parent.');
+            throw new Error(tr("Ils sont frères et sœurs parce qu'ils ont un parent commun : retirez plutôt le lien avec ce parent."));
           }
           break;
         }
-        default: throw new Error(`Type de relation inconnu : ${type}`);
+        default: throw new Error(tr("Type de relation inconnu : {0}", type));
       }
-      if (!n) throw new Error('Ce lien n\'existe pas (ou plus).');
+      if (!n) throw new Error(tr("Ce lien n'existe pas (ou plus)."));
       return { removed: n };
     })();
   }
 
   /** Inverse un lien de parenté (« A est le parent de B » devient « A est l'enfant de B ») ; impossible si cela crée un cycle. */
   function reverseRelationship({ a, b, type }) {
-    if (type !== 'parent' && type !== 'child') throw new Error('Seul un lien parent / enfant peut être inversé.');
+    if (type !== 'parent' && type !== 'child') throw new Error(tr("Seul un lien parent / enfant peut être inversé."));
     const A = mustPerson(a.id), B = mustPerson(b.id);
     return tx(() => {
       const [parent, child] = type === 'parent' ? [A.id, B.id] : [B.id, A.id];
       const row = db.prepare('SELECT kind FROM parent_child WHERE parent_id = ? AND child_id = ?').get(parent, child);
-      if (!row) throw new Error('Ce lien n\'existe pas (ou plus).');
+      if (!row) throw new Error(tr("Ce lien n'existe pas (ou plus)."));
       db.prepare('DELETE FROM parent_child WHERE parent_id = ? AND child_id = ?').run(parent, child);
       addParent(child, parent, row.kind);                // l'ancien enfant devient parent ; refuse un cycle (la transaction est alors annulée)
       return { parent: child, child: parent };
@@ -446,7 +447,7 @@ function createGenealogy(db) {
   function createEvent({ person_id, event_type, event_date, place_label, description }) {
     mustPerson(person_id);
     const type = clean(event_type);
-    if (!type) throw new Error("Le type d'événement est obligatoire");
+    if (!type) throw new Error(tr("Le type d'événement est obligatoire"));
     const d = parseDate(event_date), id = uuid();
     db.prepare(`INSERT INTO events (id, person_id, type, date_text, date_from, date_to, place_id, description)
                 VALUES (?,?,?,?,?,?,?,?)`)
@@ -459,12 +460,12 @@ function createGenealogy(db) {
     FROM events e LEFT JOIN places pl ON pl.id = e.place_id WHERE e.id = ?`).get(id) || null;
 
   function updateEvent(id, patch = {}) {
-    if (!getEvent(id)) throw new Error('Événement introuvable');
+    if (!getEvent(id)) throw new Error(tr("Événement introuvable"));
     const sets = [], vals = [];
     const has = (k) => Object.prototype.hasOwnProperty.call(patch, k);
     if (has('event_type')) {
       const t = clean(patch.event_type);
-      if (!t) throw new Error("Le type d'événement est obligatoire");
+      if (!t) throw new Error(tr("Le type d'événement est obligatoire"));
       sets.push('type = ?'); vals.push(t);
     }
     if (has('event_date')) {
@@ -493,7 +494,7 @@ function createGenealogy(db) {
   }
 
   function updateUnion(id, patch = {}) {
-    if (!db.prepare('SELECT 1 FROM unions WHERE id = ?').get(id)) throw new Error('Union introuvable');
+    if (!db.prepare('SELECT 1 FROM unions WHERE id = ?').get(id)) throw new Error(tr("Union introuvable"));
     const sets = [], vals = [];
     const has = (k) => Object.prototype.hasOwnProperty.call(patch, k);
     if (has('kind')) {
@@ -528,7 +529,7 @@ function createGenealogy(db) {
 
   /** Action explicite de l'utilisateur : écrase l'état précédent du lien. */
   function linkFile({ file_id, person_id, status = 'confirmed', confidence = 100, reason = null, region = null }) {
-    if (!['confirmed', 'suggested', 'rejected'].includes(status)) throw new Error('Statut de lien invalide');
+    if (!['confirmed', 'suggested', 'rejected'].includes(status)) throw new Error(tr("Statut de lien invalide"));
     mustPerson(person_id);
     db.prepare(`INSERT INTO media_people (file_id, person_id, status, confidence, reason, region)
                 VALUES (?,?,?,?,?,?)
@@ -550,7 +551,7 @@ function createGenealogy(db) {
   function parseKey(key) {
     const [f, ...rest] = String(key).split(':');
     const file = Number(f), person = rest.join(':');
-    if (!Number.isSafeInteger(file) || !person) throw new Error('Identifiant de suggestion invalide');
+    if (!Number.isSafeInteger(file) || !person) throw new Error(tr("Identifiant de suggestion invalide"));
     return { file, person };
   }
 
@@ -567,7 +568,7 @@ function createGenealogy(db) {
     const res = decision === 'accepted'
       ? db.prepare("UPDATE media_people SET status = 'confirmed', confidence = 100 WHERE file_id = ? AND person_id = ? AND status = 'suggested'").run(file, person)
       : db.prepare("UPDATE media_people SET status = 'rejected' WHERE file_id = ? AND person_id = ? AND status = 'suggested'").run(file, person);
-    if (!res.changes) throw new Error('Suggestion introuvable ou déjà traitée');
+    if (!res.changes) throw new Error(tr("Suggestion introuvable ou déjà traitée"));
   }
 
   function listFilesWithLinks({ limit = 50, offset = 0 } = {}) {
@@ -659,7 +660,7 @@ function createGenealogy(db) {
    * @returns { text, stats:{ people, hiddenLiving, maskedLiving, unknownStatus } }
    */
   function exportGedcomReport({ version = 5, branch = null, living = 'keep', now = new Date() } = {}) {
-    if (!['keep', 'mask', 'hide'].includes(living)) throw new Error('Option « personnes vivantes » inconnue');
+    if (!['keep', 'mask', 'hide'].includes(living)) throw new Error(tr("Option « personnes vivantes » inconnue"));
     const v7 = version === 7;
     const nowYear = now.getFullYear();
     const everyone = db.prepare(`${PERSON_SELECT} ORDER BY p.created_at, p.rowid`).all();
@@ -738,11 +739,11 @@ function createGenealogy(db) {
         if (c.note) line(level + 1, 'NOTE', c.note);
       }
     };
-    const ROLE7 = { 'témoin': 'WITN', parrain: 'GODP', marraine: 'GODP', 'père': 'FATH', 'mère': 'MOTH', conjoint: 'SPOU' };
+    const ROLE7 = { 'témoin': 'WITN', parrain: 'GODP', marraine: 'GODP', 'père': 'FATH', 'mère': 'MOTH', conjoint: 'SPOU', witness: 'WITN', godfather: 'GODP', godmother: 'GODP', father: 'FATH', mother: 'MOTH', spouse: 'SPOU' };
     for (const p of people) {
       line(0, `@I${idx.get(p.id)}@ INDI`);
       if (masked.has(p.id)) {                    // personne vivante masquée : structure familiale conservée, rien de personnel
-        line(1, 'NAME', 'Privé //');
+        line(1, 'NAME', tr("Privé //"));
         const sx = normalizeSex(p.gender);
         if (sx !== 'U') line(1, 'SEX', sx);
         line(1, 'RESN', v7 ? 'PRIVACY' : 'privacy');

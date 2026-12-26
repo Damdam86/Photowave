@@ -1,3 +1,4 @@
+import { LANG, LOCALE, tr } from "@/lib/i18n";
 import { Switch } from "@/components/ui/switch";
 import { applyAppearance, loadAppearance, saveAppearance, PALETTES, TEXT_SIZES, type Appearance } from "@/lib/appearance";
 import { useEffect, useState } from "react";
@@ -42,17 +43,17 @@ export default function Preferences() {
   const handleSortChange = (s: DefaultSort) => {
     setDefaultSort(s);
     localStorage.setItem("pw-default-sort", s);
-    toast.success("Tri par défaut enregistré");
+    toast.success(tr("Tri par défaut enregistré"));
   };
 
   const handleRemoveAlbum = async (albumId: number) => {
     setRemoving(albumId);
     const res = await api.removeAlbum(albumId).catch(() => ({ success: false as const }));
     if (res.success) {
-      toast.success("Bibliothèque retirée de l'application (fichiers conservés sur le disque)");
+      toast.success(tr("Bibliothèque retirée de l'application (fichiers conservés sur le disque)"));
       setAlbums(prev => prev.filter(a => a.id !== albumId));
     } else {
-      toast.error("Erreur lors de la suppression");
+      toast.error(tr("Erreur lors de la suppression"));
     }
     setRemoving(null);
     setRemoveConfirm(null);
@@ -61,13 +62,23 @@ export default function Preferences() {
   const handleRescan = async (albumId: number) => {
     setRescanning(albumId);
     const res = await api.rescanAlbum(albumId).catch(() => ({ success: false }));
-    if (res.success) toast.success("Scan en cours…");
-    else toast.error("Erreur lors du scan");
+    if (res.success) toast.success(tr("Scan en cours…"));
+    else toast.error(tr("Erreur lors du scan"));
     setRescanning(null);
   };
 
+  const [langChoice, setLangChoice] = useState("auto");
+  useEffect(() => { window.electronAPI?.invoke("app:get-language").then((r) => { if (r?.success) setLangChoice(r.choice); }).catch(() => {}); }, []);
+  const changeLang = async (v: string) => {
+    if (v === langChoice) return;
+    const r = await window.electronAPI?.invoke("app:set-language", v);
+    if (!r?.success) { toast.error(r?.error || tr("Réglage impossible")); return; }
+    setLangChoice(v);
+    if (r.restart) toast.success(tr("L'application redémarre…"));
+  };
+
   const formatDate = (ts: number) =>
-    ts ? new Date(ts * 1000).toLocaleDateString("fr-FR") : "Jamais";
+    ts ? new Date(ts * 1000).toLocaleDateString(LOCALE) : tr("Jamais");
 
   return (
     <div className="p-8 space-y-8 max-w-3xl">
@@ -75,21 +86,34 @@ export default function Preferences() {
       <div>
         <h1 className="text-3xl font-bold text-foreground flex items-center gap-3">
           <Settings className="h-8 w-8 text-brand" />
-          Préférences
+          {tr("Préférences")}
         </h1>
-        <p className="text-muted-foreground mt-1">Personnalisez votre expérience PhotoWave Nexus</p>
+        <p className="text-muted-foreground mt-1">{tr("Personnalisez votre expérience PhotoWave Nexus")}</p>
       </div>
 
       {/* Apparence */}
       <div className="card-dark rounded-xl p-6">
         <div className="flex items-center gap-2 mb-5">
           <Palette className="h-5 w-5 text-brand" />
-          <h2 className="text-base font-semibold">Apparence</h2>
+          <h2 className="text-base font-semibold">{tr("Apparence")}</h2>
         </div>
 
         <div className="space-y-5">
           <div className="space-y-2">
-            <Label id="palette-label">Couleurs</Label>
+            <Label id="lang-label">{tr("Langue")} · {LANG === "en" ? "Langue" : "Language"}</Label>
+            <div className="flex gap-2 flex-wrap" role="radiogroup" aria-labelledby="lang-label">
+              {([["auto", tr("Comme l'ordinateur")], ["fr", "Français"], ["en", "English"]] as const).map(([v, l]) => (
+                <button key={v} role="radio" aria-checked={langChoice === v} onClick={() => changeLang(v)}
+                  className={["px-3 py-2 rounded-lg border text-sm transition-[color,background-color,border-color,box-shadow,opacity,transform]", langChoice === v ? "border-brand bg-brand/10 text-brand font-medium" : "border-border text-muted-foreground hover:text-foreground"].join(" ")}>
+                  {l}
+                </button>
+              ))}
+            </div>
+            <p className="text-xs text-muted-foreground">{tr("Changer de langue relance l'application. Ce que vous avez saisi n'est pas traduit.")}</p>
+          </div>
+
+          <div className="space-y-2">
+            <Label id="palette-label">{tr("Couleurs")}</Label>
             <div className="flex gap-2 flex-wrap" role="radiogroup" aria-labelledby="palette-label">
               {PALETTES.map((pl) => (
                 <button key={pl.id} role="radio" aria-checked={look.palette === pl.id} onClick={() => { changeLook({ palette: pl.id }); }}
@@ -102,7 +126,7 @@ export default function Preferences() {
           </div>
 
           <div className="space-y-2">
-            <Label id="size-label">Taille du texte</Label>
+            <Label id="size-label">{tr("Taille du texte")}</Label>
             <div className="flex gap-2 flex-wrap" role="radiogroup" aria-labelledby="size-label">
               {TEXT_SIZES.map((s) => (
                 <button key={s.value} role="radio" aria-checked={look.textSize === s.value} onClick={() => changeLook({ textSize: s.value })}
@@ -114,27 +138,27 @@ export default function Preferences() {
           </div>
 
           <div className="flex items-center justify-between gap-3">
-            <div><Label htmlFor="contrast">Contraste renforcé</Label><p className="text-xs text-muted-foreground">Texte plus lisible, bordures et focus bien visibles.</p></div>
+            <div><Label htmlFor="contrast">{tr("Contraste renforcé")}</Label><p className="text-xs text-muted-foreground">{tr("Texte plus lisible, bordures et focus bien visibles.")}</p></div>
             <Switch id="contrast" checked={look.contrast === "high"} onCheckedChange={(on) => changeLook({ contrast: on ? "high" : "normal" })} />
           </div>
           <div className="flex items-center justify-between gap-3">
-            <div><Label htmlFor="targets">Grandes zones à cliquer</Label><p className="text-xs text-muted-foreground">Boutons et champs plus hauts, pour une souris ou un écran tactile.</p></div>
+            <div><Label htmlFor="targets">{tr("Grandes zones à cliquer")}</Label><p className="text-xs text-muted-foreground">{tr("Boutons et champs plus hauts, pour une souris ou un écran tactile.")}</p></div>
             <Switch id="targets" checked={look.bigTargets} onCheckedChange={(on) => changeLook({ bigTargets: on })} />
           </div>
 
           <Separator />
 
           <div className="space-y-2">
-            <Label>Tri par défaut (bibliothèque)</Label>
+            <Label>{tr("Tri par défaut (bibliothèque)")}</Label>
             <Select value={defaultSort} onValueChange={handleSortChange}>
               <SelectTrigger className="max-w-xs">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="taken_date">Date de prise (plus récent)</SelectItem>
-                <SelectItem value="modified_at">Date de modification</SelectItem>
-                <SelectItem value="name">Nom (A → Z)</SelectItem>
-                <SelectItem value="rating">Note (meilleur)</SelectItem>
+                <SelectItem value="taken_date">{tr("Date de prise (plus récent)")}</SelectItem>
+                <SelectItem value="modified_at">{tr("Date de modification")}</SelectItem>
+                <SelectItem value="name">{tr("Nom (A → Z)")}</SelectItem>
+                <SelectItem value="rating">{tr("Note (meilleur)")}</SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -145,14 +169,14 @@ export default function Preferences() {
       <div className="card-dark rounded-xl p-6">
         <div className="flex items-center gap-2 mb-5">
           <Database className="h-5 w-5 text-brand" />
-          <h2 className="text-base font-semibold">Statistiques</h2>
+          <h2 className="text-base font-semibold">{tr("Statistiques")}</h2>
         </div>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
           {[
-            { icon: Images, label: "Photos", value: stats?.photos ?? "—" },
-            { icon: FolderOpen, label: "Albums", value: stats?.albums ?? "—" },
-            { icon: Users, label: "Personnes", value: stats?.persons ?? "—" },
-            { icon: Tag, label: "Tags", value: stats?.tags ?? "—" },
+            { icon: Images, label: tr("Photos"), value: stats?.photos ?? "—" },
+            { icon: FolderOpen, label: tr("Albums"), value: stats?.albums ?? "—" },
+            { icon: Users, label: tr("Personnes"), value: stats?.persons ?? "—" },
+            { icon: Tag, label: tr("Tags"), value: stats?.tags ?? "—" },
           ].map(({ icon: Icon, label, value }) => (
             <div key={label} className="bg-muted/40 rounded-lg p-3 text-center">
               <Icon className="h-4 w-4 text-muted-foreground mx-auto mb-1" />
@@ -167,10 +191,10 @@ export default function Preferences() {
       <div className="card-dark rounded-xl p-6">
         <div className="flex items-center gap-2 mb-5">
           <HardDrive className="h-5 w-5 text-brand" />
-          <h2 className="text-base font-semibold">Bibliothèques</h2>
+          <h2 className="text-base font-semibold">{tr("Bibliothèques")}</h2>
         </div>
         {albums.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Aucune bibliothèque configurée.</p>
+          <p className="text-sm text-muted-foreground">{tr("Aucune bibliothèque configurée.")}</p>
         ) : (
           <div className="space-y-2">
             {albums.map(album => (
@@ -179,13 +203,13 @@ export default function Preferences() {
                   <p className="text-sm font-medium text-foreground truncate">{album.name}</p>
                   <p className="text-xs text-muted-foreground truncate">{album.path}</p>
                   <p className="text-xs text-muted-foreground">
-                    {album.total} photo{album.total !== 1 ? "s" : ""} · Scan: {formatDate(album.last_scan)}
+                    {tr("{0} photo{1} · Scan: {2}", album.total, album.total !== 1 ? "s" : "", formatDate(album.last_scan))}
                   </p>
                 </div>
                 <div className="flex items-center gap-2 ml-4 flex-shrink-0">
                   {removeConfirm === album.id ? (
                     <>
-                      <span className="text-xs text-muted-foreground">Retirer ?</span>
+                      <span className="text-xs text-muted-foreground">{tr("Retirer ?")}</span>
                       <Button
                         size="sm"
                         variant="destructive"
@@ -193,7 +217,7 @@ export default function Preferences() {
                         disabled={removing === album.id}
                         onClick={() => handleRemoveAlbum(album.id)}
                       >
-                        {removing === album.id ? "…" : "Confirmer"}
+                        {removing === album.id ? "…" : tr("Confirmer")}
                       </Button>
                       <Button
                         size="sm"
@@ -201,7 +225,7 @@ export default function Preferences() {
                         className="h-7 px-2 text-xs"
                         onClick={() => setRemoveConfirm(null)}
                       >
-                        Annuler
+                        {tr("Annuler")}
                       </Button>
                     </>
                   ) : (
@@ -214,13 +238,13 @@ export default function Preferences() {
                         onClick={() => handleRescan(album.id)}
                       >
                         <RefreshCw className={`h-3.5 w-3.5 ${rescanning === album.id ? "animate-spin" : ""}`} />
-                        Re-scanner
+                        {tr("Re-scanner")}
                       </Button>
                       <Button
                         size="sm"
                         variant="ghost"
                         className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
-                        title="Retirer de l'application"
+                        title={tr("Retirer de l'application")}
                         onClick={() => setRemoveConfirm(album.id)}
                       >
                         <Trash2 className="h-3.5 w-3.5" />

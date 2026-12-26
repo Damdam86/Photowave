@@ -1,5 +1,6 @@
 // FamilyTree — radial SVG visualization with layout variants including vertical (Heredis-style).
 
+import { tr } from "@/lib/i18n";
 import React, { useEffect, useRef, useState } from 'react';
 import { Crown, ZoomIn, ZoomOut, Maximize2 } from 'lucide-react';
 import { polar, type FamilyPerson } from './utils';
@@ -157,7 +158,7 @@ function TreeNode({
           </text>
           {label === 'all' && photos != null && (
             <text textAnchor="middle" y="13" fontSize="9.5" fill="hsl(var(--muted-foreground))" className="mono tabular" style={{ pointerEvents: 'none' }}>
-              {photos} ph
+              {tr("{0} ph", photos)}
             </text>
           )}
         </g>
@@ -243,7 +244,7 @@ function VerticalTree({ familyPeople: map, focusName, rootName, stats = {}, hove
     const deathYear = yearOfPerson(person as any, 'death');
     const isAlive = (person as any).isAlive;
     const dateStr = birthYear
-      ? isAlive ? `✦ ${birthYear} · vivant(e)` : deathYear ? `✦ ${birthYear}  †  ${deathYear}` : `✦ ${birthYear}`
+      ? isAlive ? tr("✦ {0} · vivant(e)", birthYear) : deathYear ? `✦ ${birthYear}  †  ${deathYear}` : `✦ ${birthYear}`
       : null;
     const sosa = (person as any).sosaTafel as number | undefined;
     const thumb = thumbnails[name];
@@ -362,7 +363,7 @@ function VerticalTree({ familyPeople: map, focusName, rootName, stats = {}, hove
   return (
     <div style={{ position: 'relative', width: '100%', height: '100%' }}>
     <div ref={scrollRef} style={{ overflow: 'auto', width: '100%', maxHeight: 640, paddingBottom: 44 }}>
-    <svg viewBox={`${vx} ${vy} ${vw} ${vh}`} role="img" aria-label="Arbre autour de la personne sélectionnée"
+    <svg viewBox={`${vx} ${vy} ${vw} ${vh}`} role="img" aria-label={tr("Arbre autour de la personne sélectionnée")}
          style={{ display: 'block', margin: '0 auto', width: `max(${zoom * 100}%, ${Math.round(vw * 0.9 * zoom)}px)`, maxWidth: vw * 1.5 * zoom, height: 'auto' }}>
       <SvgDefs />
 
@@ -415,9 +416,9 @@ function VerticalTree({ familyPeople: map, focusName, rootName, stats = {}, hove
     </svg>
     </div>
     <div style={{ position: 'absolute', right: 8, bottom: 8, display: 'flex', gap: 2, background: 'hsl(var(--card) / 0.85)', borderRadius: 8, padding: 2, border: '1px solid hsl(var(--border))' }}>
-      <button type="button" title="Réduire" aria-label="Réduire l'arbre" className="h-7 w-7 grid place-items-center rounded hover:bg-muted" onClick={() => setZoom((z) => Math.max(0.6, +(z / 1.25).toFixed(2)))}><ZoomOut size={14} /></button>
-      <button type="button" title="Ajuster à la fenêtre" aria-label="Ajuster l'arbre à la fenêtre" className="h-7 w-7 grid place-items-center rounded hover:bg-muted" onClick={() => setZoom(1)}><Maximize2 size={13} /></button>
-      <button type="button" title="Agrandir" aria-label="Agrandir l'arbre" className="h-7 w-7 grid place-items-center rounded hover:bg-muted" onClick={() => setZoom((z) => Math.min(3, +(z * 1.25).toFixed(2)))}><ZoomIn size={14} /></button>
+      <button type="button" title={tr("Réduire")} aria-label={tr("Réduire l'arbre")} className="h-7 w-7 grid place-items-center rounded hover:bg-muted" onClick={() => setZoom((z) => Math.max(0.6, +(z / 1.25).toFixed(2)))}><ZoomOut size={14} /></button>
+      <button type="button" title={tr("Ajuster à la fenêtre")} aria-label={tr("Ajuster l'arbre à la fenêtre")} className="h-7 w-7 grid place-items-center rounded hover:bg-muted" onClick={() => setZoom(1)}><Maximize2 size={13} /></button>
+      <button type="button" title={tr("Agrandir")} aria-label={tr("Agrandir l'arbre")} className="h-7 w-7 grid place-items-center rounded hover:bg-muted" onClick={() => setZoom((z) => Math.min(3, +(z * 1.25).toFixed(2)))}><ZoomIn size={14} /></button>
     </div>
     </div>
   );
@@ -437,7 +438,7 @@ export function FamilyTree(props: FamilyTreeProps) {
   if (!focus) {
     return (
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', color: 'hsl(var(--muted-foreground))', fontSize: 13 }}>
-        Aucune personne sélectionnée
+        {tr("Aucune personne sélectionnée")}
       </div>
     );
   }
@@ -536,7 +537,7 @@ export function FamilyTree(props: FamilyTreeProps) {
 
         {showRings && (
           <g style={{ pointerEvents: 'none' }}>
-            <text x={cx + r1 + 6} y={cy - 6} fontSize="10" fill="hsl(var(--muted-foreground))" className="eyebrow">Gen ±0</text>
+            <text x={cx + r1 + 6} y={cy - 6} fontSize="10" fill="hsl(var(--muted-foreground))" className="eyebrow">{tr("Gen ±0")}</text>
             <text x={cx + r2 + 6} y={cy - 6} fontSize="10" fill="hsl(var(--muted-foreground))" className="eyebrow">±1</text>
             <text x={cx + r3 + 6} y={cy - 6} fontSize="10" fill="hsl(var(--muted-foreground))" className="eyebrow">±2</text>
           </g>
@@ -605,8 +606,8 @@ export function FamilyTree(props: FamilyTreeProps) {
         <circle cx={cx} cy={cy} r="170" fill="url(#centerGlow)" />
         <path d={sector(-90, 90, r1, r3 + 30)} fill="hsl(38 20% 15% / 0.15)" />
         <path d={sector(90, 270, r1, r3 + 30)} fill="hsl(var(--foreground) / 0.05)" />
-        <text x={cx} y={cy - r3 - 14} fontSize="10" fill="hsl(var(--brand-accent))" textAnchor="middle" className="eyebrow">Ascendants</text>
-        <text x={cx} y={cy + r3 + 24} fontSize="10" fill="hsl(var(--brand))" textAnchor="middle" className="eyebrow">Descendants</text>
+        <text x={cx} y={cy - r3 - 14} fontSize="10" fill="hsl(var(--brand-accent))" textAnchor="middle" className="eyebrow">{tr("Ascendants")}</text>
+        <text x={cx} y={cy + r3 + 24} fontSize="10" fill="hsl(var(--brand))" textAnchor="middle" className="eyebrow">{tr("Descendants")}</text>
         <line x1={cx - r3 - 30} y1={cy} x2={cx + r3 + 30} y2={cy} stroke="hsl(var(--border))" strokeDasharray="3 4" />
 
         {pPos.map(([x, y], i) => <line key={`pl-${i}`} x1={cx} y1={cy} x2={x} y2={y} {...connActive} />)}

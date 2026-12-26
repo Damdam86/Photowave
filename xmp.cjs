@@ -4,6 +4,7 @@
 //
 // Sécurité : on ne touche qu'aux sidecars que NOUS avons créés (marqueur photowave:Managed).
 // Un sidecar existant d'un autre logiciel n'est jamais écrasé : il est signalé.
+const { tr } = require('./i18n.cjs');
 const fs = require('fs');
 const path = require('path');
 
@@ -120,8 +121,8 @@ function writeSidecar(imagePath, data, style = 'adobe') {
       const info = parseSidecar(existing);
       if (!info.managed || (info.source && info.source !== data.name)) {
         return { status: 'conflict', path: target, reason: info.managed
-          ? 'Ce sidecar appartient à une autre photo du même nom (utilisez le format « photo.jpg.xmp »)'
-          : "Un fichier XMP d'un autre logiciel existe déjà ; il n'a pas été modifié" };
+          ? tr("Ce sidecar appartient à une autre photo du même nom (utilisez le format « photo.jpg.xmp »)")
+          : tr("Un fichier XMP d'un autre logiciel existe déjà ; il n'a pas été modifié") };
       }
     }
     if (isEmpty && !existing) return { status: 'empty', path: target };

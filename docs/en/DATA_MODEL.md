@@ -39,7 +39,7 @@ Text that cannot be interpreted is kept as is (with no interval): it is still di
 ## GEDCOM import and export
 
 - **Import** GEDCOM 5.5 / 5.5.1 / 7: people, alternative names, birth/death, places (with coordinates), occupation, notes, events (baptism, residence, burial…), families, unions (marriage, divorce), adoptive/foster parentage. UTF-8, UTF-16 and Windows-1252 encodings; ANSEL triggers a warning.
-  Data is **added**, never merged or overwritten, and the same file is not imported twice. Readable dates are converted to French ("12 JUN 1950" → "12 juin 1950"), others are kept as is. Broken references and impossible parentage (cycles) are skipped and reported.
+  Data is **added**, never merged or overwritten, and the same file is not imported twice. Readable dates are written in the app's language ("12 JUN 1950" → "12 June 1950" or "12 juin 1950"; both are understood everywhere), others are kept as is. Broken references and impossible parentage (cycles) are skipped and reported.
 - **GEDCOM 5.5.1 export**: individuals, alternative names, birth/death with places and coordinates, occupation, events (native tags BAPM, BURI, RESI…), families, marriage (date, place) and divorce. An export re-imports identically (tested).
 - **JSON export** (`photowave-genealogy` v1): all tables; photo links are referenced by path and file hash.
 

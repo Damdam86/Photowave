@@ -1,6 +1,7 @@
 // Famille étendue d'une personne : grands-parents, oncles et tantes, cousins, neveux et nièces, petits-enfants, beaux-parents.
 // Calculée à la demande depuis les liens de parenté ; un clic ouvre la fiche.
 
+import { tr } from "@/lib/i18n";
 import React, { useEffect, useState } from 'react';
 import { ChevronDown, ChevronRight, Users } from 'lucide-react';
 
@@ -8,8 +9,8 @@ const invoke = (channel: string, ...args: unknown[]) => window.electronAPI!.invo
 interface Rel { id: string; name: string; birth: string; birthYear: number | null; deathYear: number | null }
 interface Data { grandparents: Rel[]; greatGrandparents: Rel[]; inLaws: Rel[]; auntsUncles: Rel[]; cousins: Rel[]; nephewsNieces: Rel[]; grandchildren: Rel[] }
 const GROUPS: [keyof Data, string][] = [
-  ['grandparents', 'Grands-parents'], ['greatGrandparents', 'Arrière-grands-parents'], ['auntsUncles', 'Oncles et tantes'], ['cousins', 'Cousins et cousines'],
-  ['nephewsNieces', 'Neveux et nièces'], ['grandchildren', 'Petits-enfants'], ['inLaws', 'Beaux-parents'],
+  ['grandparents', tr("Grands-parents")], ['greatGrandparents', tr("Arrière-grands-parents")], ['auntsUncles', tr("Oncles et tantes")], ['cousins', tr("Cousins et cousines")],
+  ['nephewsNieces', tr("Neveux et nièces")], ['grandchildren', tr("Petits-enfants")], ['inLaws', tr("Beaux-parents")],
 ];
 
 export function ExtendedFamily({ personId, onOpen }: { personId: string; onOpen: (id: string) => void }) {
@@ -27,7 +28,7 @@ export function ExtendedFamily({ personId, onOpen }: { personId: string; onOpen:
   const toggle = (k: string) => setOpen((s) => { const n = new Set(s); if (n.has(k)) n.delete(k); else n.add(k); return n; });
   return (
     <div style={{ background: 'hsl(var(--card))', border: '1px solid hsl(var(--border))', borderRadius: 12, padding: 16 }}>
-      <div className="flex items-center gap-2 mb-2"><Users size={13} className="text-brand" /><span className="eyebrow">Famille étendue</span></div>
+      <div className="flex items-center gap-2 mb-2"><Users size={13} className="text-brand" /><span className="eyebrow">{tr("Famille étendue")}</span></div>
       <ul className="space-y-0.5">
         {shown.map(([k, label]) => (
           <li key={k}>

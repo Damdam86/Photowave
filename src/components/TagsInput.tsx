@@ -1,3 +1,4 @@
+import { tr } from "@/lib/i18n";
 import React, { useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -42,7 +43,7 @@ export default function TagsInput({
         {value?.map((t) => (
           <Badge key={t} variant="secondary" className="gap-1">
             {t}
-            <button type="button" aria-label={`Retirer ${t}`} onClick={() => removeTag(t)} className="ml-1 inline-flex">
+            <button type="button" aria-label={tr("Retirer {0}", t)} onClick={() => removeTag(t)} className="ml-1 inline-flex">
               <X className="h-3.5 w-3.5" />
             </button>
           </Badge>
@@ -52,7 +53,7 @@ export default function TagsInput({
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={onKeyDown}
           onBlur={() => draft && addTag(draft)}
-          placeholder={placeholder || "Ajouter et Entrée"}
+          placeholder={placeholder || tr("Ajouter et Entrée")}
           className="flex-1 min-w-[120px] border-0 focus-visible:ring-0"
         />
       </div>

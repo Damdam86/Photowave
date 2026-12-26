@@ -20,7 +20,7 @@ npm run models:verify    # verifies files already present
 
 The SHA-256 hashes are pinned in `manifest.json`: any different file is rejected. If you add a model with `"sha256": null`, the first run **records** the hash of the downloaded file (trust on first use); check the source, then commit `manifest.json`.
 
-You can also drop both files into this folder, or into any folder you select on the **Qui est-ce ?** (Who is it?) page.
+You can also drop both files into this folder, or into any folder you select on the **Who is it?** page.
 
 ## Why these models?
 

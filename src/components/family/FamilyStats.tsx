@@ -1,5 +1,6 @@
 // FamilyStats — genealogy dashboard with KPIs and charts.
 
+import { tr } from "@/lib/i18n";
 import React, { useMemo } from 'react';
 import {
   BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell,
@@ -78,10 +79,10 @@ export function FamilyStats({ familyPeople, stats, thumbnails }: FamilyStatsProp
   const completenessValues = people.map((p) => stats[p.name]?.completeness ?? 0);
 
   const kpiCards = [
-    { icon: <Users size={16} />, label: 'Total', value: kpis.total, sub: `${kpis.males}♂ · ${kpis.females}♀` },
-    { icon: <Clock size={16} />, label: 'Générations', value: kpis.gens, sub: 'niveaux' },
-    { icon: <Heart size={16} />, label: 'Âge moyen décès', value: kpis.avgAge !== null ? `${kpis.avgAge} ans` : '—', sub: `sur ${people.filter((p) => p.birthDate && p.deathDate).length} pers.` },
-    { icon: <Camera size={16} />, label: 'Photos couvertes', value: Object.values(stats).reduce((s, v) => s + (v.photos ?? 0), 0), sub: 'total' },
+    { icon: <Users size={16} />, label: tr("Total"), value: kpis.total, sub: `${kpis.males}♂ · ${kpis.females}♀` },
+    { icon: <Clock size={16} />, label: tr("Générations"), value: kpis.gens, sub: tr("niveaux") },
+    { icon: <Heart size={16} />, label: tr("Âge moyen décès"), value: kpis.avgAge !== null ? tr("{0} ans##moyenne", kpis.avgAge) : '—', sub: tr("sur {0} pers.", people.filter((p) => p.birthDate && p.deathDate).length) },
+    { icon: <Camera size={16} />, label: tr("Photos couvertes"), value: Object.values(stats).reduce((s, v) => s + (v.photos ?? 0), 0), sub: 'total' },
   ];
 
   const tooltipStyle = {
@@ -114,14 +115,14 @@ export function FamilyStats({ familyPeople, stats, thumbnails }: FamilyStatsProp
         <div className="grid grid-cols-2 gap-4">
           {/* Birth by decade */}
           <div className="bg-muted/40 border border-border rounded-xl p-4">
-            <div className="eyebrow mb-3">Naissances par décennie</div>
+            <div className="eyebrow mb-3">{tr("Naissances par décennie")}</div>
             {birthByDecade.length > 0 ? (
               <ResponsiveContainer width="100%" height={160}>
                 <BarChart data={birthByDecade} margin={{ top: 0, right: 4, bottom: 0, left: -20 }}>
                   <XAxis dataKey="decade" tick={{ fontSize: 9, fill: 'hsl(var(--muted-foreground))' }} axisLine={false} tickLine={false} />
                   <YAxis tick={{ fontSize: 9, fill: 'hsl(var(--muted-foreground))' }} allowDecimals={false} axisLine={false} tickLine={false} />
                   <Tooltip contentStyle={tooltipStyle} cursor={{ fill: 'hsl(var(--muted) / 0.5)' }} />
-                  <Bar dataKey="count" name="Naissances" radius={[3, 3, 0, 0]}>
+                  <Bar dataKey="count" name={tr("Naissances")} radius={[3, 3, 0, 0]}>
                     {birthByDecade.map((_, i) => (
                       <Cell key={i} fill="hsl(var(--brand))" opacity={0.6 + (i / birthByDecade.length) * 0.4} />
                     ))}
@@ -130,26 +131,26 @@ export function FamilyStats({ familyPeople, stats, thumbnails }: FamilyStatsProp
               </ResponsiveContainer>
             ) : (
               <div className="text-xs text-muted-foreground italic h-[160px] flex items-center justify-center">
-                Aucune date de naissance renseignée
+                {tr("Aucune date de naissance renseignée")}
               </div>
             )}
           </div>
 
           {/* Top places */}
           <div className="bg-muted/40 border border-border rounded-xl p-4">
-            <div className="eyebrow mb-3">Lieux de naissance</div>
+            <div className="eyebrow mb-3">{tr("Lieux de naissance")}</div>
             {topPlaces.length > 0 ? (
               <ResponsiveContainer width="100%" height={160}>
                 <BarChart data={topPlaces} layout="vertical" margin={{ top: 0, right: 8, bottom: 0, left: 0 }}>
                   <XAxis type="number" tick={{ fontSize: 9, fill: 'hsl(var(--muted-foreground))' }} allowDecimals={false} axisLine={false} tickLine={false} />
                   <YAxis dataKey="place" type="category" width={70} tick={{ fontSize: 9, fill: 'hsl(var(--muted-foreground))' }} axisLine={false} tickLine={false} />
                   <Tooltip contentStyle={tooltipStyle} cursor={{ fill: 'hsl(var(--muted) / 0.5)' }} />
-                  <Bar dataKey="count" name="Personnes" fill="hsl(var(--brand-accent))" opacity={0.8} radius={[0, 3, 3, 0]} />
+                  <Bar dataKey="count" name={tr("Personnes")} fill="hsl(var(--brand-accent))" opacity={0.8} radius={[0, 3, 3, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             ) : (
               <div className="text-xs text-muted-foreground italic h-[160px] flex items-center justify-center">
-                Aucun lieu de naissance renseigné
+                {tr("Aucun lieu de naissance renseigné")}
               </div>
             )}
           </div>
@@ -161,7 +162,7 @@ export function FamilyStats({ familyPeople, stats, thumbnails }: FamilyStatsProp
 
           {mostPhotographed && (
             <div className="bg-muted/40 border border-border rounded-xl p-4 flex flex-col items-center gap-2 w-36">
-              <div className="eyebrow text-center">+ photographié</div>
+              <div className="eyebrow text-center">{tr("+ photographié")}</div>
               <div className="rounded-full overflow-hidden w-14 h-14 bg-muted">
                 {thumbnails[mostPhotographed.name] ? (
                   <img
@@ -177,7 +178,7 @@ export function FamilyStats({ familyPeople, stats, thumbnails }: FamilyStatsProp
               </div>
               <div className="text-xs font-medium text-center truncate w-full">{mostPhotographed.name.split(' ')[0]}</div>
               <div className="text-[10px] text-muted-foreground tabular-nums">
-                {stats[mostPhotographed.name]?.photos} photos
+                {tr("{0} photos", stats[mostPhotographed.name]?.photos)}
               </div>
             </div>
           )}

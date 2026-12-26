@@ -15,7 +15,7 @@ npm run build          # build de l'interface
 npm run models:fetch   # modèles de reconnaissance faciale (facultatif, voir models/README.md)
 ```
 
-Node 22 recommandé.
+Node 22 recommandé. L'interface existe en français et en anglais : tout texte affiché s'écrit `tr("texte français")`, et sa traduction va dans [`locales/en.json`](locales/en.json). Un test échoue s'il en manque une.
 
 ## Fabriquer un installeur en local
 

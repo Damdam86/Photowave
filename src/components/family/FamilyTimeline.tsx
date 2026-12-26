@@ -1,5 +1,6 @@
 // FamilyTimeline — horizontal Gantt-style lifespan chart.
 
+import { tr } from "@/lib/i18n";
 import React, { useMemo } from 'react';
 import { toneFor, type FamilyPerson } from './utils';
 import { yearOf, yearOfPerson } from '@/lib/fuzzyDate';
@@ -39,8 +40,8 @@ export function FamilyTimeline({ familyPeople, focusName, onFocus }: FamilyTimel
     return (
       <div className="flex items-center justify-center h-full" style={{ minHeight: 400 }}>
         <div className="text-sm text-muted-foreground text-center p-8">
-          Aucune date de naissance renseignée.<br />
-          <span className="text-xs opacity-60">Ajoutez des dates dans la fiche personne pour voir la chronologie.</span>
+          {tr("Aucune date de naissance renseignée.")}<br />
+          <span className="text-xs opacity-60">{tr("Ajoutez des dates dans la fiche personne pour voir la chronologie.")}</span>
         </div>
       </div>
     );
@@ -72,7 +73,7 @@ export function FamilyTimeline({ familyPeople, focusName, onFocus }: FamilyTimel
       <svg
         viewBox={`0 0 ${svgW} ${totalH}`}
         style={{ width: '100%', minWidth: 600, display: 'block' }}
-        aria-label="Chronologie familiale"
+        aria-label={tr("Chronologie familiale")}
       >
         {/* Background */}
         <rect x="0" y="0" width={svgW} height={totalH} fill="transparent" />
@@ -102,7 +103,7 @@ export function FamilyTimeline({ familyPeople, focusName, onFocus }: FamilyTimel
               stroke="hsl(var(--brand))" strokeWidth="1" opacity="0.5"
             />
             <text x={xOf(TODAY) + 3} y={PAD + 10} fontSize="8" fill="hsl(var(--brand))" opacity="0.7">
-              aujourd'hui
+              {tr("aujourd'hui")}
             </text>
           </g>
         )}

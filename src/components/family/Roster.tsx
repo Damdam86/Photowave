@@ -1,5 +1,6 @@
 // Roster — left column listing all linked people grouped by generation.
 
+import { tr } from "@/lib/i18n";
 import React, { useMemo, useRef, useState } from 'react';
 import { Crown, CheckCheck, ListOrdered, Layers } from 'lucide-react';
 import { Avatar } from './Avatar';
@@ -52,11 +53,11 @@ function AlphaList({ familyPeople, focusName, rootName, filter, stats, onPick, o
   return (
     <div className="flex flex-col">
       <div className="grid grid-cols-[1fr_1fr_64px] gap-1.5 px-2 pt-2">
-        <input className={input} placeholder="Nom" aria-label="Rechercher par nom" value={nom} onChange={(e) => { setNom(e.target.value); setTop(0); boxRef.current?.scrollTo({ top: 0 }); }} />
-        <input className={input} placeholder="Prénom" aria-label="Rechercher par prénom" value={prenom} onChange={(e) => { setPrenom(e.target.value); setTop(0); boxRef.current?.scrollTo({ top: 0 }); }} />
-        <select className={input} aria-label="Sexe" value={sexe} onChange={(e) => setSexe(e.target.value)}><option value="">Tous</option><option value="M">M</option><option value="F">F</option></select>
+        <input className={input} placeholder={tr("Nom")} aria-label={tr("Rechercher par nom")} value={nom} onChange={(e) => { setNom(e.target.value); setTop(0); boxRef.current?.scrollTo({ top: 0 }); }} />
+        <input className={input} placeholder={tr("Prénom")} aria-label={tr("Rechercher par prénom")} value={prenom} onChange={(e) => { setPrenom(e.target.value); setTop(0); boxRef.current?.scrollTo({ top: 0 }); }} />
+        <select className={input} aria-label={tr("Sexe")} value={sexe} onChange={(e) => setSexe(e.target.value)}><option value="">{tr("Tous")}</option><option value="M">M</option><option value="F">F</option></select>
       </div>
-      <div ref={boxRef} onScroll={(e) => setTop(e.currentTarget.scrollTop)} style={{ height: viewH, overflowY: 'auto', position: 'relative' }} role="list" aria-label="Index alphabétique des personnes">
+      <div ref={boxRef} onScroll={(e) => setTop(e.currentTarget.scrollTop)} style={{ height: viewH, overflowY: 'auto', position: 'relative' }} role="list" aria-label={tr("Index alphabétique des personnes")}>
         <div style={{ height: rows.length * ROW_H, position: 'relative' }}>
           {rows.slice(first, last).map((r, i) => {
             const idx = first + i, p = r.p, s = stats?.[p.name];
@@ -70,13 +71,13 @@ function AlphaList({ familyPeople, focusName, rootName, filter, stats, onPick, o
                 <span className="shrink-0 text-[11px]" style={{ color: s?.gender === 'F' ? 'hsl(var(--brand))' : 'hsl(var(--muted-foreground))' }} aria-hidden>{s?.gender === 'F' ? '♀' : s?.gender === 'M' ? '♂' : '•'}</span>
                 <span className="flex-1 min-w-0 truncate text-xs"><b className="font-semibold">{r.surname}</b>{r.given ? ` ${r.given}` : ''}<span className="text-muted-foreground">{years}</span></span>
                 {p.name === rootName && <Crown size={9} className="text-brand-accent shrink-0" />}
-                <span className="shrink-0 w-10 h-1.5 rounded bg-muted overflow-hidden" title={`Fiche complète à ${s?.completeness ?? 0} %`}><span className="block h-full bg-brand" style={{ width: `${s?.completeness ?? 0}%` }} /></span>
+                <span className="shrink-0 w-10 h-1.5 rounded bg-muted overflow-hidden" title={tr("Fiche complète à {0} %", s?.completeness ?? 0)}><span className="block h-full bg-brand" style={{ width: `${s?.completeness ?? 0}%` }} /></span>
               </button>
             );
           })}
         </div>
       </div>
-      <div className="px-3 py-1.5 text-[11px] text-muted-foreground border-t border-border">{rows.length} personne{rows.length > 1 ? 's' : ''}</div>
+      <div className="px-3 py-1.5 text-[11px] text-muted-foreground border-t border-border">{tr("{0} personne{1}", rows.length, rows.length > 1 ? 's' : '')}</div>
     </div>
   );
 }
@@ -104,10 +105,10 @@ export function Roster({
   return (
     <div className="bg-card border border-border rounded-xl flex flex-col" style={{ maxHeight: 700, overflowY: 'auto' }}>
       <div className="flex justify-between items-center px-3 py-3 border-b border-border">
-        <div className="eyebrow">Répertoire</div>
+        <div className="eyebrow">{tr("Répertoire")}</div>
         <div className="flex items-center gap-1">
-          <button type="button" aria-pressed={mode === 'gen'} title="Par génération" aria-label="Répertoire par génération" onClick={() => switchMode('gen')} className={`h-6 w-6 grid place-items-center rounded ${mode === 'gen' ? 'bg-muted' : ''}`}><Layers size={13} /></button>
-          <button type="button" aria-pressed={mode === 'alpha'} title="Index alphabétique (A → Z)" aria-label="Index alphabétique" onClick={() => switchMode('alpha')} className={`h-6 w-6 grid place-items-center rounded ${mode === 'alpha' ? 'bg-muted' : ''}`}><ListOrdered size={13} /></button>
+          <button type="button" aria-pressed={mode === 'gen'} title={tr("Par génération")} aria-label={tr("Répertoire par génération")} onClick={() => switchMode('gen')} className={`h-6 w-6 grid place-items-center rounded ${mode === 'gen' ? 'bg-muted' : ''}`}><Layers size={13} /></button>
+          <button type="button" aria-pressed={mode === 'alpha'} title={tr("Index alphabétique (A → Z)")} aria-label={tr("Index alphabétique")} onClick={() => switchMode('alpha')} className={`h-6 w-6 grid place-items-center rounded ${mode === 'alpha' ? 'bg-muted' : ''}`}><ListOrdered size={13} /></button>
           <span className="text-xs text-muted-foreground tabular-nums ml-1">{all.length}</span>
         </div>
       </div>
@@ -118,7 +119,7 @@ export function Roster({
         {gens.map((g) => (
           <div key={g} className="mt-1">
             <div className="flex justify-between items-center px-1 py-1">
-              <span className="eyebrow">{rootGen === undefined ? `Génération ${g + 1}` : generationLabel(g - rootGen, rootName)}</span>
+              <span className="eyebrow">{rootGen === undefined ? tr("Génération {0}", g + 1) : generationLabel(g - rootGen, rootName)}</span>
               <span className="text-[10px] text-muted-foreground tabular-nums">{byGen.get(g)!.length}</span>
             </div>
             {byGen.get(g)!.map((p) => {
@@ -147,7 +148,7 @@ export function Roster({
                       )}
                     </div>
                     <div className="text-[10px] text-muted-foreground tabular-nums truncate">
-                      {s?.photos != null ? `${s.photos} ph` : '— ph'}
+                      {s?.photos != null ? tr("{0} ph", s.photos) : tr("— ph")}
                       {s?.born ? ` · ${s.born}` : ''}
                       {s?.died ? `–${s.died}` : ''}
                       {p.profession ? ` · ${p.profession}` : ''}

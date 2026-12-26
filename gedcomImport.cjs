@@ -1,7 +1,8 @@
 // Import GEDCOM 5.5 / 5.5.1 / 7 : individus, familles, noms, événements, lieux, notes.
 // Les données sont toujours AJOUTÉES (jamais fusionnées) ; un même fichier n'est importé qu'une fois.
+const { tr } = require('./i18n.cjs');
 const crypto = require('crypto');
-const { parseDate, toFrench } = require('./fuzzyDate.cjs');
+const { parseDate, toText } = require('./fuzzyDate.cjs');
 
 const MAX_WARNINGS = 50;
 
@@ -54,7 +55,7 @@ function convertDate(raw) {
   if (!t) return null;
   t = t.replace(/@#DGREGORIAN@\s*/gi, '').replace(/^\((.*)\)$/, '$1').replace(/^(EST|CAL)\b\.?\s*/i, 'ABT ');
   const p = parseDate(t);
-  return p.parts ? toFrench(p) : String(raw).trim(); // non interprétable : texte d'origine conservé
+  return p.parts ? toText(p) : String(raw).trim(); // non interprétable : texte d'origine conservé
 }
 
 function coord(s) {
@@ -131,11 +132,11 @@ function parseGedcom(text) {
   const { roots, ignored } = parseTree(text);
   const warnings = [];
   const warn = (m) => { if (warnings.length < MAX_WARNINGS) warnings.push(m); };
-  if (ignored) warn(`${ignored} ligne(s) illisible(s) ignorée(s)`);
+  if (ignored) warn(tr("{0} ligne(s) illisible(s) ignorée(s)", ignored));
 
   const head = roots.find((r) => r.tag === 'HEAD');
   const charset = val(head, 'CHAR').toUpperCase();
-  if (charset === 'ANSEL') warn("Encodage ANSEL : les caractères accentués peuvent être incorrects (réexportez en UTF-8 si possible)");
+  if (charset === 'ANSEL') warn(tr("Encodage ANSEL : les caractères accentués peuvent être incorrects (réexportez en UTF-8 si possible)"));
 
   const notes = new Map(roots.filter((r) => (r.tag === 'NOTE' || r.tag === 'SNOTE') && r.xref).map((r) => [r.xref, r.value]));
   const individuals = [];
@@ -172,7 +173,7 @@ function parseGedcom(text) {
       }
       individuals.push({
         xref: r.xref,
-        name: display || `Sans nom (${r.xref})`,
+        name: display || tr("Sans nom ({0})", r.xref),
         given: main.given, surname: main.surname,
         gender: sex === 'M' || sex === 'F' ? sex : null,
         birth: birth ? { date: convertDate(val(birth, 'DATE')), ...parsePlace(birth) } : null,
@@ -185,7 +186,7 @@ function parseGedcom(text) {
         cites: citesOf(r, notes),
         famc: kids(r, 'FAMC').map((f) => ({ xref: f.value.trim(), pedi: PEDI[val(f, 'PEDI').toLowerCase()] || 'biological' })),
       });
-      if (!display) warn(`Personne sans nom (${r.xref})`);
+      if (!display) warn(tr("Personne sans nom ({0})", r.xref));
     } else if (r.tag === 'FAM') {
       const marr = kid(r, 'MARR'), div = kid(r, 'DIV');
       const mp = marr ? parsePlace(marr) : {};
@@ -209,7 +210,7 @@ function importGedcom(gen, db, buffer, { force = false } = {}) {
     return { skipped: 'already-imported' };
   }
   const parsed = parseGedcom(text);
-  if (!parsed.individuals.length) throw new Error('Aucune personne trouvée : ce fichier ne ressemble pas à un GEDCOM.');
+  if (!parsed.individuals.length) throw new Error(tr("Aucune personne trouvée : ce fichier ne ressemble pas à un GEDCOM."));
 
   const report = { people: 0, unions: 0, parentChild: 0, events: 0, names: 0, sources: 0, citations: 0, skipped: 0, warnings: [...parsed.warnings], source: parsed.source || null };
   const warn = (m) => { if (report.warnings.length < MAX_WARNINGS) report.warnings.push(m); };
@@ -235,7 +236,7 @@ function importGedcom(gen, db, buffer, { force = false } = {}) {
         const sid = sourceFor(c);
         if (!sid) continue;
         try { gen.addCitation({ source_id: sid, target_type: type, target_id: id, page: c.page, quality: c.quality, note: c.note }); report.citations++; }
-        catch (e) { warn(`Citation ignorée : ${e.message}`); }
+        catch (e) { warn(tr("Citation ignorée : {0}", e.message)); }
       }
     };
     const addRef = db.prepare('INSERT OR IGNORE INTO external_refs (person_id, source, ref) VALUES (?,?,?)');
@@ -257,7 +258,7 @@ function importGedcom(gen, db, buffer, { force = false } = {}) {
       report.people++;
       if (p.xref) { ids.set(p.xref, person.id); addRef.run(person.id, sourceHash, p.xref); }
       cite(p.cites, 'person', person.id);
-      for (const f of p.facts || []) { try { gen.saveCustomField(person.id, f); } catch (e) { warn(`Rubrique « ${f.label} » ignorée : ${e.message}`); } }
+      for (const f of p.facts || []) { try { gen.saveCustomField(person.id, f); } catch (e) { warn(tr("Rubrique « {0} » ignorée : {1}", f.label, e.message)); } }
       for (const n of p.altNames) {
         if (!n.given && !n.surname) continue;
         gen.addName(person.id, n); report.names++;
@@ -274,7 +275,7 @@ function importGedcom(gen, db, buffer, { force = false } = {}) {
       for (const a of pa.assoc) {
         const pid = ids.get(a.xref);
         if (!pid || pid === pa.owner) continue;
-        try { gen.addEventPerson(pa.eventId, pid, a.role); report.witnesses = (report.witnesses || 0) + 1; } catch (e) { warn(`Témoin ignoré : ${e.message}`); }
+        try { gen.addEventPerson(pa.eventId, pid, a.role); report.witnesses = (report.witnesses || 0) + 1; } catch (e) { warn(tr("Témoin ignoré : {0}", e.message)); }
       }
     }
 
@@ -283,7 +284,7 @@ function importGedcom(gen, db, buffer, { force = false } = {}) {
 
     for (const f of parsed.families) {
       const parents = [f.husb, f.wife].filter(Boolean).map((x) => ids.get(x)).filter(Boolean);
-      if ([f.husb, f.wife].filter(Boolean).length !== parents.length) warn(`Famille ${f.xref} : parent introuvable`);
+      if ([f.husb, f.wife].filter(Boolean).length !== parents.length) warn(tr("Famille {0} : parent introuvable", f.xref));
       if (parents.length === 2) {
         try {
           const uid = gen.addUnion(parents[0], parents[1], {
@@ -291,14 +292,14 @@ function importGedcom(gen, db, buffer, { force = false } = {}) {
             start_date: f.marriage?.date, end_date: f.divorce?.date, place: f.marriage?.place,
           });
           if (uid) { report.unions++; cite(f.marriage?.cites, 'union', uid); }
-        } catch (e) { report.skipped++; warn(`Union ${f.xref} ignorée : ${e.message}`); }
+        } catch (e) { report.skipped++; warn(tr("Union {0} ignorée : {1}", f.xref, e.message)); }
       }
       for (const c of f.children) {
         const child = ids.get(c);
-        if (!child) { warn(`Famille ${f.xref} : enfant ${c} introuvable`); continue; }
+        if (!child) { warn(tr("Famille {0} : enfant {1} introuvable", f.xref, c)); continue; }
         for (const parent of parents) {
           try { gen.addParent(parent, child, pediOf.get(`${c}|${f.xref}`) || 'biological'); report.parentChild++; }
-          catch (e) { report.skipped++; warn(`Filiation ignorée (${f.xref}) : ${e.message}`); }
+          catch (e) { report.skipped++; warn(tr("Filiation ignorée ({0}) : {1}", f.xref, e.message)); }
         }
       }
     }

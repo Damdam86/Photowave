@@ -28,7 +28,7 @@ const INVOKE = new Set([
   'faces:retry-errors', 'faces:clusters', 'faces:cluster-faces', 'faces:name-cluster', 'faces:assign',
   'faces:unassign', 'faces:ignore', 'faces:suggestions', 'faces:review', 'faces:accept-above',
   'faces:people', 'faces:person-faces', 'faces:for-file', 'faces:delete-all',
-  'app:get-update-settings', 'app:set-update-settings', 'app:check-update',
+  'app:get-language', 'app:set-language', 'app:get-update-settings', 'app:set-update-settings', 'app:check-update',
   'geneart:status', 'geneart:set-base-url', 'geneart:pair-start', 'geneart:pair-poll', 'geneart:disconnect',
   'geneart:preview', 'geneart:send', 'geneart:open', 'geneart:models', 'geneart:shop-preview', 'geneart:shop-url', 'geneart:projects', 'geneart:delete-project', 'geneart:orders',
 ]);
@@ -36,7 +36,10 @@ const LISTEN = new Set(['scan:progress', 'menu:add-library', 'hash:progress', 'x
 
 const deny = (channel) => new Error(`Canal IPC non autorisé : ${String(channel)}`);
 
+const langArg = process.argv.find((a) => a.startsWith('--pw-lang='));
+
 contextBridge.exposeInMainWorld('electronAPI', {
+  lang: langArg ? langArg.slice(10) : 'fr',
   invoke: (channel, ...args) =>
     INVOKE.has(channel) ? ipcRenderer.invoke(channel, ...args) : Promise.reject(deny(channel)),
 

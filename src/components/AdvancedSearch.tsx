@@ -1,3 +1,4 @@
+import { tr } from "@/lib/i18n";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -91,7 +92,7 @@ export function AdvancedSearch({
       <div className="relative flex-1">
         <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
         <Input
-          placeholder="Rechercher une photo, un lieu, une légende…"
+          placeholder={tr("Rechercher une photo, un lieu, une légende…")}
           value={filters.query}
           onChange={(e) => updateFilter('query', e.target.value)}
           className="pl-9"
@@ -103,7 +104,7 @@ export function AdvancedSearch({
         <PopoverTrigger asChild>
           <Button variant="outline" className="relative">
             <Filter className="h-4 w-4 mr-2" />
-            Filtres
+            {tr("Filtres")}
             {activeFiltersCount > 0 && (
               <Badge 
                 variant="secondary" 
@@ -119,11 +120,11 @@ export function AdvancedSearch({
             <div className="flex items-center justify-between">
               <h4 className="font-medium flex items-center gap-2">
                 <Settings2 className="h-4 w-4" />
-                Filtres avancés
+                {tr("Filtres avancés")}
               </h4>
               <Button variant="ghost" size="sm" onClick={clearFilters}>
                 <RotateCcw className="h-4 w-4 mr-1" />
-                Réinitialiser
+                {tr("Réinitialiser")}
               </Button>
             </div>
 
@@ -133,7 +134,7 @@ export function AdvancedSearch({
             <div className="space-y-2">
               <Label className="flex items-center gap-2">
                 <CalendarIcon className="h-4 w-4" />
-                Date Range
+                {tr("Période")}
               </Label>
               <div className="grid grid-cols-2 gap-2">
                 <Popover>
@@ -146,7 +147,7 @@ export function AdvancedSearch({
                         !filters.dateRange.from && "text-muted-foreground"
                       )}
                     >
-                      {filters.dateRange.from ? format(filters.dateRange.from, "MMM dd") : "From"}
+                      {filters.dateRange.from ? format(filters.dateRange.from, "MMM dd") : tr("Du")}
                     </Button>
                   </PopoverTrigger>
                   <PopoverContent className="w-auto p-0" align="start">
@@ -168,7 +169,7 @@ export function AdvancedSearch({
                         !filters.dateRange.to && "text-muted-foreground"
                       )}
                     >
-                      {filters.dateRange.to ? format(filters.dateRange.to, "MMM dd") : "To"}
+                      {filters.dateRange.to ? format(filters.dateRange.to, "MMM dd") : tr("Au")}
                     </Button>
                   </PopoverTrigger>
                   <PopoverContent className="w-auto p-0" align="start">
@@ -187,14 +188,14 @@ export function AdvancedSearch({
             <div className="space-y-2">
               <Label className="flex items-center gap-2">
                 <Camera className="h-4 w-4" />
-                Camera
+                {tr("Appareil")}
               </Label>
               <Select value={filters.camera || '_all'} onValueChange={(value) => updateFilter('camera', value === '_all' ? '' : value)}>
                 <SelectTrigger>
-                  <SelectValue placeholder="Tout appareil" />
+                  <SelectValue placeholder={tr("Tout appareil")} />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="_all">Tout appareil</SelectItem>
+                  <SelectItem value="_all">{tr("Tout appareil")}</SelectItem>
                   {availableCameras.map(camera => (
                     <SelectItem key={camera} value={camera}>{camera}</SelectItem>
                   ))}
@@ -206,7 +207,7 @@ export function AdvancedSearch({
             <div className="space-y-2">
               <Label className="flex items-center gap-2">
                 <Star className="h-4 w-4" />
-                Minimum Rating: {filters.rating[0]} stars
+                {tr("Note minimale : {0} étoiles", filters.rating[0])}
               </Label>
               <Slider
                 value={filters.rating}
@@ -222,17 +223,17 @@ export function AdvancedSearch({
             <div className="space-y-2">
               <Label className="flex items-center gap-2">
                 <Users className="h-4 w-4" />
-                People
+                {tr("Personnes")}
               </Label>
               <Select
                 value={filters.people.length > 0 ? filters.people[0] : '_all'}
                 onValueChange={(value) => updateFilter('people', value === '_all' ? [] : [value])}
               >
                 <SelectTrigger>
-                  <SelectValue placeholder="Toute personne" />
+                  <SelectValue placeholder={tr("Toute personne")} />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="_all">Toute personne</SelectItem>
+                  <SelectItem value="_all">{tr("Toute personne")}</SelectItem>
                   {availablePeople.map(person => (
                     <SelectItem key={person} value={person}>{person}</SelectItem>
                   ))}
@@ -244,14 +245,14 @@ export function AdvancedSearch({
             <div className="space-y-2">
               <Label className="flex items-center gap-2">
                 <MapPin className="h-4 w-4" />
-                Location
+                {tr("Lieu")}
               </Label>
               <Select value={filters.location || '_all'} onValueChange={(value) => updateFilter('location', value === '_all' ? '' : value)}>
                 <SelectTrigger>
-                  <SelectValue placeholder="Tout lieu" />
+                  <SelectValue placeholder={tr("Tout lieu")} />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="_all">Tout lieu</SelectItem>
+                  <SelectItem value="_all">{tr("Tout lieu")}</SelectItem>
                   {availableLocations.map(location => (
                     <SelectItem key={location} value={location}>{location}</SelectItem>
                   ))}
@@ -263,32 +264,32 @@ export function AdvancedSearch({
             <div className="space-y-2">
               <Label className="flex items-center gap-2">
                 <ImageIcon className="h-4 w-4" />
-                File Type
+                {tr("Type de fichier")}
               </Label>
               <Select value={filters.fileType || '_all'} onValueChange={(value) => updateFilter('fileType', value === '_all' ? '' : value)}>
                 <SelectTrigger>
-                  <SelectValue placeholder="Tous types" />
+                  <SelectValue placeholder={tr("Tous types")} />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="_all">Tous types</SelectItem>
-                  <SelectItem value="image">Images seulement</SelectItem>
-                  <SelectItem value="raw">RAW seulement</SelectItem>
+                  <SelectItem value="_all">{tr("Tous types")}</SelectItem>
+                  <SelectItem value="image">{tr("Images seulement")}</SelectItem>
+                  <SelectItem value="raw">{tr("RAW seulement")}</SelectItem>
                 </SelectContent>
               </Select>
             </div>
 
             {/* Orientation */}
             <div className="space-y-2">
-              <Label>Orientation</Label>
+              <Label>{tr("Orientation")}</Label>
               <Select value={filters.orientation || '_all'} onValueChange={(value) => updateFilter('orientation', value === '_all' ? '' : value)}>
                 <SelectTrigger>
-                  <SelectValue placeholder="Toute orientation" />
+                  <SelectValue placeholder={tr("Toute orientation")} />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="_all">Toute orientation</SelectItem>
-                  <SelectItem value="landscape">Paysage</SelectItem>
-                  <SelectItem value="portrait">Portrait</SelectItem>
-                  <SelectItem value="square">Carré</SelectItem>
+                  <SelectItem value="_all">{tr("Toute orientation")}</SelectItem>
+                  <SelectItem value="landscape">{tr("Paysage")}</SelectItem>
+                  <SelectItem value="portrait">{tr("Portrait")}</SelectItem>
+                  <SelectItem value="square">{tr("Carré")}</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -319,7 +320,7 @@ export function AdvancedSearch({
           )}
           {filters.rating[0] > 0 && (
             <Badge variant="secondary" className="gap-1">
-              {filters.rating[0]}+ stars
+              {tr("{0} étoiles et plus", filters.rating[0])}
               <X 
                 className="h-3 w-3 cursor-pointer" 
                 onClick={() => updateFilter('rating', [0])}

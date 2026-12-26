@@ -5,7 +5,7 @@ import { PHOTO_DDL } from "./helpers/schema";
 
 const require = createRequire(import.meta.url);
 const cal = require("../calendars.cjs");
-const { parseDate, toGedcom, toFrench, describeDate, convertDate, yearOf } = require("../fuzzyDate.cjs");
+const { parseDate, toGedcom, toText, describeDate, convertDate, yearOf } = require("../fuzzyDate.cjs");
 const { migrate } = require("../migrations.cjs");
 const createGenealogy = require("../genealogy.cjs");
 
@@ -108,8 +108,8 @@ describe("GEDCOM : calendriers conservés", () => {
     for (const t of ["@#DFRENCH R@ 18 BRUM 8", "FRENCH_R 18 BRUM 8", "18 brumaire an VIII"]) expect(parseDate(t)).toMatchObject({ calendar: "republicain", from: 17991109 });
     for (const t of ["@#DJULIAN@ 4 MAR 1500", "JULIAN 4 MAR 1500"]) expect(parseDate(t)).toMatchObject({ calendar: "julien", from: 15000314 });
     for (const t of ["@#DHEBREW@ 15 NSN 5784", "HEBREW 15 NSN 5784"]) expect(parseDate(t)).toMatchObject({ calendar: "hebreu", from: 20240423 });
-    expect(toFrench("@#DFRENCH R@ 18 BRUM 8")).toBe("18 brumaire an VIII");
-    expect(toFrench("@#DJULIAN@ 4 MAR 1500")).toBe("4 mars 1500 (julien)");
+    expect(toText("@#DFRENCH R@ 18 BRUM 8")).toBe("18 brumaire an VIII");
+    expect(toText("@#DJULIAN@ 4 MAR 1500")).toBe("4 mars 1500 (julien)");
     expect(parseDate("4 mars 1500 (julien)")).toMatchObject({ calendar: "julien", from: 15000314 });   // le texte lisible se relit
   });
   it("aller-retour complet par la base : l'acte reste en calendrier républicain", () => {

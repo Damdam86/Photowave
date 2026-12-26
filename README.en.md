@@ -20,7 +20,7 @@ Your family photos and your genealogy in a single app: free, open source, and en
 
 </div>
 
-> **The app's interface is in French for now.** An English version is being prepared.
+> **The app speaks English and French** from version 0.4.0: it follows your computer's language, and you can choose in *Preferences › Appearance*. Version 0.3.0 is in French only.
 
 ## Download
 

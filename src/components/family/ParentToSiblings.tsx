@@ -1,6 +1,7 @@
 // « Quand on ajoute une génération, les parents valent pour toute la fratrie » : après avoir ajouté un parent à quelqu'un, on propose le même
 // parent à ses frères et sœurs qui n'en ont pas, d'un seul clic. Tout est pré-coché ; rien n'est appliqué sans accord (sauf si on l'a demandé).
 
+import { tr } from "@/lib/i18n";
 import React, { useEffect, useState } from 'react';
 import { Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -26,27 +27,26 @@ export function ParentToSiblingsDialog({ offer, onApply, onClose }: { offer: Par
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }}>
       <DialogContent className="max-w-md">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2"><Users size={16} />Même parent pour toute la fratrie ?</DialogTitle>
+          <DialogTitle className="flex items-center gap-2"><Users size={16} />{tr("Même parent pour toute la fratrie ?")}</DialogTitle>
           <DialogDescription>
-            <strong>{offer.parentName}</strong> vient d'être ajouté(e) comme parent de <strong>{offer.childName}</strong>. Ses frères et sœurs ci-dessous n'ont pas ce parent :
-            s'ils ont bien les mêmes parents, ajoutez-le à tous d'un coup.
+            <strong>{offer.parentName}</strong>{" "}{tr("vient d'être ajouté(e) comme parent de")}{" "}<strong>{offer.childName}</strong>{tr(". Ses frères et sœurs ci-dessous n'ont pas ce parent : s'ils ont bien les mêmes parents, ajoutez-le à tous d'un coup.")}
           </DialogDescription>
         </DialogHeader>
-        <ul className="space-y-1 max-h-60 overflow-y-auto" aria-label="Frères et sœurs">
+        <ul className="space-y-1 max-h-60 overflow-y-auto" aria-label={tr("Frères et sœurs")}>
           {offer.candidates.map((c) => (
             <li key={c.id}>
               <label className="flex items-center gap-2 rounded px-2 py-1.5 text-sm hover:bg-muted cursor-pointer">
                 <input type="checkbox" checked={picked.has(c.id)} onChange={() => toggle(c.id)} />
                 <span className="font-medium">{c.name}</span>
-                <span className="text-xs text-muted-foreground">{c.parents.length ? `a déjà : ${c.parents.join(', ')}` : 'aucun parent connu'}</span>
+                <span className="text-xs text-muted-foreground">{c.parents.length ? tr("a déjà : {0}", c.parents.join(', ')) : tr("aucun parent connu")}</span>
               </label>
             </li>
           ))}
         </ul>
-        <label className="flex items-center gap-2 text-xs text-muted-foreground"><input type="checkbox" checked={always} onChange={(e) => setAlways(e.target.checked)} />Toujours faire ainsi, sans me demander (modifiable dans le menu Outils de la page Famille)</label>
+        <label className="flex items-center gap-2 text-xs text-muted-foreground"><input type="checkbox" checked={always} onChange={(e) => setAlways(e.target.checked)} />{tr("Toujours faire ainsi, sans me demander (modifiable dans le menu Outils de la page Famille)")}</label>
         <DialogFooter>
-          <Button variant="ghost" onClick={onClose} disabled={busy}>Non, seulement {offer.childName.split(' ')[0]}</Button>
-          <Button onClick={apply} disabled={busy || picked.size === 0}>Ajouter {first} à {picked.size} personne{picked.size > 1 ? 's' : ''}</Button>
+          <Button variant="ghost" onClick={onClose} disabled={busy}>{tr("Non, seulement {0}", offer.childName.split(' ')[0])}</Button>
+          <Button onClick={apply} disabled={busy || picked.size === 0}>{tr("Ajouter {0} à {1} personne{2}", first, picked.size, picked.size > 1 ? 's' : '')}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

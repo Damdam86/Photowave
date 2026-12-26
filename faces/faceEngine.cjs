@@ -1,5 +1,6 @@
 // Moteur de reconnaissance faciale 100 % local : détection (YuNet) puis empreinte à 128 valeurs (SFace),
 // exécutés par ONNX Runtime. Aucune image ne quitte l'ordinateur.
+const { tr } = require('../i18n.cjs');
 const os = require('os');
 const fm = require('./faceMath.cjs');
 
@@ -19,7 +20,7 @@ const DEFAULTS = {
 
 function loadOrt() {
   try { return require('onnxruntime-node'); }
-  catch (err) { throw new Error(`ONNX Runtime indisponible (${err.message})`); }
+  catch (err) { throw new Error(tr("ONNX Runtime indisponible ({0})", err.message)); }
 }
 
 function shapeOf(session, name) {

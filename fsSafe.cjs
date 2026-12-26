@@ -1,5 +1,6 @@
 // Helpers for operations that touch the user's original files.
 // Rules: never leave the target directory, never overwrite an existing file.
+const { tr } = require('./i18n.cjs');
 const path = require('path');
 const fs = require('fs');
 
@@ -37,15 +38,15 @@ function uniquePathInDir(dir, baseName, ext, exists = fs.existsSync, ignorePath 
     candidate = make(`_${i}`);
   }
   // Defence in depth: the result must stay inside dir.
-  if (path.dirname(candidate) !== root) throw new Error('Chemin de destination invalide');
+  if (path.dirname(candidate) !== root) throw new Error(tr("Chemin de destination invalide"));
   return candidate;
 }
 
 /** Validates an array of numeric ids coming from the renderer. */
 function toIdList(value, max = 100000) {
-  if (!Array.isArray(value) || value.length > max) throw new Error('Liste d\'identifiants invalide');
+  if (!Array.isArray(value) || value.length > max) throw new Error(tr("Liste d'identifiants invalide"));
   const ids = value.map(Number);
-  if (!ids.every((n) => Number.isSafeInteger(n) && n > 0)) throw new Error('Identifiant invalide');
+  if (!ids.every((n) => Number.isSafeInteger(n) && n > 0)) throw new Error(tr("Identifiant invalide"));
   return ids;
 }
 

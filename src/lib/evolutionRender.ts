@@ -1,3 +1,4 @@
+import { tr } from "@/lib/i18n";
 // Dessin de la vidéo d'évolution : fondu enchaîné entre des portraits alignés, avec l'âge et l'année en légende.
 
 export interface EvolutionFrame { image: CanvasImageSource; year: number; age: number | null }
@@ -24,7 +25,7 @@ export function timelineAt(t: number, n: number, period: number, fade: number): 
 
 export const totalSeconds = (n: number, period: number) => n * period;
 
-export const captionOf = (f: EvolutionFrame) => (f.age != null ? `${f.age} an${f.age > 1 ? 's' : ''} · ${f.year}` : `${f.year}`);
+export const captionOf = (f: EvolutionFrame) => (f.age != null ? tr("{0} an{1} · {2}", f.age, f.age > 1 ? 's' : '', f.year) : `${f.year}`);
 
 /** Dessine l'image à l'instant t sur un canvas carré de `size` pixels. */
 export function drawEvolution(ctx: CanvasRenderingContext2D, size: number, frames: EvolutionFrame[], t: number, period: number, fade: number, opts: { caption?: boolean } = {}) {

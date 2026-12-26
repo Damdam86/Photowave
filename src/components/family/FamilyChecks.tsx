@@ -1,6 +1,7 @@
 // « À vérifier » : incohérences probables, doublons à fusionner et anniversaires proches.
 // On signale, on ne corrige jamais tout seul : seul le généalogiste sait qui a raison.
 
+import { tr } from "@/lib/i18n";
 import React, { useCallback, useEffect, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Cake, Copy, ChevronDown, ChevronUp } from 'lucide-react';
 import { toast } from 'sonner';
@@ -47,8 +48,8 @@ export function FamilyChecks({ refreshKey, onOpenPerson, onChanged, nameOf }: Pr
 
   const merge = async (keepId: string, dropId: string) => {
     const res = await api.mergePeople(keepId, dropId);
-    if (!res.success) { toast.error(res.error || 'Fusion impossible'); return; }
-    toast.success('Fiches fusionnées : photos, parents, enfants et événements sont réunis');
+    if (!res.success) { toast.error(res.error || tr("Fusion impossible")); return; }
+    toast.success(tr("Fiches fusionnées : photos, parents, enfants et événements sont réunis"));
     setMerging(null);
     onChanged();
   };
@@ -62,9 +63,9 @@ export function FamilyChecks({ refreshKey, onOpenPerson, onChanged, nameOf }: Pr
       <button type="button" className="w-full flex items-center justify-between gap-2" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
         <span className="flex items-center gap-2">
           {total === 0 ? <CheckCircle2 size={14} className="text-green-500" /> : <AlertTriangle size={14} className="text-amber-400" />}
-          <span className="eyebrow">À vérifier</span>
+          <span className="eyebrow">{tr("À vérifier")}</span>
           <span className="text-xs text-muted-foreground">
-            {total === 0 ? 'Rien d’anormal détecté' : `${issues.length} incohérence${issues.length > 1 ? 's' : ''} · ${dups.length} doublon${dups.length > 1 ? 's' : ''} possible${dups.length > 1 ? 's' : ''}`}
+            {total === 0 ? tr("Rien d’anormal détecté") : tr("{0} incohérence{1} · {2} doublon{3} possible{4}", issues.length, issues.length > 1 ? 's' : '', dups.length, dups.length > 1 ? 's' : '', dups.length > 1 ? 's' : '')}
           </span>
         </span>
         {open ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
@@ -72,9 +73,9 @@ export function FamilyChecks({ refreshKey, onOpenPerson, onChanged, nameOf }: Pr
 
       {open && (
         <div className="mt-3 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-          <section aria-label="Incohérences">
-            <h4 className="text-xs font-medium mb-1.5">Incohérences probables</h4>
-            {issues.length === 0 ? <p className="text-xs text-muted-foreground">Dates de naissance, de décès, parents, unions et photos : tout se tient.</p> : (
+          <section aria-label={tr("Incohérences")}>
+            <h4 className="text-xs font-medium mb-1.5">{tr("Incohérences probables")}</h4>
+            {issues.length === 0 ? <p className="text-xs text-muted-foreground">{tr("Dates de naissance, de décès, parents, unions et photos : tout se tient.")}</p> : (
               <ul className="space-y-1.5 max-h-56 overflow-auto pr-1">
                 {issues.map((i, n) => (
                   <li key={`${i.code}-${i.personId}-${n}`}>
@@ -87,17 +88,17 @@ export function FamilyChecks({ refreshKey, onOpenPerson, onChanged, nameOf }: Pr
             )}
           </section>
 
-          <section aria-label="Doublons">
-            <h4 className="text-xs font-medium mb-1.5">Doublons possibles</h4>
-            {dups.length === 0 ? <p className="text-xs text-muted-foreground">Aucune fiche ne ressemble à une autre.</p> : (
+          <section aria-label={tr("Doublons")}>
+            <h4 className="text-xs font-medium mb-1.5">{tr("Doublons possibles")}</h4>
+            {dups.length === 0 ? <p className="text-xs text-muted-foreground">{tr("Aucune fiche ne ressemble à une autre.")}</p> : (
               <ul className="space-y-1.5 max-h-56 overflow-auto pr-1">
                 {dups.map((d) => (
                   <li key={`${d.a}-${d.b}`} className="text-xs rounded-md border border-border px-2 py-1.5">
                     <div className="flex items-center gap-1.5"><Copy size={11} className="text-muted-foreground" /><strong className="truncate">{d.names[0]}</strong></div>
                     <div className="text-muted-foreground mt-0.5">{d.reason}</div>
                     <div className="flex gap-1 mt-1">
-                      <Button size="sm" variant="outline" className="h-6 px-2 text-[11px]" onClick={() => setMerging(d)}>Fusionner…</Button>
-                      <Button size="sm" variant="ghost" className="h-6 px-2 text-[11px]" onClick={() => onOpenPerson(d.a)}>Voir</Button>
+                      <Button size="sm" variant="outline" className="h-6 px-2 text-[11px]" onClick={() => setMerging(d)}>{tr("Fusionner…")}</Button>
+                      <Button size="sm" variant="ghost" className="h-6 px-2 text-[11px]" onClick={() => onOpenPerson(d.a)}>{tr("Voir")}</Button>
                     </div>
                   </li>
                 ))}
@@ -105,11 +106,11 @@ export function FamilyChecks({ refreshKey, onOpenPerson, onChanged, nameOf }: Pr
             )}
           </section>
 
-          <section aria-label="Ancêtres à rechercher">
-            <h4 className="text-xs font-medium mb-1.5">Ancêtres à rechercher</h4>
-            {targets.length === 0 ? <p className="text-xs text-muted-foreground">Toutes les lignées sont poursuivies ou closes.</p> : (
+          <section aria-label={tr("Ancêtres à rechercher")}>
+            <h4 className="text-xs font-medium mb-1.5">{tr("Ancêtres à rechercher")}</h4>
+            {targets.length === 0 ? <p className="text-xs text-muted-foreground">{tr("Toutes les lignées sont poursuivies ou closes.")}</p> : (
               <>
-                <p className="text-[11px] text-muted-foreground mb-1">Parents inconnus. Marquez une personne « branche close » quand il n'y a plus rien à trouver.</p>
+                <p className="text-[11px] text-muted-foreground mb-1">{tr("Parents inconnus. Marquez une personne « branche close » quand il n'y a plus rien à trouver.")}</p>
                 <ul className="space-y-0.5 max-h-48 overflow-auto pr-1">
                   {targets.slice(0, 50).map((t) => (
                     <li key={t.id}>
@@ -119,21 +120,21 @@ export function FamilyChecks({ refreshKey, onOpenPerson, onChanged, nameOf }: Pr
                     </li>
                   ))}
                 </ul>
-                {targets.length > 50 && <p className="text-[11px] text-muted-foreground mt-1">… et {targets.length - 50} autres.</p>}
+                {targets.length > 50 && <p className="text-[11px] text-muted-foreground mt-1">{tr("… et {0} autres.", targets.length - 50)}</p>}
               </>
             )}
           </section>
 
-          <section aria-label="Anniversaires">
-            <h4 className="text-xs font-medium mb-1.5 flex items-center gap-1"><Cake size={12} />Prochains anniversaires</h4>
-            {upcoming.length === 0 ? <p className="text-xs text-muted-foreground">Aucun dans les 45 prochains jours (seules les dates précises comptent).</p> : (
+          <section aria-label={tr("Anniversaires")}>
+            <h4 className="text-xs font-medium mb-1.5 flex items-center gap-1"><Cake size={12} />{tr("Prochains anniversaires")}</h4>
+            {upcoming.length === 0 ? <p className="text-xs text-muted-foreground">{tr("Aucun dans les 45 prochains jours (seules les dates précises comptent).")}</p> : (
               <ul className="space-y-1">
                 {upcoming.map((b) => (
                   <li key={b.personId}>
                     <button type="button" className="w-full flex justify-between gap-2 text-xs rounded-md px-2 py-1 hover:bg-muted" onClick={() => onOpenPerson(b.personId)}>
                       <span className="truncate">{b.name}{b.dead ? ' †' : ''}</span>
                       <span className="text-muted-foreground shrink-0">
-                        {b.inDays === 0 ? "aujourd'hui" : b.inDays === 1 ? 'demain' : `dans ${b.inDays} j`} · {b.age} ans
+                        {tr("{0} · {1} ans", b.inDays === 0 ? tr("aujourd'hui") : b.inDays === 1 ? tr("demain") : tr("dans {0} j", b.inDays), b.age)}
                       </span>
                     </button>
                   </li>
@@ -146,22 +147,22 @@ export function FamilyChecks({ refreshKey, onOpenPerson, onChanged, nameOf }: Pr
 
       <Dialog open={!!merging} onOpenChange={(o) => { if (!o) setMerging(null); }}>
         <DialogContent>
-          <DialogHeader><DialogTitle>Fusionner deux fiches</DialogTitle></DialogHeader>
+          <DialogHeader><DialogTitle>{tr("Fusionner deux fiches")}</DialogTitle></DialogHeader>
           <DialogDescription>
-            Une seule fiche sera conservée. Les photos, les visages, les parents, les enfants, les unions et les événements de l'autre fiche lui sont rattachés ; rien n'est perdu. Cette opération ne peut pas être annulée.
+            {tr("Une seule fiche sera conservée. Les photos, les visages, les parents, les enfants, les unions et les événements de l'autre fiche lui sont rattachés ; rien n'est perdu. Cette opération ne peut pas être annulée.")}
           </DialogDescription>
           {merging && (
             <div className="space-y-2 text-sm">
               <p className="text-xs text-muted-foreground">{merging.reason}</p>
               <Button className="w-full justify-start" variant="outline" onClick={() => merge(merging.a, merging.b)}>
-                Garder la fiche « {nameOf(merging.a) || merging.names[0]} » (la première)
+                {tr("Garder la fiche « {0} » (la première)", nameOf(merging.a) || merging.names[0])}
               </Button>
               <Button className="w-full justify-start" variant="outline" onClick={() => merge(merging.b, merging.a)}>
-                Garder la fiche « {nameOf(merging.b) || merging.names[1]} » (la seconde)
+                {tr("Garder la fiche « {0} » (la seconde)", nameOf(merging.b) || merging.names[1])}
               </Button>
             </div>
           )}
-          <DialogFooter><Button variant="ghost" onClick={() => setMerging(null)}>Annuler</Button></DialogFooter>
+          <DialogFooter><Button variant="ghost" onClick={() => setMerging(null)}>{tr("Annuler")}</Button></DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

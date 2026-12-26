@@ -2,7 +2,7 @@
 
 [Français](../RECONNAISSANCE_FACIALE.md) · **English**
 
-**Qui est-ce ?** (Who is it?) page in the left-hand menu. Everything is computed **on your computer**; no photo, face or embedding is sent over the Internet. The feature is **off by default** and asks for explicit consent.
+**Who is it?** page in the left-hand menu. Everything is computed **on your computer**; no photo, face or embedding is sent over the Internet. The feature is **off by default** and asks for explicit consent.
 
 ## How it works
 

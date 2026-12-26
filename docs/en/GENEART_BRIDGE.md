@@ -2,7 +2,7 @@
 
 [Français](../GENEART_BRIDGE.md) · **English**
 
-"Order a poster" (left-hand menu, or the **Affiche** (Poster) button on the Family page) sends the tree to GeneArt. GeneArt places it in the person's space as a draft ready to open in its editor; they adjust the poster, see the preview and order **on the website**. PhotoWave knows nothing about payments or printers.
+"Order a poster" (left-hand menu, or the **Poster** button on the Family page) sends the tree to GeneArt. GeneArt places it in the person's space as a draft ready to open in its editor; they adjust the poster, see the preview and order **on the website**. PhotoWave knows nothing about payments or printers.
 
 ## Steps
 

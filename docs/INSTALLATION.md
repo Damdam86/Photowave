@@ -4,6 +4,8 @@
 
 Aucun serveur, aucune base de données, aucun compte : on télécharge, on installe, on ouvre. La bibliothèque (SQLite) est intégrée à l'application.
 
+À partir de la version 0.4.0, l'application suit la langue de l'ordinateur : français, ou anglais partout ailleurs. Pour choisir : *Préférences › Apparence › Langue*.
+
 Téléchargez le fichier de votre système sur la page **[Releases](https://github.com/Damdam86/Photowave/releases/latest)** (section « Assets »).
 
 ## Windows 10 / 11

@@ -1,3 +1,4 @@
+import { tr } from "@/lib/i18n";
 // Apparence : palette de couleurs, taille du texte, contraste, grandes zones à cliquer. Réglages gardés dans ce navigateur (localStorage),
 // appliqués dès le démarrage de l'application (et plus seulement à l'ouverture des Préférences).
 
@@ -5,16 +6,16 @@ export type Palette = 'dark' | 'light' | 'foret' | 'cafe' | 'canard' | 'lavande'
 export interface Appearance { palette: Palette; textSize: 100 | 115 | 130 | 150; contrast: 'normal' | 'high'; bigTargets: boolean }
 
 export const PALETTES: { id: Palette; label: string; light: boolean; swatch: [string, string] }[] = [
-  { id: 'dark', label: 'Tirages sombre', light: false, swatch: ['#161513', '#ff6a4d'] },
-  { id: 'foret', label: 'Sombre forêt', light: false, swatch: ['#0f1812', '#3fcf7a'] },
-  { id: 'canard', label: 'Bleu canard', light: false, swatch: ['#0c1a1d', '#22c4d6'] },
-  { id: 'cafe', label: 'Café', light: false, swatch: ['#1a130e', '#e0963a'] },
-  { id: 'light', label: 'Tirages clair', light: true, swatch: ['#efede8', '#c23b22'] },
-  { id: 'vert', label: 'Blanc et vert', light: true, swatch: ['#fbfdfb', '#1f8f55'] },
-  { id: 'lavande', label: 'Lavande', light: true, swatch: ['#f6f3fc', '#7c4fe0'] },
+  { id: 'dark', label: tr("Tirages sombre"), light: false, swatch: ['#161513', '#ff6a4d'] },
+  { id: 'foret', label: tr("Sombre forêt"), light: false, swatch: ['#0f1812', '#3fcf7a'] },
+  { id: 'canard', label: tr("Bleu canard"), light: false, swatch: ['#0c1a1d', '#22c4d6'] },
+  { id: 'cafe', label: tr("Café"), light: false, swatch: ['#1a130e', '#e0963a'] },
+  { id: 'light', label: tr("Tirages clair"), light: true, swatch: ['#efede8', '#c23b22'] },
+  { id: 'vert', label: tr("Blanc et vert"), light: true, swatch: ['#fbfdfb', '#1f8f55'] },
+  { id: 'lavande', label: tr("Lavande"), light: true, swatch: ['#f6f3fc', '#7c4fe0'] },
 ];
 export const TEXT_SIZES: { value: Appearance['textSize']; label: string }[] = [
-  { value: 100, label: 'Normal' }, { value: 115, label: 'Grand' }, { value: 130, label: 'Très grand' }, { value: 150, label: 'Énorme' },
+  { value: 100, label: tr("Normal") }, { value: 115, label: tr("Grand") }, { value: 130, label: tr("Très grand") }, { value: 150, label: tr("Énorme") },
 ];
 export const DEFAULTS: Appearance = { palette: 'dark', textSize: 100, contrast: 'normal', bigTargets: false };
 

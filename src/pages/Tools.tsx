@@ -1,3 +1,4 @@
+import { tr } from "@/lib/i18n";
 import { useEffect, useMemo, useState } from "react";
 import { api, LibraryFile, Person } from "@/lib/api";
 import { Button } from "@/components/ui/button";
@@ -79,9 +80,9 @@ export default function Tools() {
 
   // ── Metadata apply ─────────────────────────────────────────────────────────
   const handleBulkMetadata = async () => {
-    if (!selectedIds.size) { toast.error("Aucune photo sélectionnée"); return; }
+    if (!selectedIds.size) { toast.error(tr("Aucune photo sélectionnée")); return; }
     if (!batchTags.length && !batchPeople.length && !batchLocation.trim() && !batchRating) {
-      toast.error("Aucune métadonnée à appliquer"); return;
+      toast.error(tr("Aucune métadonnée à appliquer")); return;
     }
     setProcessing(true);
     setProgress(0);
@@ -100,7 +101,7 @@ export default function Tools() {
         await api.updateMetadata(id, meta);
         setProgress(Math.round(((i + 1) / total) * 100));
       }
-      toast.success(`Appliqué à ${total} photo(s)`);
+      toast.success(tr("Appliqué à {0} photo(s)", total));
       loadData();
     } finally { setProcessing(false); setProgress(0); }
   };
@@ -112,27 +113,27 @@ export default function Tools() {
   };
 
   const handleExport = async () => {
-    if (!selectedIds.size) { toast.error("Aucune photo sélectionnée"); return; }
-    if (!destDir) { toast.error("Choisissez un dossier de destination"); return; }
+    if (!selectedIds.size) { toast.error(tr("Aucune photo sélectionnée")); return; }
+    if (!destDir) { toast.error(tr("Choisissez un dossier de destination")); return; }
     setProcessing(true);
     try {
       const res = await api.copyFiles(selectedFileIds, destDir);
       if (res.success) {
-        toast.success(`${res.copied} photo(s) exportée(s)`);
-        if (res.errors.length) toast.warning(`${res.errors.length} erreur(s) : ${res.errors.slice(0, 3).join(", ")}`);
+        toast.success(tr("{0} photo(s) exportée(s)", res.copied));
+        if (res.errors.length) toast.warning(tr("{0} erreur(s) : {1}", res.errors.length, res.errors.slice(0, 3).join(", ")));
       }
     } finally { setProcessing(false); }
   };
 
   // ── Rename ─────────────────────────────────────────────────────────────────
   const handleRename = async () => {
-    if (!selectedIds.size) { toast.error("Aucune photo sélectionnée"); return; }
+    if (!selectedIds.size) { toast.error(tr("Aucune photo sélectionnée")); return; }
     setProcessing(true);
     try {
       const res = await api.renameFiles(selectedFileIds, renamePattern);
       if (res.success) {
-        toast.success(`${res.renamed} fichier(s) renommé(s)`);
-        if (res.errors.length) toast.warning(`${res.errors.length} erreur(s)`);
+        toast.success(tr("{0} fichier(s) renommé(s)", res.renamed));
+        if (res.errors.length) toast.warning(tr("{0} erreur(s)", res.errors.length));
         loadData();
       }
     } finally { setProcessing(false); }
@@ -151,7 +152,7 @@ export default function Tools() {
         <div className="p-4 border-b border-border">
           <div className="flex items-center gap-2 mb-3">
             <ImageIcon className="h-4 w-4 text-brand" />
-            <span className="font-medium text-sm text-foreground">Sélection</span>
+            <span className="font-medium text-sm text-foreground">{tr("Sélection")}</span>
             {selectedIds.size > 0 && (
               <Badge variant="secondary" className="ml-auto text-xs">{selectedIds.size}</Badge>
             )}
@@ -159,13 +160,13 @@ export default function Tools() {
           <div className="flex gap-2">
             <div className="relative flex-1">
               <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
-              <Input className="pl-8 h-8 text-sm" placeholder="Filtrer…" value={search} onChange={e => setSearch(e.target.value)} />
+              <Input className="pl-8 h-8 text-sm" placeholder={tr("Filtrer…")} value={search} onChange={e => setSearch(e.target.value)} />
             </div>
-            <Button variant="outline" size="sm" className="h-8 w-8 p-0 flex-shrink-0" onClick={toggleAll} title={allSelected ? "Désélectionner tout" : "Tout sélectionner"}>
+            <Button variant="outline" size="sm" className="h-8 w-8 p-0 flex-shrink-0" onClick={toggleAll} title={allSelected ? tr("Désélectionner tout") : tr("Tout sélectionner")}>
               {allSelected ? <CheckSquare className="h-3.5 w-3.5" /> : <Square className="h-3.5 w-3.5" />}
             </Button>
           </div>
-          <p className="text-xs text-muted-foreground mt-2">{filtered.length} photo{filtered.length !== 1 ? "s" : ""}</p>
+          <p className="text-xs text-muted-foreground mt-2">{tr("{0} photo{1}", filtered.length, filtered.length !== 1 ? "s" : "")}</p>
         </div>
         <div className="flex-1 overflow-y-auto p-2 space-y-0.5">
           {loading ? (
@@ -191,16 +192,16 @@ export default function Tools() {
         <div className="mb-6">
           <h1 className="text-3xl font-bold text-foreground flex items-center gap-3">
             <Wrench className="h-7 w-7 text-brand" />
-            Outils
+            {tr("Outils")}
           </h1>
-          <p className="text-muted-foreground mt-1">Métadonnées, export et renommage en lot.</p>
+          <p className="text-muted-foreground mt-1">{tr("Métadonnées, export et renommage en lot.")}</p>
         </div>
 
         <Tabs defaultValue="metadata">
           <TabsList className="mb-6">
-            <TabsTrigger value="metadata" className="gap-2"><Tag className="h-4 w-4" />Métadonnées</TabsTrigger>
-            <TabsTrigger value="export" className="gap-2"><FolderOpen className="h-4 w-4" />Exporter</TabsTrigger>
-            <TabsTrigger value="rename" className="gap-2"><FileText className="h-4 w-4" />Renommer</TabsTrigger>
+            <TabsTrigger value="metadata" className="gap-2"><Tag className="h-4 w-4" />{tr("Métadonnées")}</TabsTrigger>
+            <TabsTrigger value="export" className="gap-2"><FolderOpen className="h-4 w-4" />{tr("Exporter")}</TabsTrigger>
+            <TabsTrigger value="rename" className="gap-2"><FileText className="h-4 w-4" />{tr("Renommer")}</TabsTrigger>
           </TabsList>
 
           {/* Metadata tab */}
@@ -208,22 +209,22 @@ export default function Tools() {
             <div className="card-dark rounded-xl p-6 space-y-6 max-w-xl">
               {/* Mode */}
               <div className="flex items-center gap-3">
-                <Label className="text-sm text-muted-foreground">Mode :</Label>
-                <Button size="sm" variant={metaMode === "add" ? "default" : "outline"} onClick={() => setMetaMode("add")}>Ajouter</Button>
-                <Button size="sm" variant={metaMode === "replace" ? "default" : "outline"} onClick={() => setMetaMode("replace")}>Remplacer</Button>
+                <Label className="text-sm text-muted-foreground">{tr("Mode :")}</Label>
+                <Button size="sm" variant={metaMode === "add" ? "default" : "outline"} onClick={() => setMetaMode("add")}>{tr("Ajouter")}</Button>
+                <Button size="sm" variant={metaMode === "replace" ? "default" : "outline"} onClick={() => setMetaMode("replace")}>{tr("Remplacer")}</Button>
                 <span className="text-xs text-muted-foreground">
-                  {metaMode === "add" ? "Fusionne avec l'existant" : "Écrase l'existant"}
+                  {metaMode === "add" ? tr("Fusionne avec l'existant") : tr("Écrase l'existant")}
                 </span>
               </div>
 
               {/* Rating */}
               <div className="space-y-2">
-                <Label className="flex items-center gap-2 text-sm"><Star className="h-4 w-4 text-brand" />Note</Label>
+                <Label className="flex items-center gap-2 text-sm"><Star className="h-4 w-4 text-brand" />{tr("Note")}</Label>
                 <div className="flex gap-1">
                   {[0,1,2,3,4,5].map(r => (
                     <button key={r} onClick={() => setBatchRating(r)}>
                       {r === 0 ? (
-                        <span className={`text-xs px-2 py-1 rounded border transition-colors ${batchRating === 0 ? "bg-muted text-foreground" : "text-muted-foreground hover:text-foreground"}`}>Aucune</span>
+                        <span className={`text-xs px-2 py-1 rounded border transition-colors ${batchRating === 0 ? "bg-muted text-foreground" : "text-muted-foreground hover:text-foreground"}`}>{tr("Aucune")}</span>
                       ) : (
                         <Star className={`h-6 w-6 ${batchRating >= r ? "fill-brand text-brand" : "text-muted-foreground"}`} />
                       )}
@@ -234,17 +235,17 @@ export default function Tools() {
 
               {/* Tags */}
               <div className="space-y-2">
-                <Label className="flex items-center gap-2 text-sm"><Tag className="h-4 w-4 text-brand" />Mots-clés</Label>
-                <TagsInput value={batchTags} onChange={setBatchTags} placeholder="Tag + Entrée" />
+                <Label className="flex items-center gap-2 text-sm"><Tag className="h-4 w-4 text-brand" />{tr("Mots-clés")}</Label>
+                <TagsInput value={batchTags} onChange={setBatchTags} placeholder={tr("Tag + Entrée")} />
               </div>
 
               {/* People */}
               <div className="space-y-2">
-                <Label className="flex items-center gap-2 text-sm"><Users className="h-4 w-4" />Personnes</Label>
+                <Label className="flex items-center gap-2 text-sm"><Users className="h-4 w-4" />{tr("Personnes")}</Label>
                 <div className="flex gap-2">
                   <input
                     list="sug-people"
-                    placeholder="Personne + Entrée"
+                    placeholder={tr("Personne + Entrée")}
                     value={batchPeopleInput}
                     onChange={e => setBatchPeopleInput(e.target.value)}
                     className="flex h-9 flex-1 rounded-md border border-input bg-background px-3 py-1 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -263,14 +264,14 @@ export default function Tools() {
 
               {/* Location */}
               <div className="space-y-2">
-                <Label className="flex items-center gap-2 text-sm"><MapPin className="h-4 w-4 text-brand-accent" />Lieu</Label>
-                <Input placeholder="Ex: Paris, France" value={batchLocation} onChange={e => setBatchLocation(e.target.value)} />
+                <Label className="flex items-center gap-2 text-sm"><MapPin className="h-4 w-4 text-brand-accent" />{tr("Lieu")}</Label>
+                <Input placeholder={tr("Ex: Paris, France")} value={batchLocation} onChange={e => setBatchLocation(e.target.value)} />
               </div>
 
               {processing && <Progress value={progress} className="h-1.5" />}
 
               <Button className="w-full" style={{ background: "var(--gradient-primary)" }} onClick={handleBulkMetadata} disabled={processing || !selectedIds.size}>
-                {processing ? `Traitement… ${progress}%` : `Appliquer à ${selectedIds.size} photo${selectedIds.size !== 1 ? "s" : ""}`}
+                {processing ? tr("Traitement… {0}%", progress) : tr("Appliquer à {0} photo{1}", selectedIds.size, selectedIds.size !== 1 ? "s" : "")}
               </Button>
             </div>
           </TabsContent>
@@ -279,15 +280,15 @@ export default function Tools() {
           <TabsContent value="export">
             <div className="card-dark rounded-xl p-6 space-y-6 max-w-xl">
               <div>
-                <h2 className="text-base font-semibold mb-1">Exporter vers un dossier</h2>
-                <p className="text-sm text-muted-foreground">Copie les photos sélectionnées dans un dossier de votre choix.</p>
+                <h2 className="text-base font-semibold mb-1">{tr("Exporter vers un dossier")}</h2>
+                <p className="text-sm text-muted-foreground">{tr("Copie les photos sélectionnées dans un dossier de votre choix.")}</p>
               </div>
               <div className="flex gap-2">
-                <Input value={destDir} readOnly placeholder="Dossier de destination…" className="flex-1" />
-                <Button variant="outline" onClick={handlePickDest}>Choisir…</Button>
+                <Input value={destDir} readOnly placeholder={tr("Dossier de destination…")} className="flex-1" />
+                <Button variant="outline" onClick={handlePickDest}>{tr("Choisir…")}</Button>
               </div>
               {selectedIds.size === 0 && (
-                <p className="text-sm text-muted-foreground">Sélectionnez des photos dans le panneau gauche.</p>
+                <p className="text-sm text-muted-foreground">{tr("Sélectionnez des photos dans le panneau gauche.")}</p>
               )}
               <Button
                 className="w-full"
@@ -295,7 +296,7 @@ export default function Tools() {
                 onClick={handleExport}
                 disabled={processing || !selectedIds.size || !destDir}
               >
-                {processing ? "Copie en cours…" : `Exporter ${selectedIds.size} photo${selectedIds.size !== 1 ? "s" : ""}`}
+                {processing ? tr("Copie en cours…") : tr("Exporter {0} photo{1}", selectedIds.size, selectedIds.size !== 1 ? "s" : "")}
               </Button>
             </div>
           </TabsContent>
@@ -304,31 +305,31 @@ export default function Tools() {
           <TabsContent value="rename">
             <div className="card-dark rounded-xl p-6 space-y-6 max-w-xl">
               <div>
-                <h2 className="text-base font-semibold mb-1">Renommer les fichiers</h2>
-                <p className="text-sm text-muted-foreground">Renomme les fichiers sur disque selon un motif.</p>
+                <h2 className="text-base font-semibold mb-1">{tr("Renommer les fichiers")}</h2>
+                <p className="text-sm text-muted-foreground">{tr("Renomme les fichiers sur disque selon un motif.")}</p>
               </div>
               <div className="space-y-2">
-                <Label>Motif de nommage</Label>
+                <Label>{tr("Motif de nommage")}</Label>
                 <Select value={renamePattern} onValueChange={setRenamePattern}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="{date}_{name}">2024-01-15_IMG_001.jpg</SelectItem>
-                    <SelectItem value="{date}_{counter}">2024-01-15_0001.jpg</SelectItem>
-                    <SelectItem value="Photo_{date}_{counter}">Photo_2024-01-15_0001.jpg</SelectItem>
-                    <SelectItem value="{name}_{counter}">IMG_001_0001.jpg</SelectItem>
+                    <SelectItem value="{date}_{name}">{tr("2024-01-15_IMG_001.jpg")}</SelectItem>
+                    <SelectItem value="{date}_{counter}">{tr("2024-01-15_0001.jpg")}</SelectItem>
+                    <SelectItem value="Photo_{date}_{counter}">{tr("Photo_2024-01-15_0001.jpg")}</SelectItem>
+                    <SelectItem value="{name}_{counter}">{tr("IMG_001_0001.jpg")}</SelectItem>
                   </SelectContent>
                 </Select>
                 <p className="text-xs text-muted-foreground">
-                  Variables : <code className="bg-muted px-1 rounded">{"{date}"}</code> date de prise,{" "}
-                  <code className="bg-muted px-1 rounded">{"{name}"}</code> nom original,{" "}
-                  <code className="bg-muted px-1 rounded">{"{counter}"}</code> numéro séquentiel
+                  {tr("Variables :")}{" "}<code className="bg-muted px-1 rounded">{tr("{date}")}</code>{" "}{tr("date de prise,")}{" "}
+                  <code className="bg-muted px-1 rounded">{tr("{name}")}</code>{" "}{tr("nom original,")}{" "}
+                  <code className="bg-muted px-1 rounded">{tr("{counter}")}</code>{" "}{tr("numéro séquentiel")}
                 </p>
               </div>
               <div className="p-3 rounded-lg border border-amber-500/30 bg-amber-500/10 text-sm text-foreground">
-                ⚠️ Cette opération renomme les fichiers physiques sur disque. Difficilement réversible.
+                {tr("⚠️ Cette opération renomme les fichiers physiques sur disque. Difficilement réversible.")}
               </div>
               <Button variant="destructive" className="w-full" onClick={handleRename} disabled={processing || !selectedIds.size}>
-                {processing ? "Renommage…" : `Renommer ${selectedIds.size} fichier${selectedIds.size !== 1 ? "s" : ""}`}
+                {processing ? tr("Renommage…") : tr("Renommer {0} fichier{1}", selectedIds.size, selectedIds.size !== 1 ? "s" : "")}
               </Button>
             </div>
           </TabsContent>

@@ -1,4 +1,5 @@
 // Préférences : sidecars XMP (métadonnées écrites à côté des photos) et doublons exacts.
+import { tr } from "@/lib/i18n";
 import { useCallback, useEffect, useState } from 'react';
 import { FileText, Copy, RefreshCw, Download } from 'lucide-react';
 import { toast } from 'sonner';
@@ -12,7 +13,7 @@ type HashStatus = { total: number; hashed: number; running: boolean };
 type DupGroup = { sha256: string; count: number; size: number; files: { id: number; name: string; path: string }[] };
 
 const invoke = (channel: string, ...args: unknown[]) => window.electronAPI!.invoke(channel, ...args);
-const mo = (b: number) => `${(b / 1048576).toFixed(1)} Mo`;
+const mo = (b: number) => tr("{0} Mo", (b / 1048576).toFixed(1));
 
 export function MaintenanceCard() {
   const [settings, setSettings] = useState<XmpSettings>({ autoWrite: false, style: 'adobe' });
@@ -36,33 +37,33 @@ export function MaintenanceCard() {
 
   const save = async (patch: Partial<XmpSettings>) => {
     const res = await invoke('xmp:set-settings', patch);
-    if (res?.success) setSettings(res.settings); else toast.error(res?.error || 'Réglage impossible');
+    if (res?.success) setSettings(res.settings); else toast.error(res?.error || tr("Réglage impossible"));
   };
 
   const run = async (op: 'write' | 'read') => {
     setBusy(op); setProgress(null);
     const res = await invoke(op === 'write' ? 'xmp:write-all' : 'xmp:read-all');
     setBusy(null); setProgress(null);
-    if (!res?.success) { toast.error(res?.error || 'Échec'); return; }
+    if (!res?.success) { toast.error(res?.error || tr("Échec")); return; }
     const s = res.summary;
     if (op === 'write') {
-      toast.success(`${s.written} sidecar(s) écrit(s), ${s.unchanged} inchangé(s)`);
-      if (s.conflicts) toast.warning(`${s.conflicts} photo(s) ignorée(s) : un fichier XMP d'un autre logiciel existe déjà (non modifié). Essayez le format « photo.jpg.xmp ».`);
-      if (s.errors) toast.error(`${s.errors} erreur(s) d'écriture`);
+      toast.success(tr("{0} sidecar(s) écrit(s), {1} inchangé(s)", s.written, s.unchanged));
+      if (s.conflicts) toast.warning(tr("{0} photo(s) ignorée(s) : un fichier XMP d'un autre logiciel existe déjà (non modifié). Essayez le format « photo.jpg.xmp ».", s.conflicts));
+      if (s.errors) toast.error(tr("{0} erreur(s) d'écriture", s.errors));
     } else {
-      toast.success(`${s.found} sidecar(s) lu(s) : +${s.tags} mot(s)-clé(s), +${s.people} personne(s), ${s.rating} note(s), ${s.comments} légende(s)`);
+      toast.success(tr("{0} sidecar(s) lu(s) : +{1} mot(s)-clé(s), +{2} personne(s), {3} note(s), {4} légende(s)", s.found, s.tags, s.people, s.rating, s.comments));
     }
   };
 
   const toggleUpdates = async (enabled: boolean) => {
     const r = await invoke('app:set-update-settings', { enabled });
-    if (r?.success) setUpdate((u) => (u ? { ...u, enabled: r.enabled } : u)); else toast.error(r?.error || 'Réglage impossible');
+    if (r?.success) setUpdate((u) => (u ? { ...u, enabled: r.enabled } : u)); else toast.error(r?.error || tr("Réglage impossible"));
   };
   const checkNow = async () => { setChecking(true); await invoke('app:check-update'); setChecking(false); };
 
   const showDuplicates = async () => {
     const res = await invoke('files:duplicates');
-    if (res?.success) setGroups(res.groups); else toast.error(res?.error || 'Échec');
+    if (res?.success) setGroups(res.groups); else toast.error(res?.error || tr("Échec"));
   };
 
   return (
@@ -71,52 +72,50 @@ export function MaintenanceCard() {
         <div className="space-y-3 border-b border-border pb-6">
           <div className="flex items-center gap-2">
             <Download className="h-5 w-5 text-brand" />
-            <h2 className="text-base font-semibold">Mises à jour</h2>
+            <h2 className="text-base font-semibold">{tr("Mises à jour")}</h2>
           </div>
           <p className="text-sm text-muted-foreground">
-            Version installée : <strong>{update.version}</strong>. {update.supported
-              ? 'PhotoWave peut vérifier lui-même si une nouvelle version est publiée sur GitHub (seule connexion Internet de l’application en dehors de GeneArt). Aucune donnée personnelle n’est envoyée.'
-              : 'Les mises à jour automatiques ne sont pas disponibles pour cette installation : téléchargez la dernière version sur la page GitHub du projet.'}
+            {tr("Version installée :")}{" "}<strong>{update.version}</strong>. {update.supported
+              ? tr("PhotoWave peut vérifier lui-même si une nouvelle version est publiée sur GitHub (seule connexion Internet de l’application en dehors de GeneArt). Aucune donnée personnelle n’est envoyée.")
+              : tr("Les mises à jour automatiques ne sont pas disponibles pour cette installation : téléchargez la dernière version sur la page GitHub du projet.")}
           </p>
           {update.supported && (
             <div className="flex items-center justify-between gap-4">
-              <Label htmlFor="auto-update">Vérifier automatiquement au démarrage</Label>
+              <Label htmlFor="auto-update">{tr("Vérifier automatiquement au démarrage")}</Label>
               <Switch id="auto-update" checked={update.enabled} onCheckedChange={toggleUpdates} />
             </div>
           )}
-          <Button variant="outline" size="sm" disabled={checking} onClick={checkNow}>{checking ? 'Vérification…' : 'Rechercher une mise à jour'}</Button>
+          <Button variant="outline" size="sm" disabled={checking} onClick={checkNow}>{checking ? tr("Vérification…") : tr("Rechercher une mise à jour")}</Button>
         </div>
       )}
       <div className="flex items-center gap-2">
         <FileText className="h-5 w-5 text-brand" />
-        <h2 className="text-base font-semibold">Sauvegarde dans les fichiers (XMP)</h2>
+        <h2 className="text-base font-semibold">{tr("Sauvegarde dans les fichiers (XMP)")}</h2>
       </div>
       <p className="text-sm text-muted-foreground">
-        Écrit mots-clés, personnes, notes, légendes et zones de visages dans un petit fichier <code>.xmp</code> à côté de chaque photo.
-        Vos photos ne sont jamais modifiées. Si la base est perdue, vous pouvez tout reconstruire en relisant ces fichiers.
-        Compatible Lightroom, Bridge, digiKam.
+        {tr("Écrit mots-clés, personnes, notes, légendes et zones de visages dans un petit fichier")}{" "}<code>{tr(".xmp")}</code>{" "}{tr("à côté de chaque photo. Vos photos ne sont jamais modifiées. Si la base est perdue, vous pouvez tout reconstruire en relisant ces fichiers. Compatible Lightroom, Bridge, digiKam.")}
       </p>
       <div className="flex items-center justify-between gap-4">
-        <Label htmlFor="xmp-auto">Mettre à jour automatiquement à chaque modification</Label>
+        <Label htmlFor="xmp-auto">{tr("Mettre à jour automatiquement à chaque modification")}</Label>
         <Switch id="xmp-auto" checked={settings.autoWrite} onCheckedChange={(v) => save({ autoWrite: v })} />
       </div>
       <div className="space-y-2">
-        <Label>Nom des fichiers</Label>
+        <Label>{tr("Nom des fichiers")}</Label>
         <Select value={settings.style} onValueChange={(v) => save({ style: v as XmpSettings['style'] })}>
           <SelectTrigger className="max-w-xs"><SelectValue /></SelectTrigger>
           <SelectContent>
-            <SelectItem value="adobe">photo.xmp (Lightroom, Bridge)</SelectItem>
-            <SelectItem value="appended">photo.jpg.xmp (digiKam, darktable)</SelectItem>
+            <SelectItem value="adobe">{tr("photo.xmp (Lightroom, Bridge)")}</SelectItem>
+            <SelectItem value="appended">{tr("photo.jpg.xmp (digiKam, darktable)")}</SelectItem>
           </SelectContent>
         </Select>
-        <p className="text-xs text-muted-foreground">Un fichier XMP créé par un autre logiciel n'est jamais écrasé.</p>
+        <p className="text-xs text-muted-foreground">{tr("Un fichier XMP créé par un autre logiciel n'est jamais écrasé.")}</p>
       </div>
       <div className="flex flex-wrap gap-2 items-center">
         <Button variant="outline" size="sm" disabled={!!busy} onClick={() => run('write')}>
-          {busy === 'write' ? 'Écriture…' : 'Écrire pour toute la bibliothèque'}
+          {busy === 'write' ? tr("Écriture…") : tr("Écrire pour toute la bibliothèque")}
         </Button>
         <Button variant="outline" size="sm" disabled={!!busy} onClick={() => run('read')}>
-          {busy === 'read' ? 'Lecture…' : 'Relire les fichiers (reconstruction)'}
+          {busy === 'read' ? tr("Lecture…") : tr("Relire les fichiers (reconstruction)")}
         </Button>
         {progress && <span className="text-xs text-muted-foreground">{progress.done} / {progress.total}</span>}
       </div>
@@ -124,25 +123,24 @@ export function MaintenanceCard() {
       <div className="border-t border-border pt-5 space-y-3">
         <div className="flex items-center gap-2">
           <Copy className="h-4 w-4 text-brand" />
-          <h3 className="text-sm font-semibold">Doublons exacts</h3>
+          <h3 className="text-sm font-semibold">{tr("Doublons exacts")}</h3>
         </div>
         <p className="text-sm text-muted-foreground">
-          {hash.total ? `${hash.hashed} / ${hash.total} photos analysées` : 'Aucune photo'}{hash.running ? ' (en cours…)' : ''}.
-          L'analyse tourne en arrière-plan ; rien n'est supprimé automatiquement.
+          {tr("{0}{1}. L'analyse tourne en arrière-plan ; rien n'est supprimé automatiquement.", hash.total ? tr("{0} / {1} photos analysées", hash.hashed, hash.total) : tr("Aucune photo"), hash.running ? tr(" (en cours…)") : '')}
         </p>
         <div className="flex gap-2">
           <Button variant="outline" size="sm" className="gap-1.5" onClick={() => { invoke('files:hash-start'); setTimeout(refreshHash, 500); }}>
-            <RefreshCw className="h-3.5 w-3.5" />Analyser
+            <RefreshCw className="h-3.5 w-3.5" />{tr("Analyser")}
           </Button>
-          <Button variant="outline" size="sm" onClick={showDuplicates}>Voir les doublons</Button>
+          <Button variant="outline" size="sm" onClick={showDuplicates}>{tr("Voir les doublons")}</Button>
         </div>
         {groups && (groups.length === 0
-          ? <p className="text-sm text-muted-foreground">Aucun doublon exact trouvé dans les photos déjà analysées.</p>
+          ? <p className="text-sm text-muted-foreground">{tr("Aucun doublon exact trouvé dans les photos déjà analysées.")}</p>
           : (
             <ul className="space-y-3 max-h-80 overflow-auto">
               {groups.map((g) => (
                 <li key={g.sha256} className="text-sm border border-border rounded-lg p-3">
-                  <div className="font-medium mb-1">{g.count} copies · {mo(g.size)}</div>
+                  <div className="font-medium mb-1">{tr("{0} copies · {1}", g.count, mo(g.size))}</div>
                   <ul className="space-y-0.5">
                     {g.files.map((f) => <li key={f.id} className="text-xs text-muted-foreground truncate" title={f.path}>{f.path}</li>)}
                   </ul>

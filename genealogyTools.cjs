@@ -1,6 +1,7 @@
 // Outils « de généalogiste » : contrôles de cohérence, doublons, fusion, anniversaires, ajout rapide d'un proche.
 // Tout est calculé localement sur la base unifiée (personnes, filiations, unions, photos).
 
+const { tr, getLang } = require('./i18n.cjs');
 const fuzzy = require('./fuzzyDate.cjs');
 const yearOf = (v) => (v == null ? null : Math.floor(v / 10000));
 const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
@@ -22,14 +23,14 @@ function createTools(db, gen, { tx }) {
     for (const p of byId.values()) {
       const by = yearOf(p.birth_from ?? p.birth_to), dy = yearOf(p.death_to ?? p.death_from);
       if (by != null && dy != null && dy < by) {
-        add('death-before-birth', 'error', p.id, `${p.name} : décès (${dy}) avant la naissance (${by}).`);
+        add('death-before-birth', 'error', p.id, tr("{0} : décès ({1}) avant la naissance ({2}).", p.name, dy, by));
       } else if (by != null && dy != null && dy - by > 110) {
-        add('very-old', 'warning', p.id, `${p.name} : ${dy - by} ans à son décès, à vérifier.`);
+        add('very-old', 'warning', p.id, tr("{0} : {1} ans à son décès, à vérifier.", p.name, dy - by));
       }
       if (p.living === 1 && by != null && nowYear - by > 110) {
-        add('living-too-old', 'warning', p.id, `${p.name} est marqué(e) vivant(e) mais serait né(e) en ${by}.`);
+        add('living-too-old', 'warning', p.id, tr("{0} est marqué(e) vivant(e) mais serait né(e) en {1}.", p.name, by));
       }
-      if (p.living === 1 && dy != null) add('living-with-death', 'warning', p.id, `${p.name} est marqué(e) vivant(e) mais a une date de décès.`);
+      if (p.living === 1 && dy != null) add('living-with-death', 'warning', p.id, tr("{0} est marqué(e) vivant(e) mais a une date de décès.", p.name));
     }
 
     for (const r of db.prepare('SELECT parent_id, child_id FROM parent_child').all()) {
@@ -37,14 +38,14 @@ function createTools(db, gen, { tx }) {
       if (!par || !kid) continue;
       const pb = yearOf(par.birth_from), kb = yearOf(kid.birth_to ?? kid.birth_from);
       if (pb != null && kb != null) {
-        if (pb > kb) add('parent-born-after-child', 'error', kid.id, `${par.name} serait né(e) en ${pb}, après son enfant ${kid.name} (${kb}).`, par.id);
-        else if (kb - pb < 12) add('parent-too-young', 'warning', kid.id, `${par.name} aurait ${kb - pb} an(s) à la naissance de ${kid.name}.`, par.id);
-        else if (par.gender === 'F' && kb - pb > 55) add('mother-too-old', 'warning', kid.id, `${par.name} aurait ${kb - pb} ans à la naissance de ${kid.name}.`, par.id);
-        else if (par.gender === 'M' && kb - pb > 85) add('father-too-old', 'warning', kid.id, `${par.name} aurait ${kb - pb} ans à la naissance de ${kid.name}.`, par.id);
+        if (pb > kb) add('parent-born-after-child', 'error', kid.id, tr("{0} serait né(e) en {1}, après son enfant {2} ({3}).", par.name, pb, kid.name, kb), par.id);
+        else if (kb - pb < 12) add('parent-too-young', 'warning', kid.id, tr("{0} aurait {1} an(s) à la naissance de {2}.", par.name, kb - pb, kid.name), par.id);
+        else if (par.gender === 'F' && kb - pb > 55) add('mother-too-old', 'warning', kid.id, tr("{0} aurait {1} ans à la naissance de {2}.", par.name, kb - pb, kid.name), par.id);
+        else if (par.gender === 'M' && kb - pb > 85) add('father-too-old', 'warning', kid.id, tr("{0} aurait {1} ans à la naissance de {2}.", par.name, kb - pb, kid.name), par.id);
       }
       const pd = yearOf(par.death_to), kbFrom = yearOf(kid.birth_from);
       if (pd != null && kbFrom != null && kbFrom > pd + (par.gender === 'M' ? 1 : 0)) {
-        add('born-after-parent-death', 'error', kid.id, `${kid.name} (${kbFrom}) serait né(e) après le décès de ${par.name} (${pd}).`, par.id);
+        add('born-after-parent-death', 'error', kid.id, tr("{0} ({1}) serait né(e) après le décès de {2} ({3}).", kid.name, kbFrom, par.name, pd), par.id);
       }
     }
 
@@ -54,9 +55,9 @@ function createTools(db, gen, { tx }) {
       for (const id of [u.a_id, u.b_id]) {
         const p = byId.get(id); if (!p) continue;
         const pb = yearOf(p.birth_to ?? p.birth_from), pd = yearOf(p.death_to);
-        if (pb != null && uy < pb) add('union-before-birth', 'error', p.id, `${p.name} : union en ${uy}, avant sa naissance (${pb}).`);
-        else if (pb != null && uy - pb < 14) add('union-too-young', 'warning', p.id, `${p.name} aurait ${uy - pb} an(s) à l'union de ${uy}.`);
-        if (pd != null && uy > pd) add('union-after-death', 'error', p.id, `${p.name} : union en ${uy}, après son décès (${pd}).`);
+        if (pb != null && uy < pb) add('union-before-birth', 'error', p.id, tr("{0} : union en {1}, avant sa naissance ({2}).", p.name, uy, pb));
+        else if (pb != null && uy - pb < 14) add('union-too-young', 'warning', p.id, tr("{0} aurait {1} an(s) à l'union de {2}.", p.name, uy - pb, uy));
+        if (pd != null && uy > pd) add('union-after-death', 'error', p.id, tr("{0} : union en {1}, après son décès ({2}).", p.name, uy, pd));
       }
     }
 
@@ -73,10 +74,10 @@ function createTools(db, gen, { tx }) {
       const by = yearOf(p.birth_from), dy = yearOf(p.death_to);
       if (by != null && y < by) {
         const k = `pb:${p.id}`; if (seen.has(k)) continue; seen.add(k);
-        add('photo-before-birth', 'warning', p.id, `${p.name} est identifié(e) sur « ${r.file_name} » (${y}), avant sa naissance (${by}). Mauvaise date ou mauvaise personne ?`);
+        add('photo-before-birth', 'warning', p.id, tr("{0} est identifié(e) sur « {1} » ({2}), avant sa naissance ({3}). Mauvaise date ou mauvaise personne ?", p.name, r.file_name, y, by));
       } else if (dy != null && y > dy + 1) {
         const k = `pd:${p.id}`; if (seen.has(k)) continue; seen.add(k);
-        add('photo-after-death', 'warning', p.id, `${p.name} est identifié(e) sur « ${r.file_name} » (${y}), après son décès (${dy}).`);
+        add('photo-after-death', 'warning', p.id, tr("{0} est identifié(e) sur « {1} » ({2}), après son décès ({3}).", p.name, r.file_name, y, dy));
       }
     }
 
@@ -97,14 +98,14 @@ function createTools(db, gen, { tx }) {
   // Événements qui peuvent légitimement suivre la mort (obsèques, testament, succession…).
   const AFTER_DEATH_OK = new Set(['burial', 'cremation', 'death', 'death-registration', 'will', 'probate', 'inventory', 'obituary']);
   // Événements qu'une personne n'a qu'une fois : deux dates différentes se contredisent.
-  const ONCE = { baptism: 'baptême', christening: 'baptême', burial: 'inhumation', cremation: 'crémation', 'birth-registration': 'déclaration de naissance', 'death-registration': 'déclaration de décès', confirmation: 'confirmation', 'first-communion': 'première communion' };
+  const ONCE = { baptism: tr("baptême"), christening: tr("baptême"), burial: tr("inhumation"), cremation: tr("crémation"), 'birth-registration': tr("déclaration de naissance"), 'death-registration': tr("déclaration de décès"), confirmation: tr("confirmation"), 'first-communion': tr("première communion") };
 
   function checkTimeline(byId, add, nowYear) {
     // Dates dans le futur.
     for (const p of byId.values()) {
       const by = yearOf(p.birth_from), dy = yearOf(p.death_from);
-      if (by != null && by > nowYear) add('date-in-future', 'error', p.id, `${p.name} : naissance en ${by}, dans le futur.`);
-      if (dy != null && dy > nowYear) add('date-in-future', 'error', p.id, `${p.name} : décès en ${dy}, dans le futur.`);
+      if (by != null && by > nowYear) add('date-in-future', 'error', p.id, tr("{0} : naissance en {1}, dans le futur.", p.name, by));
+      if (dy != null && dy > nowYear) add('date-in-future', 'error', p.id, tr("{0} : décès en {1}, dans le futur.", p.name, dy));
     }
 
     // Frères et sœurs d'une même mère nés à moins de 9 mois d'écart (hors jumeaux : même jour).
@@ -116,11 +117,11 @@ function createTools(db, gen, { tx }) {
     }
     for (const [motherId, ids] of kids) {
       const mother = byId.get(motherId);
-      if (ids.length > 20) add('many-children', 'warning', motherId, `${mother.name} aurait eu ${ids.length} enfants : à vérifier (fiches en double ?).`);
+      if (ids.length > 20) add('many-children', 'warning', motherId, tr("{0} aurait eu {1} enfants : à vérifier (fiches en double ?).", mother.name, ids.length));
       const dated = ids.map((id) => byId.get(id)).filter((c) => c && precise(c.birth_from, c.birth_to)).map((c) => ({ c, n: dayNumber(c.birth_from) })).sort((a, b) => a.n - b.n);
       for (let i = 1; i < dated.length; i++) {
         const gap = dated[i].n - dated[i - 1].n;
-        if (gap > 0 && gap < 240) add('sibling-gap', 'warning', dated[i].c.id, `${dated[i - 1].c.name} et ${dated[i].c.name}, enfants de ${mother.name}, sont nés à ${gap} jour${gap > 1 ? 's' : ''} d'écart (moins de 8 mois) : jumeaux, ou erreur de date ?`, dated[i - 1].c.id);
+        if (gap > 0 && gap < 240) add('sibling-gap', 'warning', dated[i].c.id, tr("{0} et {1}, enfants de {2}, sont nés à {3} jour{4} d'écart (moins de 8 mois) : jumeaux, ou erreur de date ?", dated[i - 1].c.name, dated[i].c.name, mother.name, gap, gap > 1 ? 's' : ''), dated[i - 1].c.id);
       }
     }
 
@@ -135,19 +136,19 @@ function createTools(db, gen, { tx }) {
       for (const e of list) {
         const ey = yearOf(e.date_from);
         if (e.type === 'birth' || e.type === 'death') continue;
-        if (by != null && ey < by && !['will', 'inventory'].includes(e.type)) add('event-before-birth', 'error', pid, `${p.name} : ${label(e)} en ${ey}, avant sa naissance (${by}).`);
-        else if (dy != null && ey > dy + 1 && !AFTER_DEATH_OK.has(e.type)) add('event-after-death', 'warning', pid, `${p.name} : ${label(e)} en ${ey}, après son décès (${dy}).`);
+        if (by != null && ey < by && !['will', 'inventory'].includes(e.type)) add('event-before-birth', 'error', pid, tr("{0} : {1} en {2}, avant sa naissance ({3}).", p.name, label(e), ey, by));
+        else if (dy != null && ey > dy + 1 && !AFTER_DEATH_OK.has(e.type)) add('event-after-death', 'warning', pid, tr("{0} : {1} en {2}, après son décès ({3}).", p.name, label(e), ey, dy));
       }
       // Déclaration de naissance ou de décès : jamais avant l'événement, rarement des années après.
       for (const e of list) {
         const ey = yearOf(e.date_from);
         if (e.type === 'birth-registration' && by != null) {
-          if (ey < by) add('registration-gap', 'error', pid, `${p.name} : déclaration de naissance en ${ey}, avant la naissance (${by}).`);
-          else if (ey - by > 2) add('registration-gap', 'warning', pid, `${p.name} : déclaration de naissance ${ey - by} ans après la naissance (${by}) : à vérifier.`);
+          if (ey < by) add('registration-gap', 'error', pid, tr("{0} : déclaration de naissance en {1}, avant la naissance ({2}).", p.name, ey, by));
+          else if (ey - by > 2) add('registration-gap', 'warning', pid, tr("{0} : déclaration de naissance {1} ans après la naissance ({2}) : à vérifier.", p.name, ey - by, by));
         }
         if (e.type === 'death-registration' && dy != null) {
-          if (ey < dy) add('registration-gap', 'error', pid, `${p.name} : déclaration de décès en ${ey}, avant le décès (${dy}).`);
-          else if (ey - dy > 2) add('registration-gap', 'warning', pid, `${p.name} : déclaration de décès ${ey - dy} ans après le décès (${dy}) : à vérifier.`);
+          if (ey < dy) add('registration-gap', 'error', pid, tr("{0} : déclaration de décès en {1}, avant le décès ({2}).", p.name, ey, dy));
+          else if (ey - dy > 2) add('registration-gap', 'warning', pid, tr("{0} : déclaration de décès {1} ans après le décès ({2}) : à vérifier.", p.name, ey - dy, dy));
         }
       }
       // Même événement unique daté de deux façons différentes.
@@ -156,7 +157,7 @@ function createTools(db, gen, { tx }) {
         if (!ONCE[e.type]) continue;
         const kind = ONCE[e.type];
         const y = yearOf(e.date_from);
-        if (seen.has(kind) && seen.get(kind) !== y) add('conflicting-events', 'warning', pid, `${p.name} : deux dates différentes pour le même événement (${kind} : ${seen.get(kind)} et ${y}). Sources contradictoires ?`);
+        if (seen.has(kind) && seen.get(kind) !== y) add('conflicting-events', 'warning', pid, tr("{0} : deux dates différentes pour le même événement ({1} : {2} et {3}). Sources contradictoires ?", p.name, kind, seen.get(kind), y));
         else seen.set(kind, y);
       }
     }
@@ -191,7 +192,7 @@ function createTools(db, gen, { tx }) {
         if (a.gender && b.gender && a.gender !== b.gender) continue;
         const sure = ya != null && yb != null;
         out.push({ a: a.id, b: b.id, names: [a.name, b.name], confidence: sure ? 'high' : 'medium',
-          reason: sure ? `Même nom et même année de naissance (${ya}).` : 'Même nom, naissance inconnue pour l\'une des deux fiches.' });
+          reason: sure ? tr("Même nom et même année de naissance ({0}).", ya) : tr("Même nom, naissance inconnue pour l'une des deux fiches.") });
       }
     }
     return out;
@@ -221,14 +222,14 @@ function createTools(db, gen, { tx }) {
 
   // ─── Frise de vie : les grands moments d'une personne, avec son âge à chaque date ─────────────────────────────────
   const EVENT_LABEL = {
-    baptism: 'Baptême', christening: 'Baptême', burial: 'Inhumation', cremation: 'Crémation', residence: 'Résidence', occupation: 'Profession',
-    military: 'Service militaire', migration: 'Migration', emigration: 'Émigration', immigration: 'Immigration', education: 'Études',
-    graduation: 'Diplôme', census: 'Recensement', will: 'Testament', marriage: 'Mariage', confirmation: 'Confirmation',
-    'first-communion': 'Première communion', adoption: 'Adoption', 'birth-registration': 'Déclaration de naissance', 'death-registration': 'Déclaration de décès',
+    baptism: tr("Baptême"), christening: tr("Baptême"), burial: tr("Inhumation"), cremation: tr("Crémation"), residence: tr("Résidence"), occupation: tr("Profession"),
+    military: tr("Service militaire"), migration: tr("Migration"), emigration: tr("Émigration"), immigration: tr("Immigration"), education: tr("Études"),
+    graduation: tr("Diplôme"), census: tr("Recensement"), will: tr("Testament"), marriage: tr("Mariage"), confirmation: tr("Confirmation"),
+    'first-communion': tr("Première communion"), adoption: tr("Adoption"), 'birth-registration': tr("Déclaration de naissance"), 'death-registration': tr("Déclaration de décès"),
   };
   function lifeTimeline(personId) {
     const p = gen.getPerson(personId);
-    if (!p) throw new Error('Personne introuvable');
+    if (!p) throw new Error(tr("Personne introuvable"));
     const raw = (id) => db.prepare('SELECT id, name, gender, birth_from, birth_to, birth_date, death_from, death_to, death_date FROM people WHERE id = ?').get(id);
     const me = raw(personId);
     const by = yearOf(me.birth_from ?? me.birth_to);
@@ -238,9 +239,9 @@ function createTools(db, gen, { tx }) {
       if (y == null) return;
       items.push({ kind, label, year: y, from: from ?? to, date: text || '', age: by != null && kind !== 'birth' ? y - by : null, otherId });
     };
-    const who = (q, m, f) => (q.gender === 'M' ? m : q.gender === 'F' ? f : 'son/sa proche');
-    add('birth', 'Naissance', me.birth_from, me.birth_to, me.birth_date);
-    add('death', 'Décès', me.death_from, me.death_to, me.death_date);
+    const who = (q, m, f, neutral) => { const w = q.gender === 'M' ? m : q.gender === 'F' ? f : neutral; return w ? `${w} ${q.name}` : q.name; };
+    add('birth', tr("Naissance"), me.birth_from, me.birth_to, me.birth_date);
+    add('death', tr("Décès"), me.death_from, me.death_to, me.death_date);
     for (const e of db.prepare('SELECT type, date_text, date_from, date_to, description FROM events WHERE person_id = ? AND date_from IS NOT NULL').all(personId)) {
       if (e.type === 'birth' || e.type === 'death') continue;
       add('event', `${EVENT_LABEL[e.type] || e.type}${e.description ? ` : ${e.description}` : ''}`, e.date_from, e.date_to, e.date_text);
@@ -248,18 +249,18 @@ function createTools(db, gen, { tx }) {
     for (const u of db.prepare('SELECT a_id, b_id, kind, start_date, start_from, start_to, end_date, end_from, end_to FROM unions WHERE a_id = ? OR b_id = ?').all(personId, personId)) {
       const other = raw(u.a_id === personId ? u.b_id : u.a_id);
       if (!other) continue;
-      add('union', `${u.kind === 'marriage' ? 'Mariage' : u.kind === 'pacs' ? 'PACS' : 'Union'} avec ${other.name}`, u.start_from, u.start_to, u.start_date, other.id);
-      if (u.end_from != null) add('union', `Fin de l'union avec ${other.name}`, u.end_from, u.end_to, u.end_date, other.id);
-      if (other.death_from != null) add('loss', `Décès de ${who(other, 'son époux', 'son épouse')} ${other.name}`.replace('son/sa proche ', ''), other.death_from, other.death_to, other.death_date, other.id);
+      add('union', tr("{0} avec {1}", u.kind === 'marriage' ? tr("Mariage") : u.kind === 'pacs' ? 'PACS' : tr("Union"), other.name), u.start_from, u.start_to, u.start_date, other.id);
+      if (u.end_from != null) add('union', tr("Fin de l'union avec {0}", other.name), u.end_from, u.end_to, u.end_date, other.id);
+      if (other.death_from != null) add('loss', tr("Décès de {0}", who(other, tr("son époux"), tr("son épouse"), '')), other.death_from, other.death_to, other.death_date, other.id);
     }
     for (const r of db.prepare('SELECT child_id FROM parent_child WHERE parent_id = ?').all(personId)) {
       const c = raw(r.child_id); if (!c) continue;
-      add('child', `Naissance de ${who(c, 'son fils', 'sa fille')} ${c.name}`.replace('son/sa proche ', 'son enfant '), c.birth_from, c.birth_to, c.birth_date, c.id);
-      if (c.death_from != null) add('loss', `Décès de ${who(c, 'son fils', 'sa fille')} ${c.name}`.replace('son/sa proche ', 'son enfant '), c.death_from, c.death_to, c.death_date, c.id);
+      add('child', tr("Naissance de {0}", who(c, tr("son fils"), tr("sa fille"), tr("son enfant"))), c.birth_from, c.birth_to, c.birth_date, c.id);
+      if (c.death_from != null) add('loss', tr("Décès de {0}", who(c, tr("son fils"), tr("sa fille"), tr("son enfant"))), c.death_from, c.death_to, c.death_date, c.id);
     }
     for (const r of db.prepare('SELECT parent_id FROM parent_child WHERE child_id = ?').all(personId)) {
       const q = raw(r.parent_id); if (!q || q.death_from == null) continue;
-      add('loss', `Décès de ${who(q, 'son père', 'sa mère')} ${q.name}`.replace('son/sa proche ', 'son parent '), q.death_from, q.death_to, q.death_date, q.id);
+      add('loss', tr("Décès de {0}", who(q, tr("son père"), tr("sa mère"), tr("son parent"))), q.death_from, q.death_to, q.death_date, q.id);
     }
     items.sort((a, b) => a.from - b.from || a.kind.localeCompare(b.kind));
     return { person: { id: me.id, name: me.name, birthYear: by, deathYear: yearOf(me.death_to ?? me.death_from) }, items };
@@ -294,8 +295,23 @@ function createTools(db, gen, { tx }) {
     return seen;
   }
   const ord = (n) => (n === 1 ? 'premier' : `${n}ᵉ`);
+  /** Même calcul en anglais (great-uncle, second cousin once removed…). */
+  function kinTermEn(da, db, g) {
+    const pick = (mm, ff, neutral) => (g === 'M' ? mm : g === 'F' ? ff : neutral);
+    const greats = (n, base) => (n <= 0 ? base : n <= 2 ? `${'great-'.repeat(n)}${base}` : `${n}× great-${base}`);
+    if (da === 0 && db === 0) return 'the same person';
+    if (db === 0) return da === 1 ? pick('son', 'daughter', 'child') : greats(da - 2, pick('grandson', 'granddaughter', 'grandchild'));
+    if (da === 0) return db === 1 ? pick('father', 'mother', 'parent') : greats(db - 2, pick('grandfather', 'grandmother', 'grandparent'));
+    if (da === 1 && db === 1) return pick('brother', 'sister', 'sibling');
+    if (da === 1) return greats(db - 2, pick('uncle', 'aunt', 'uncle or aunt'));
+    if (db === 1) return greats(da - 2, pick('nephew', 'niece', 'nephew or niece'));
+    const k = Math.min(da, db) - 1, gap = Math.abs(da - db);
+    const ORD = ['', 'first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth'];
+    return `${ORD[k] || `${k}th`} cousin${gap ? ` ${gap === 1 ? 'once' : gap === 2 ? 'twice' : `${gap} times`} removed` : ''}`;
+  }
   /** « A est le/la … de B » pour A à `da` générations sous l'ancêtre commun et B à `db`. */
   function kinTerm(da, db, g) {
+    if (getLang() === 'en') return kinTermEn(da, db, g);
     const m = g === 'M', f = g === 'F';
     const pick = (mm, ff, neutral) => (m ? mm : f ? ff : neutral);
     const great = (n, base) => (n <= 0 ? base : n === 1 ? `arrière-${base}` : `${'arrière-'.repeat(1)}${base} (${n + 1} générations)`);
@@ -352,20 +368,20 @@ function createTools(db, gen, { tx }) {
   }
   function kinship(aId, bId) {
     const a = gen.getPerson(aId), b = gen.getPerson(bId);
-    if (!a || !b) throw new Error('Personne introuvable');
-    if (aId === bId) return { related: true, same: true, text: `${a.name} et ${b.name} sont la même personne.`, blood: [], path: [] };
+    if (!a || !b) throw new Error(tr("Personne introuvable"));
+    if (aId === bId) return { related: true, same: true, text: tr("{0} et {1} sont la même personne.", a.name, b.name), blood: [], path: [] };
     const blood = bloodLink(aId, bId);
     const path = relationPath(aId, bId);
     const out = { related: !!path, a: { id: aId, name: a.name }, b: { id: bId, name: b.name }, blood: [], path: path || [], text: '' };
     if (blood) {
       out.blood = blood.commons.slice(0, 4).map((c) => ({ id: c.id, name: label(c.id), da: c.da, db: c.db, term: kinTerm(c.da, c.db, a.gender) }));
-      const term = out.blood[0].term, art = /^[aeiouyéèh]/i.test(term) ? "l'" : a.gender === 'M' ? 'le ' : a.gender === 'F' ? 'la ' : '';
-      out.text = `${a.name} est ${art}${term} de ${b.name}.`;
+      const term = out.blood[0].term, art = /^[aeiouyéèh]/i.test(term) ? "l'" : a.gender === 'M' ? tr("le ") : a.gender === 'F' ? tr("la ") : '';
+      out.text = tr("{0} est {1}{2} de {3}.", a.name, art, term, b.name);
       out.byMarriage = false;
     } else if (path) {
       out.byMarriage = true;
-      out.text = `${a.name} et ${b.name} sont liés par alliance (mariage ou union), sans ancêtre commun connu.`;
-    } else out.text = `Aucun lien trouvé entre ${a.name} et ${b.name} dans cet arbre.`;
+      out.text = tr("{0} et {1} sont liés par alliance (mariage ou union), sans ancêtre commun connu.", a.name, b.name);
+    } else out.text = tr("Aucun lien trouvé entre {0} et {1} dans cet arbre.", a.name, b.name);
     return out;
   }
   /** Unions entre personnes qui descendent d'un même ancêtre : « les familles qui se croisaient déjà ». */
@@ -381,7 +397,7 @@ function createTools(db, gen, { tx }) {
   }
   /** Implexe : combien de places d'ancêtres sont occupées par la même personne (théorique 2^n par génération). */
   function implexe(rootId, maxGen = 10) {
-    if (!gen.getPerson(rootId)) throw new Error('Personne introuvable');
+    if (!gen.getPerson(rootId)) throw new Error(tr("Personne introuvable"));
     const rows = [], up = db.prepare('SELECT parent_id FROM parent_child WHERE child_id = ?');
     let slots = [rootId];
     const everSeen = new Set([rootId]);
@@ -419,14 +435,14 @@ function createTools(db, gen, { tx }) {
   }
   /** Enregistre les coordonnées d'un lieu (valeurs vérifiées : latitude −90…90, longitude −180…180). */
   function setPlaceCoords(placeId, lat, lon) {
-    if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) throw new Error('Coordonnées invalides');
+    if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) throw new Error(tr("Coordonnées invalides"));
     const r = db.prepare('UPDATE places SET lat = ?, lon = ? WHERE id = ?').run(lat, lon, placeId);
-    if (!r.changes) throw new Error('Lieu introuvable');
+    if (!r.changes) throw new Error(tr("Lieu introuvable"));
   }
 
   // ─── Famille étendue : grands-parents, oncles et tantes, cousins, neveux, petits-enfants, beaux-parents ──────
   function relatives(personId) {
-    if (!gen.getPerson(personId)) throw new Error('Personne introuvable');
+    if (!gen.getPerson(personId)) throw new Error(tr("Personne introuvable"));
     const parentsStmt = db.prepare('SELECT parent_id AS id FROM parent_child WHERE child_id = ?');
     const childrenStmt = db.prepare('SELECT child_id AS id FROM parent_child WHERE parent_id = ?');
     const ids = (stmt, id) => stmt.all(id).map((r) => r.id);
@@ -536,9 +552,9 @@ function createTools(db, gen, { tx }) {
 
   /** Fusionne `dropId` dans `keepId` : photos, visages, parents, enfants, unions, événements et autres noms sont conservés. */
   function mergePeople(keepId, dropId) {
-    if (keepId === dropId) throw new Error('Choisissez deux personnes différentes');
+    if (keepId === dropId) throw new Error(tr("Choisissez deux personnes différentes"));
     const keep = gen.getPerson(keepId), drop = gen.getPerson(dropId);
-    if (!keep || !drop) throw new Error('Personne introuvable');
+    if (!keep || !drop) throw new Error(tr("Personne introuvable"));
     const ordered = (a, b) => (a < b ? [a, b] : [b, a]);
 
     return tx(() => {
@@ -635,7 +651,7 @@ function createTools(db, gen, { tx }) {
    */
   function addRelative(personId, kind, input = {}) {
     const base = gen.getPerson(personId);
-    if (!base) throw new Error('Personne introuvable');
+    if (!base) throw new Error(tr("Personne introuvable"));
     return tx(() => {
       const { otherParentId, existingId, ...patch } = input;
       if (kind === 'father' && !patch.gender) patch.gender = 'M';
@@ -643,8 +659,8 @@ function createTools(db, gen, { tx }) {
       let p;
       if (existingId) {
         p = gen.getPerson(existingId);
-        if (!p) throw new Error('Personne à relier introuvable');
-        if (existingId === personId) throw new Error('Une personne ne peut pas être son propre proche');
+        if (!p) throw new Error(tr("Personne à relier introuvable"));
+        if (existingId === personId) throw new Error(tr("Une personne ne peut pas être son propre proche"));
       } else p = gen.createPerson(patch);
       if (kind === 'father' || kind === 'mother' || kind === 'parent') {
         const others = db.prepare('SELECT parent_id FROM parent_child WHERE child_id = ?').all(personId);
@@ -657,7 +673,7 @@ function createTools(db, gen, { tx }) {
         gen.addSibling(personId, p.id);
         // Les frères et sœurs partagent les parents connus.
         for (const r of db.prepare('SELECT parent_id FROM parent_child WHERE child_id = ?').all(personId)) gen.addParent(r.parent_id, p.id);
-      } else throw new Error(`Type de proche inconnu : ${kind}`);
+      } else throw new Error(tr("Type de proche inconnu : {0}", kind));
       return p;
     })();
   }
@@ -750,7 +766,7 @@ function createTools(db, gen, { tx }) {
 
   // ─── Événements ↔ photos ────────────────────────────────────────────────────
   function linkEventFiles(eventId, fileIds) {
-    if (!db.prepare('SELECT 1 FROM events WHERE id = ?').get(eventId)) throw new Error('Événement introuvable');
+    if (!db.prepare('SELECT 1 FROM events WHERE id = ?').get(eventId)) throw new Error(tr("Événement introuvable"));
     const ins = db.prepare('INSERT OR IGNORE INTO event_files (event_id, file_id) SELECT ?, id FROM afiles WHERE id = ?');
     return tx(() => fileIds.reduce((n, id) => n + ins.run(eventId, id).changes, 0))();
   }

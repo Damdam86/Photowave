@@ -2,6 +2,7 @@
 // (actuelles et anciennes communes fusionnées), départements et quelques pays. Tout se passe sur l'ordinateur :
 // rien de ce qui est tapé n'est envoyé sur Internet. Utilisable au clavier (↑ ↓ Entrée Échap) ; un lieu hors liste se saisit librement.
 
+import { tr } from "@/lib/i18n";
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { MapPin } from 'lucide-react';
 import { Input } from '@/components/ui/input';
@@ -19,7 +20,7 @@ interface Props {
   className?: string;
 }
 
-export function PlaceInput({ value, onChange, onCommit, placeholder = 'Mâcon, Saône-et-Loire, France', ariaLabel = 'Lieu', id, className }: Props) {
+export function PlaceInput({ value, onChange, onCommit, placeholder = tr("Mâcon, Saône-et-Loire, France"), ariaLabel = tr("Lieu"), id, className }: Props) {
   const [text, setText] = useState(value ?? '');
   const [items, setItems] = useState<Suggestion[]>([]);
   const [open, setOpen] = useState(false);
@@ -63,7 +64,7 @@ export function PlaceInput({ value, onChange, onCommit, placeholder = 'Mâcon, S
       <Input id={id} role="combobox" aria-label={ariaLabel} aria-expanded={open} aria-controls={listId} aria-autocomplete="list" aria-activedescendant={active >= 0 ? `${listId}-${active}` : undefined}
         autoComplete="off" className="h-8 text-sm" placeholder={placeholder} value={text} onChange={(e) => type(e.target.value)} onKeyDown={onKeyDown} onFocus={() => items.length && setOpen(true)} />
       {open && (
-        <ul id={listId} role="listbox" aria-label="Lieux proposés" className="absolute z-50 mt-1 w-full max-h-64 overflow-y-auto bg-card border border-border rounded-lg shadow-lg">
+        <ul id={listId} role="listbox" aria-label={tr("Lieux proposés")} className="absolute z-50 mt-1 w-full max-h-64 overflow-y-auto bg-card border border-border rounded-lg shadow-lg">
           {items.map((s, i) => (
             <li key={s.label + i} id={`${listId}-${i}`} role="option" aria-selected={i === active}
               onMouseDown={(e) => { e.preventDefault(); pick(s); }} onMouseEnter={() => setActive(i)}

@@ -2,6 +2,7 @@
 // Règles : le modèle TRANSCRIT et STRUCTURE, il n'invente rien ; sa réponse est validée comme une donnée (jamais exécutée) ;
 // rien n'entre dans l'arbre sans que l'utilisateur ait relu et validé le résultat à côté de l'image.
 
+const { tr, getLang } = require('../i18n.cjs');
 const ACT_TYPES = ['naissance', 'mariage', 'décès', 'baptême', 'sépulture', 'autre'];
 const ROLES = ['enfant', 'père', 'mère', 'époux', 'épouse', "père de l'époux", "mère de l'époux", "père de l'épouse", "mère de l'épouse", 'défunt', 'conjoint', 'déclarant', 'témoin', 'parrain', 'marraine', 'autre'];
 
@@ -32,13 +33,13 @@ const str = (v, max) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, m
 function extractJson(text) {
   const t = String(text || '').trim();
   const a = t.indexOf('{'), b = t.lastIndexOf('}');
-  if (a < 0 || b <= a) throw new Error('La réponse ne contient pas de données exploitables');
-  try { return JSON.parse(t.slice(a, b + 1)); } catch (_) { throw new Error('La réponse du modèle est mal formée'); }
+  if (a < 0 || b <= a) throw new Error(tr("La réponse ne contient pas de données exploitables"));
+  try { return JSON.parse(t.slice(a, b + 1)); } catch (_) { throw new Error(tr("La réponse du modèle est mal formée")); }
 }
 
 /** Valide et nettoie : types connus, longueurs bornées, au plus 30 personnes. Tout est du texte simple. */
 function normalizeResult(raw) {
-  if (!raw || typeof raw !== 'object') throw new Error('Réponse inattendue');
+  if (!raw || typeof raw !== 'object') throw new Error(tr("Réponse inattendue"));
   const type = ACT_TYPES.includes(raw.type) ? raw.type : 'autre';
   const people = (Array.isArray(raw.personnes) ? raw.personnes : []).slice(0, 30).map((p) => {
     const o = p && typeof p === 'object' ? p : {};
@@ -52,7 +53,7 @@ function normalizeResult(raw) {
 
 /** Lit un acte à partir d'une image JPEG/PNG (base64). `ai` est le client de ai/client.cjs. */
 async function readAct(ai, image) {
-  const r = await ai.complete({ system: SYSTEM, user: USER, images: [image], json: true, maxTokens: 6000 });
+  const r = await ai.complete({ system: SYSTEM, user: getLang() === 'en' ? `${USER}\nRédige « incertitudes » en anglais ; garde les valeurs de « type » et de « role » en français, exactement comme ci-dessus.` : USER, images: [image], json: true, maxTokens: 6000 });
   let result;
   try { result = normalizeResult(extractJson(r.text)); } catch (err) { throw Object.assign(new Error(err.message), { code: 'bad_response' }); }
   return { result, usage: r.usage, truncated: !!r.truncated };

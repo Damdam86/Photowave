@@ -1,5 +1,6 @@
 // Arbres de descendants et sablier : la lignée d'une personne, lisible et zoomable.
 
+import { tr } from "@/lib/i18n";
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Crown, Maximize2, ZoomIn, ZoomOut } from 'lucide-react';
 import { initialsFor, toneFor, type FamilyPerson } from './utils';
@@ -59,8 +60,8 @@ export function LineageTree({ familyPeople, focusName, rootName, mode, onFocus, 
   if (nodes.length <= 1) {
     return (
       <div className="flex items-center justify-center text-sm text-muted-foreground text-center px-8" style={{ minHeight: 320 }}>
-        {mode === 'descendants' ? 'Aucun enfant enregistré pour cette personne.' : 'Aucun parent ni enfant enregistré pour cette personne.'}
-        <br />Ajoutez-en depuis l'onglet « Proches ».
+        {mode === 'descendants' ? tr("Aucun enfant enregistré pour cette personne.") : tr("Aucun parent ni enfant enregistré pour cette personne.")}
+        <br />{tr("Ajoutez-en depuis l'onglet « Proches ».")}
       </div>
     );
   }
@@ -68,7 +69,7 @@ export function LineageTree({ familyPeople, focusName, rootName, mode, onFocus, 
   return (
     <div style={{ position: 'relative', width: '100%' }}>
       <div ref={scrollRef} style={{ overflow: 'auto', width: '100%', maxHeight: 640, paddingBottom: 44 }}>
-        <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label={mode === 'descendants' ? 'Descendants de la personne sélectionnée' : 'Ascendants et descendants de la personne sélectionnée'}
+        <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label={mode === 'descendants' ? tr("Descendants de la personne sélectionnée") : tr("Ascendants et descendants de la personne sélectionnée")}
              style={{ display: 'block', margin: '0 auto', width: `max(${zoom * 100}%, ${Math.round(width * 0.9 * zoom)}px)`, maxWidth: width * 1.4 * zoom, height: 'auto' }}>
           {edges.map((e, i) => {
             const a = byKey.get(e.from), b = byKey.get(e.to);
@@ -78,7 +79,7 @@ export function LineageTree({ familyPeople, focusName, rootName, mode, onFocus, 
             const p = familyPeople[n.name] as any;
             const isFocus = n.name === focusName && n.row === 0;
             const by = yearOfPerson(p, 'birth'), dy = yearOfPerson(p, 'death');
-            const dates = by ? (dy ? `${by} – ${dy}` : p?.isAlive ? `${by} · vivant(e)` : `${by}`) : '';
+            const dates = by ? (dy ? `${by} – ${dy}` : p?.isAlive ? tr("{0} · vivant(e)", by) : `${by}`) : '';
             const short = n.name.length > 20 ? `${n.name.slice(0, 19)}…` : n.name;
             return (
               <g key={n.key} transform={`translate(${px(n.x) - NW / 2}, ${py(n.row) - NH / 2})`} style={{ cursor: 'pointer' }}
@@ -95,7 +96,7 @@ export function LineageTree({ familyPeople, focusName, rootName, mode, onFocus, 
                 {dates && <text x={48} y={n.spouse ? 39 : 45} fontSize={10} fill="hsl(var(--muted-foreground))">{dates}</text>}
                 {n.spouse && <text x={48} y={54} fontSize={10} fill="hsl(var(--brand-boost, var(--muted-foreground)))">⚭ {n.spouse.length > 18 ? `${n.spouse.slice(0, 17)}…` : n.spouse}</text>}
                 {mode === 'descendants' && n.key.startsWith('d') && (
-                  <text x={NW - 6} y={NH - 6} textAnchor="end" fontSize={8} fill="hsl(var(--muted-foreground))" aria-label={`numéro d'Aboville ${['1', ...n.key.split('.').slice(1).map((x) => String(Number(x) + 1))].join('.')}`}>
+                  <text x={NW - 6} y={NH - 6} textAnchor="end" fontSize={8} fill="hsl(var(--muted-foreground))" aria-label={tr("numéro d'Aboville {0}", ['1', ...n.key.split('.').slice(1).map((x) => String(Number(x) + 1))].join('.'))}>
                     {['1', ...n.key.split('.').slice(1).map((x) => String(Number(x) + 1))].join('.')}
                   </text>
                 )}
@@ -106,16 +107,16 @@ export function LineageTree({ familyPeople, focusName, rootName, mode, onFocus, 
         </svg>
       </div>
       <div style={{ position: 'absolute', left: 8, bottom: 8, display: 'flex', alignItems: 'center', gap: 4, background: 'hsl(var(--card) / 0.85)', borderRadius: 8, padding: '2px 6px', border: '1px solid hsl(var(--border))' }}>
-        <span className="text-[10px] text-muted-foreground mr-1">Générations</span>
+        <span className="text-[10px] text-muted-foreground mr-1">{tr("Générations")}</span>
         {[2, 3, 4, 5, 6].map((g) => (
           <button key={g} type="button" aria-pressed={gens === g} onClick={() => setGens(g)}
             className="h-6 w-6 text-[11px] rounded" style={{ background: gens === g ? 'hsl(var(--muted))' : 'transparent', fontWeight: gens === g ? 700 : 400 }}>{g}</button>
         ))}
       </div>
       <div style={{ position: 'absolute', right: 8, bottom: 8, display: 'flex', gap: 2, background: 'hsl(var(--card) / 0.85)', borderRadius: 8, padding: 2, border: '1px solid hsl(var(--border))' }}>
-        <button type="button" title="Réduire" aria-label="Réduire l'arbre" className="h-7 w-7 grid place-items-center rounded hover:bg-muted" onClick={() => setZoom((z) => Math.max(0.5, +(z / 1.25).toFixed(2)))}><ZoomOut size={14} /></button>
-        <button type="button" title="Ajuster à la fenêtre" aria-label="Ajuster l'arbre à la fenêtre" className="h-7 w-7 grid place-items-center rounded hover:bg-muted" onClick={() => setZoom(1)}><Maximize2 size={13} /></button>
-        <button type="button" title="Agrandir" aria-label="Agrandir l'arbre" className="h-7 w-7 grid place-items-center rounded hover:bg-muted" onClick={() => setZoom((z) => Math.min(3, +(z * 1.25).toFixed(2)))}><ZoomIn size={14} /></button>
+        <button type="button" title={tr("Réduire")} aria-label={tr("Réduire l'arbre")} className="h-7 w-7 grid place-items-center rounded hover:bg-muted" onClick={() => setZoom((z) => Math.max(0.5, +(z / 1.25).toFixed(2)))}><ZoomOut size={14} /></button>
+        <button type="button" title={tr("Ajuster à la fenêtre")} aria-label={tr("Ajuster l'arbre à la fenêtre")} className="h-7 w-7 grid place-items-center rounded hover:bg-muted" onClick={() => setZoom(1)}><Maximize2 size={13} /></button>
+        <button type="button" title={tr("Agrandir")} aria-label={tr("Agrandir l'arbre")} className="h-7 w-7 grid place-items-center rounded hover:bg-muted" onClick={() => setZoom((z) => Math.min(3, +(z * 1.25).toFixed(2)))}><ZoomIn size={14} /></button>
       </div>
     </div>
   );

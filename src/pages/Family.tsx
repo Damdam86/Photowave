@@ -1,5 +1,6 @@
 // PhotoWave — Famille (genealogy module)
 
+import { NBSP, tr } from "@/lib/i18n";
 import { FolderStatusBar } from '@/components/family/FolderStatusBar';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -75,7 +76,7 @@ export default function Family() {
   }>>([]);
 
   useEffect(() => {
-    document.title = 'PhotoWave — Famille';
+    document.title = tr("PhotoWave — Famille");
     loadDbPersons();
   }, []);
 
@@ -176,9 +177,9 @@ export default function Family() {
   );
 
   const handleAddRelation = async () => {
-    if (!newA.trim() || !newB.trim()) { toast.error('Veuillez saisir les deux noms'); return; }
+    if (!newA.trim() || !newB.trim()) { toast.error(tr("Veuillez saisir les deux noms")); return; }
     const [a, b, type] = [newA.trim(), newB.trim(), newType];
-    toast.success('Relation ajoutée');
+    toast.success(tr("Relation ajoutée"));
     setNewA(''); setNewB('');
     setIsAddOpen(false);
     const model = await addRelationship(a, b, type);
@@ -194,30 +195,30 @@ export default function Family() {
     if (inDesktop) {
       // Renommage par identifiant (gère les homonymes) ; l'arbre est rechargé depuis la base.
       await renamePerson(oldName, newName);
-      toast.success(`Renommé : ${oldName} → ${newName}`);
+      toast.success(tr("Renommé : {0} → {1}", oldName, newName));
       loadDbPersons();
       return;
     }
     const res = await api.renamePerson(oldName, newName);
     if (res?.success) {
       renamePerson(oldName, newName);
-      toast.success(`Renommé : ${oldName} → ${newName}`);
+      toast.success(tr("Renommé : {0} → {1}", oldName, newName));
       loadDbPersons();
     } else {
-      toast.error((res as any)?.error || 'Erreur lors du renommage');
+      toast.error((res as any)?.error || tr("Erreur lors du renommage"));
     }
   };
 
   const handleUpdateGender = async (name: string, gender: 'M' | 'F' | null) => {
     if (inDesktop) {
       const ok = await setPersonGender(name, gender);
-      if (ok) { toast.success('Genre mis à jour'); loadDbPersons(); }
-      else toast.error('Erreur lors de la mise à jour du genre');
+      if (ok) { toast.success(tr("Genre mis à jour")); loadDbPersons(); }
+      else toast.error(tr("Erreur lors de la mise à jour du genre"));
       return;
     }
     const res = await api.updatePersonGender(name, gender);
-    if (res?.success) { toast.success('Genre mis à jour'); loadDbPersons(); }
-    else toast.error('Erreur lors de la mise à jour du genre');
+    if (res?.success) { toast.success(tr("Genre mis à jour")); loadDbPersons(); }
+    else toast.error(tr("Erreur lors de la mise à jour du genre"));
   };
 
   const handleUpdateDetails = (name: string, details: {
@@ -234,7 +235,7 @@ export default function Family() {
   const handleImportGedcom = async () => {
     const pre = await window.electronAPI?.invoke('genealogy:gedcom-preview');
     if (!pre || pre.error === 'Annulé') return;
-    if (!pre.success) { toast.error(pre.error || 'Fichier illisible'); return; }
+    if (!pre.success) { toast.error(pre.error || tr("Fichier illisible")); return; }
     setGedcomPreview(pre.preview);
   };
   const confirmGedcomImport = async () => {
@@ -245,16 +246,16 @@ export default function Family() {
     const res = await window.electronAPI?.invoke('genealogy:import-gedcom', { confirmPreview: true });
     if (!res) return;
     if (res.error === 'Annulé') return;
-    if (!res.success) { toast.error(res.error || "Échec de l'import"); return; }
-    if (res.report?.skipped === 'already-imported') { toast.info('Ce fichier GEDCOM a déjà été importé.'); return; }
+    if (!res.success) { toast.error(res.error || tr("Échec de l'import")); return; }
+    if (res.report?.skipped === 'already-imported') { toast.info(tr("Ce fichier GEDCOM a déjà été importé.")); return; }
     const r = res.report;
-    toast.success(`Import terminé : ${r.people} personne(s), ${r.unions} union(s), ${r.events} événement(s)`);
-    if (r.warnings?.length) toast.warning(`${r.warnings.length} avertissement(s) : ${r.warnings.slice(0, 3).join(' · ')}`);
+    toast.success(tr("Import terminé : {0} personne(s), {1} union(s), {2} événement(s)", r.people, r.unions, r.events));
+    if (r.warnings?.length) toast.warning(tr("{0} avertissement(s) : {1}", r.warnings.length, r.warnings.slice(0, 3).join(' · ')));
     await loadFamilyData();
     loadDbPersons();
     // Les personnes créées avant l'import existent maintenant en double : on propose de les rapprocher.
     const m = await window.electronAPI?.invoke('genealogy:import-matches');
-    if (m?.success && m.groups.length > 0) { toast.info(`${m.groups.length} de vos fiches d'avant ressemblent à des personnes importées.`); setMergeOpen(true); }
+    if (m?.success && m.groups.length > 0) { toast.info(tr("{0} de vos fiches d'avant ressemblent à des personnes importées.", m.groups.length)); setMergeOpen(true); }
   };
 
   const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null);
@@ -262,17 +263,17 @@ export default function Family() {
     if (!deleteConfirm) return;
     if (inDesktop) {
       const ok = await deletePersonEverywhere(deleteConfirm);
-      if (ok) { toast.success(`${deleteConfirm} supprimé`); loadDbPersons(); }
+      if (ok) { toast.success(tr("{0} supprimé", deleteConfirm)); loadDbPersons(); }
       setDeleteConfirm(null);
       return;
     }
     const res = await api.deletePerson(deleteConfirm);
     if (res?.success) {
       deletePersonFromTree(deleteConfirm);
-      toast.success(`${deleteConfirm} supprimé`);
+      toast.success(tr("{0} supprimé", deleteConfirm));
       loadDbPersons();
     } else {
-      toast.error((res as any)?.error || 'Erreur');
+      toast.error((res as any)?.error || tr("Erreur"));
     }
     setDeleteConfirm(null);
   };
@@ -308,8 +309,8 @@ export default function Family() {
   const refreshAfterTreeChange = async () => { await loadFamilyData(); loadDbPersons(); setChecksKey((k) => k + 1); };
   const applyParentToSiblings = async (parentId: string, ids: string[]) => {
     const r = await api.applyParent(parentId, ids);
-    if (!r.success) { toast.error(r.error || 'Ajout impossible'); return; }
-    toast.success(`Parent ajouté à ${ids.length} personne${ids.length > 1 ? 's' : ''}`);
+    if (!r.success) { toast.error(r.error || tr("Ajout impossible")); return; }
+    toast.success(tr("Parent ajouté à {0} personne{1}", ids.length, ids.length > 1 ? 's' : ''));
     await refreshAfterTreeChange();
   };
   const offerParentToSiblings = async (childId: string, childName: string, parentId: string, parentName: string) => {
@@ -324,14 +325,14 @@ export default function Family() {
     setRelationAction(null);
     // `kind` = rôle de l'autre personne par rapport à la personne affichée.
     const model = await changeRelationship(action, other, currentPerson, kind === 'parent' ? 'parent' : kind === 'child' ? 'child' : kind);
-    if (model) { toast.success(action === 'remove' ? 'Lien retiré' : 'Lien inversé'); loadDbPersons(); setChecksKey((k) => k + 1); }
+    if (model) { toast.success(action === 'remove' ? tr("Lien retiré") : tr("Lien inversé")); loadDbPersons(); setChecksKey((k) => k + 1); }
   };
   const handleAddRelative = async (kind: 'father' | 'mother' | 'spouse' | 'child' | 'sibling', name: string, birth?: string, existingId?: string) => {
     const id = currentPerson ? getPersonId(currentPerson) : null;
-    if (!id) { toast.error("Cette personne n'est pas encore enregistrée"); return false; }
+    if (!id) { toast.error(tr("Cette personne n'est pas encore enregistrée")); return false; }
     const res = await api.addRelative(id, kind, { name, birth_date: birth, existingId });
-    if (!res.success) { toast.error(res.error || 'Ajout impossible'); return false; }
-    toast.success(existingId ? `${res.name} relié(e)` : `${res.name} ajouté(e)`);
+    if (!res.success) { toast.error(res.error || tr("Ajout impossible")); return false; }
+    toast.success(existingId ? tr("{0} relié(e)", res.name) : tr("{0} ajouté(e)", res.name));
     await refreshAfterTreeChange();
     if ((kind === 'father' || kind === 'mother') && res.personId) await offerParentToSiblings(id, currentPerson, res.personId, res.name ?? name);
     return true;
@@ -339,8 +340,8 @@ export default function Family() {
   const undoLast = async () => {
     if (!window.electronAPI) return;
     const r = await window.electronAPI.invoke('history:undo');
-    if (!r?.success) { toast.info(r?.error || 'Rien à annuler'); return; }
-    toast.success(`Annulé : ${r.label}`);
+    if (!r?.success) { toast.info(r?.error || tr("Rien à annuler")); return; }
+    toast.success(tr("Annulé : {0}", r.label));
     await refreshAfterTreeChange();
   };
   // Raccourcis : Ctrl+K / ⌘K = aller à…, Alt+← / Alt+→ = personne précédente / suivante (comme un navigateur).
@@ -355,7 +356,7 @@ export default function Family() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [canGoBack, canGoForward, goToPrevious, goToNext]);
-  const openPersonById = (id: string) => { const label = getLabelOf(id); if (label) navigateTo(label); else toast.info("Cette personne n'est pas encore dans l'arbre"); };
+  const openPersonById = (id: string) => { const label = getLabelOf(id); if (label) navigateTo(label); else toast.info(tr("Cette personne n'est pas encore dans l'arbre")); };
 
   // Lien direct vers une personne (depuis une photo, l'accueil…) : /family?person=<identifiant>
   const wantedPerson = searchParams.get('person');
@@ -368,17 +369,17 @@ export default function Family() {
   }, [wantedPerson, familyPeople]);
 
   const TREE_STYLES: { id: TreeStyle | 'timeline' | 'stats' | 'descendants' | 'hourglass' | 'pedigree' | 'film'; label: string }[] = [
-    { id: 'vertical', label: 'Familial' },
-    { id: 'pedigree', label: 'Ascendance' },
-    ...(inDesktop ? [{ id: 'film' as const, label: 'Film (carte)' }] : []),
-    { id: 'hourglass', label: 'Sablier' },
-    { id: 'descendants', label: 'Descendants' },
-    { id: 'orbital', label: 'Orbital' },
-    { id: 'solar', label: 'Solaire' },
-    { id: 'sunburst', label: 'Sunburst' },
-    { id: 'constellation', label: 'Constellation' },
-    { id: 'timeline', label: 'Chronologie' },
-    { id: 'stats', label: 'Statistiques' },
+    { id: 'vertical', label: tr("Familial") },
+    { id: 'pedigree', label: tr("Ascendance") },
+    ...(inDesktop ? [{ id: 'film' as const, label: tr("Film (carte)") }] : []),
+    { id: 'hourglass', label: tr("Sablier") },
+    { id: 'descendants', label: tr("Descendants") },
+    { id: 'orbital', label: tr("Orbital") },
+    { id: 'solar', label: tr("Solaire") },
+    { id: 'sunburst', label: tr("Sunburst") },
+    { id: 'constellation', label: tr("Constellation") },
+    { id: 'timeline', label: tr("Chronologie") },
+    { id: 'stats', label: tr("Statistiques") },
   ];
 
   return (
@@ -388,14 +389,14 @@ export default function Family() {
         {/* Header */}
         <div className="flex items-end justify-between gap-4 flex-wrap">
           <div className="flex-1 min-w-0" style={{ minWidth: 380 }}>
-            <div className="eyebrow mb-1">Famille · Arbre généalogique</div>
+            <div className="eyebrow mb-1">{tr("Famille · Arbre généalogique")}</div>
             <h1 className="text-2xl font-medium tracking-tight">
-              {linkedCount} personnes liées, {generations} génération{generations > 1 ? 's' : ''}
+              {tr("{0} personnes liées, {1} génération{2}", linkedCount, generations, generations > 1 ? 's' : '')}
             </h1>
             <p className="text-xs text-muted-foreground mt-1.5">
-              <span className="text-brand tabular-nums font-mono">{profileComplete}</span> fiche{profileComplete > 1 ? 's' : ''} complète{profileComplete > 1 ? 's' : ''} ·
-              <span className="tabular-nums font-mono"> {fmt(totalPhotos)}</span> photo{totalPhotos > 1 ? 's' : ''} avec une personne identifiée ·
-              <span className="tabular-nums font-mono"> {unlinked.length}</span> personne{unlinked.length > 1 ? 's' : ''} identifiée{unlinked.length > 1 ? 's' : ''} sur des photos mais pas encore dans l'arbre
+              <span className="text-brand tabular-nums font-mono">{profileComplete}</span>{" "}{tr("fiche{0} complète{1} ·", profileComplete > 1 ? 's' : '', profileComplete > 1 ? 's' : '', profileComplete)}
+              <span className="tabular-nums font-mono"> {fmt(totalPhotos)}</span>{" "}{tr("photo{0} avec une personne identifiée ·", totalPhotos > 1 ? 's' : '', totalPhotos)}
+              <span className="tabular-nums font-mono"> {unlinked.length}</span>{" "}{tr("personne{0} identifiée{1} sur des photos mais pas encore dans l'arbre", unlinked.length > 1 ? 's' : '', unlinked.length > 1 ? 's' : '', unlinked.length)}
             </p>
           </div>
           <div className="flex flex-col items-end gap-2 max-w-full">
@@ -403,7 +404,7 @@ export default function Family() {
             {/* Search */}
             <div className="relative">
               <Search size={13} className="absolute left-2.5 top-2.5 text-muted-foreground" />
-              <Input className="pl-8 w-48 h-9 text-sm" placeholder="Filtrer…"
+              <Input className="pl-8 w-48 h-9 text-sm" placeholder={tr("Filtrer…")}
                      value={filter} onChange={(e) => setFilter(e.target.value)} />
             </div>
 
@@ -425,101 +426,101 @@ export default function Family() {
             </div>
             <div className="flex items-center gap-2 flex-wrap justify-end">
             <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setPaletteOpen(true)}
-                    title="Aller à une personne ou lancer un outil, au clavier : Ctrl+K (⌘K sur Mac)" aria-label="Aller à… (Ctrl+K)">
-              <Search size={13} />Aller à…<kbd className="ml-1 text-[10px] text-muted-foreground border border-border rounded px-1">Ctrl K</kbd>
+                    title={tr("Aller à une personne ou lancer un outil, au clavier : Ctrl+K (⌘K sur Mac)")} aria-label={tr("Aller à… (Ctrl+K)")}>
+              <Search size={13} />{tr("Aller à…")}<kbd className="ml-1 text-[10px] text-muted-foreground border border-border rounded px-1">{tr("Ctrl K")}</kbd>
             </Button>
 
             {inDesktop && (
-              <Button size="sm" variant="outline" className="gap-1.5" onClick={undoLast} title="Annuler la dernière modification (Ctrl+Z)" aria-label="Annuler la dernière modification"><Undo2 size={13} />Annuler</Button>
+              <Button size="sm" variant="outline" className="gap-1.5" onClick={undoLast} title={tr("Annuler la dernière modification (Ctrl+Z)")} aria-label={tr("Annuler la dernière modification")}><Undo2 size={13} />{tr("Annuler##défaire")}</Button>
             )}
             {inDesktop && (
               <>
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
-                    <Button size="sm" variant="outline" className="gap-1.5"><Wrench size={13} />Outils<ChevronDown size={12} /></Button>
+                    <Button size="sm" variant="outline" className="gap-1.5"><Wrench size={13} />{tr("Outils")}<ChevronDown size={12} /></Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" className="w-64">
-                    <DropdownMenuItem onSelect={() => setSearchOpen(true)}><Search size={14} className="mr-2" />Recherche avancée</DropdownMenuItem>
-                    <DropdownMenuItem onSelect={() => setPlacesOpen(true)}><MapPin size={14} className="mr-2" />Index des lieux</DropdownMenuItem>
-                    <DropdownMenuItem onSelect={() => setSourcesOpen(true)}><BookMarked size={14} className="mr-2" />Sources et registres</DropdownMenuItem>
-                    <DropdownMenuItem onSelect={() => setResearchOpen(true)}><ClipboardList size={14} className="mr-2" />Journal des recherches</DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => setSearchOpen(true)}><Search size={14} className="mr-2" />{tr("Recherche avancée")}</DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => setPlacesOpen(true)}><MapPin size={14} className="mr-2" />{tr("Index des lieux")}</DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => setSourcesOpen(true)}><BookMarked size={14} className="mr-2" />{tr("Sources et registres")}</DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => setResearchOpen(true)}><ClipboardList size={14} className="mr-2" />{tr("Journal des recherches")}</DropdownMenuItem>
                     <DropdownMenuSeparator />
-                    <DropdownMenuItem onSelect={() => setChatOpen(true)}><Sparkles size={14} className="mr-2" />Discuter avec mon arbre (IA)…</DropdownMenuItem>
-                    <DropdownMenuItem onSelect={() => setKinshipOpen(true)}><GitCompareArrows size={14} className="mr-2" />Parenté et liens cachés…</DropdownMenuItem>
-                    <DropdownMenuItem onSelect={() => setMergeOpen(true)}><GitMerge size={14} className="mr-2" />Fusionner après un import…</DropdownMenuItem>
-                    <DropdownMenuItem onSelect={() => setHistoryOpen(true)}><HistoryIcon size={14} className="mr-2" />Historique des modifications…</DropdownMenuItem>
-                    <DropdownMenuItem onSelect={() => setReplaceOpen(true)}><Replace size={14} className="mr-2" />Rechercher et remplacer</DropdownMenuItem>
-                    <DropdownMenuItem onSelect={() => setCalendarsOpen(true)}><CalendarDays size={14} className="mr-2" />Convertisseur de calendriers</DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => setChatOpen(true)}><Sparkles size={14} className="mr-2" />{tr("Discuter avec mon arbre (IA)…")}</DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => setKinshipOpen(true)}><GitCompareArrows size={14} className="mr-2" />{tr("Parenté et liens cachés…")}</DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => setMergeOpen(true)}><GitMerge size={14} className="mr-2" />{tr("Fusionner après un import…")}</DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => setHistoryOpen(true)}><HistoryIcon size={14} className="mr-2" />{tr("Historique des modifications…")}</DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => setReplaceOpen(true)}><Replace size={14} className="mr-2" />{tr("Rechercher et remplacer")}</DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => setCalendarsOpen(true)}><CalendarDays size={14} className="mr-2" />{tr("Convertisseur de calendriers")}</DropdownMenuItem>
                     <DropdownMenuSeparator />
-                    <DropdownMenuItem onSelect={() => { const next = !autoParents; setAutoParents(next); writeAuto(next); toast.info(next ? 'Un parent ajouté sera appliqué automatiquement aux frères et sœurs sans parent.' : 'On vous demandera avant d\'ajouter un parent aux frères et sœurs.'); }}>
-                      <Users size={14} className="mr-2" />Parents des frères et sœurs : {autoParents ? 'automatique ✓' : 'me demander'}
+                    <DropdownMenuItem onSelect={() => { const next = !autoParents; setAutoParents(next); writeAuto(next); toast.info(next ? tr("Un parent ajouté sera appliqué automatiquement aux frères et sœurs sans parent.") : tr("On vous demandera avant d'ajouter un parent aux frères et sœurs.")); }}>
+                      <Users size={14} className="mr-2" />{tr("Parents des frères et sœurs : {0}", autoParents ? tr("automatique ✓") : tr("me demander"))}
                     </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
                 <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setExportOpen(true)}
-                        title="Rapports PDF (fiche, ascendance, descendance), export GEDCOM, branche, sauvegarde">
-                  <Download size={13} />Exporter / Imprimer
+                        title={tr("Rapports PDF (fiche, ascendance, descendance), export GEDCOM, branche, sauvegarde")}>
+                  <Download size={13} />{tr("Exporter / Imprimer")}
                 </Button>
                 <Button size="sm" variant="outline" className="gap-1.5" onClick={() => navigate(`/geneart${currentPerson && getPersonId(currentPerson) ? `?root=${getPersonId(currentPerson)}` : ''}`)}
-                        title="Envoyer l'arbre à GeneArt pour en faire une affiche (à partir de la personne sélectionnée)">
-                  <Printer size={13} />Affiche
+                        title={tr("Envoyer l'arbre à GeneArt pour en faire une affiche (à partir de la personne sélectionnée)")}>
+                  <Printer size={13} />{tr("Affiche")}
                 </Button>
               </>
             )}
 
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button size="sm" className="gap-1.5 bg-brand hover:bg-brand/90 text-white"><Plus size={13} />Ajouter<ChevronDown size={12} /></Button>
+                <Button size="sm" className="gap-1.5 bg-brand hover:bg-brand/90 text-white"><Plus size={13} />{tr("Ajouter")}<ChevronDown size={12} /></Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-72">
-                <DropdownMenuItem onSelect={() => setIsAddOpen(true)}><UserPlus size={14} className="mr-2" />Une personne ou une relation…</DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => setIsAddOpen(true)}><UserPlus size={14} className="mr-2" />{tr("Une personne ou une relation…")}</DropdownMenuItem>
                 {inDesktop && <>
-                  <DropdownMenuItem onSelect={() => { setActDraft(null); setActOpen(true); }}><FileText size={14} className="mr-2" />Saisir un acte (naissance, mariage, décès)…</DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => setCensusOpen(true)}><Users size={14} className="mr-2" />Recensement d'un foyer…</DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => setBulkOpen(true)} disabled={!currentPerson}><Users size={14} className="mr-2" />Plusieurs proches d'un coup…</DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => { setActDraft(null); setActOpen(true); }}><FileText size={14} className="mr-2" />{tr("Saisir un acte (naissance, mariage, décès)…")}</DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => setCensusOpen(true)}><Users size={14} className="mr-2" />{tr("Recensement d'un foyer…")}</DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => setBulkOpen(true)} disabled={!currentPerson}><Users size={14} className="mr-2" />{tr("Plusieurs proches d'un coup…")}</DropdownMenuItem>
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem onSelect={handleImportGedcom}><Upload size={14} className="mr-2" />Importer un fichier GEDCOM…</DropdownMenuItem>
+                  <DropdownMenuItem onSelect={handleImportGedcom}><Upload size={14} className="mr-2" />{tr("Importer un fichier GEDCOM…")}</DropdownMenuItem>
                 </>}
               </DropdownMenuContent>
             </DropdownMenu>
             <Dialog open={isAddOpen} onOpenChange={setIsAddOpen}>
               <DialogContent>
                 <DialogHeader>
-                  <DialogTitle>Ajouter une relation</DialogTitle>
-                  <DialogDescription>Les personnes taguées dans vos photos sont suggérées automatiquement.</DialogDescription>
+                  <DialogTitle>{tr("Ajouter une relation")}</DialogTitle>
+                  <DialogDescription>{tr("Les personnes taguées dans vos photos sont suggérées automatiquement.")}</DialogDescription>
                 </DialogHeader>
                 <div className="space-y-4">
                   <div className="space-y-2">
-                    <Label>Première personne</Label>
+                    <Label>{tr("Première personne")}</Label>
                     <input list="sug-a" value={newA} onChange={(e) => setNewA(e.target.value)}
-                           placeholder="Nom existant ou nouveau nom…"
+                           placeholder={tr("Nom existant ou nouveau nom…")}
                            className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" />
                     <datalist id="sug-a">{allKnownPeople.map((p) => <option key={p} value={p} />)}</datalist>
-                    <p className="text-[10px] text-muted-foreground">Tapez un nouveau nom pour créer une personne sans photo.</p>
+                    <p className="text-[10px] text-muted-foreground">{tr("Tapez un nouveau nom pour créer une personne sans photo.")}</p>
                   </div>
                   <div className="space-y-2">
-                    <Label>Type de relation</Label>
+                    <Label>{tr("Type de relation")}</Label>
                     <Select value={newType} onValueChange={(v) => setNewType(v as FamilyRelationshipType)}>
                       <SelectTrigger><SelectValue /></SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="parent">est parent de</SelectItem>
-                        <SelectItem value="child">est enfant de</SelectItem>
-                        <SelectItem value="spouse">est conjoint(e) de</SelectItem>
-                        <SelectItem value="sibling">est frère/sœur de</SelectItem>
+                        <SelectItem value="parent">{tr("est parent de")}</SelectItem>
+                        <SelectItem value="child">{tr("est enfant de")}</SelectItem>
+                        <SelectItem value="spouse">{tr("est conjoint(e) de")}</SelectItem>
+                        <SelectItem value="sibling">{tr("est frère/sœur de")}</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>
                   <div className="space-y-2">
-                    <Label>Seconde personne</Label>
+                    <Label>{tr("Seconde personne")}</Label>
                     <input list="sug-b" value={newB} onChange={(e) => setNewB(e.target.value)}
-                           placeholder="Nom…"
+                           placeholder={tr("Nom…")}
                            className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" />
                     <datalist id="sug-b">{allKnownPeople.map((p) => <option key={p} value={p} />)}</datalist>
                   </div>
                 </div>
                 <DialogFooter>
-                  <Button variant="outline" onClick={() => setIsAddOpen(false)}>Annuler</Button>
-                  <Button onClick={handleAddRelation}>Ajouter</Button>
+                  <Button variant="outline" onClick={() => setIsAddOpen(false)}>{tr("Annuler")}</Button>
+                  <Button onClick={handleAddRelation}>{tr("Ajouter")}</Button>
                 </DialogFooter>
               </DialogContent>
             </Dialog>
@@ -556,18 +557,18 @@ export default function Family() {
                 {currentPerson && (
                   <Badge variant="outline" className="gap-1.5 bg-card/80 backdrop-blur-sm">
                     <Crown size={10} className="text-brand-accent" />
-                    Racine: <strong>{(rootPerson ?? currentPerson).split(' ')[0]}</strong>
+                    {tr("Racine:")}{" "}<strong>{(rootPerson ?? currentPerson).split(' ')[0]}</strong>
                   </Badge>
                 )}
               </div>
               <div className="flex gap-1 pointer-events-auto">
-                <Button variant="ghost" size="icon" className="h-8 w-8" title="Précédent" disabled={!canGoBack} onClick={goToPrevious}>
+                <Button variant="ghost" size="icon" className="h-8 w-8" title={tr("Précédent")} disabled={!canGoBack} onClick={goToPrevious}>
                   <ChevronLeft size={14} />
                 </Button>
-                <Button variant="ghost" size="icon" className="h-8 w-8" title="Suivant" disabled={!canGoForward} onClick={goToNext}>
+                <Button variant="ghost" size="icon" className="h-8 w-8" title={tr("Suivant")} disabled={!canGoForward} onClick={goToNext}>
                   <ChevronRight size={14} />
                 </Button>
-                <Button variant="ghost" size="icon" className="h-8 w-8" title="Anneaux" aria-pressed={showRings}
+                <Button variant="ghost" size="icon" className="h-8 w-8" title={tr("Anneaux")} aria-pressed={showRings}
                         onClick={() => setShowRings((v) => !v)}>
                   <Sparkles size={13} />
                 </Button>
@@ -616,9 +617,9 @@ export default function Family() {
               />
             ) : (
               <div className="flex flex-col items-center justify-center h-full gap-4" style={{ minHeight: 640 }}>
-                <div className="text-sm text-muted-foreground">Aucune personne sélectionnée</div>
+                <div className="text-sm text-muted-foreground">{tr("Aucune personne sélectionnée")}</div>
                 <Button onClick={() => setIsAddOpen(true)} className="gap-1.5">
-                  <Plus size={13} />Première relation
+                  <Plus size={13} />{tr("Première relation")}
                 </Button>
               </div>
             )}
@@ -655,7 +656,7 @@ export default function Family() {
               onChangeRelation={(action, kind, other) => setRelationAction({ action, kind, other })}
               personId={getPersonId(currentPerson)}
               onViewPhotos={(n, year) => navigate(`/library?people=${encodeURIComponent(n)}${year ? `&year=${year}` : ''}`)}
-              onSetRoot={(n) => { setAsRoot(n); toast.success('Racine définie'); }}
+              onSetRoot={(n) => { setAsRoot(n); toast.success(tr("Racine définie")); }}
               onRename={handleRename}
               onDelete={(n) => setDeleteConfirm(n)}
               onUpdateGender={handleUpdateGender}
@@ -672,7 +673,7 @@ export default function Family() {
             </div>
           ) : (
             <div className="bg-card border border-border rounded-xl p-4 text-sm text-muted-foreground">
-              Sélectionne une personne dans le répertoire ou l'arbre pour voir son profil.
+              {tr("Sélectionne une personne dans le répertoire ou l'arbre pour voir son profil.")}
             </div>
           )}
         </div>
@@ -707,36 +708,36 @@ export default function Family() {
       <Dialog open={!!relationAction} onOpenChange={(o) => { if (!o) setRelationAction(null); }}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>{relationAction?.action === 'reverse' ? 'Inverser ce lien ?' : 'Retirer ce lien ?'}</DialogTitle>
+            <DialogTitle>{relationAction?.action === 'reverse' ? tr("Inverser ce lien ?") : tr("Retirer ce lien ?")}</DialogTitle>
             <DialogDescription>
               {relationAction && currentPerson && (relationAction.action === 'reverse'
-                ? <><strong>{relationAction.other}</strong> était indiqué(e) comme {relationAction.kind === 'parent' ? 'parent' : 'enfant'} de <strong>{currentPerson}</strong> ; ce sera l'inverse : {relationAction.kind === 'parent' ? <><strong>{currentPerson}</strong> deviendra le parent de <strong>{relationAction.other}</strong></> : <><strong>{currentPerson}</strong> deviendra l'enfant de <strong>{relationAction.other}</strong></>}.</>
-                : <>Le lien entre <strong>{currentPerson}</strong> et <strong>{relationAction.other}</strong> ({relationAction.kind === 'parent' ? 'parent' : relationAction.kind === 'child' ? 'enfant' : relationAction.kind === 'spouse' ? 'union' : 'fratrie'}) sera retiré. Personne n'est supprimé : fiches et photos sont conservées (une personne qui n'a plus aucun lien sort de l'arbre et reste dans la liste des personnes non liées).</>)}
+                ? <><strong>{relationAction.other}</strong>{" "}{tr("était indiqué(e) comme {0} de", relationAction.kind === 'parent' ? tr("parent") : tr("enfant"))}{" "}<strong>{currentPerson}</strong>{NBSP}{tr("; ce sera l'inverse :")}{" "}{relationAction.kind === 'parent' ? <><strong>{currentPerson}</strong>{" "}{tr("deviendra le parent de")}{" "}<strong>{relationAction.other}</strong></> : <><strong>{currentPerson}</strong>{" "}{tr("deviendra l'enfant de")}{" "}<strong>{relationAction.other}</strong></>}.</>
+                : <>{tr("Le lien entre")}{" "}<strong>{currentPerson}</strong>{" "}{tr("et")}{" "}<strong>{relationAction.other}</strong>{" "}{tr("({0}) sera retiré. Personne n'est supprimé : fiches et photos sont conservées (une personne qui n'a plus aucun lien sort de l'arbre et reste dans la liste des personnes non liées).", relationAction.kind === 'parent' ? tr("parent") : relationAction.kind === 'child' ? tr("enfant") : relationAction.kind === 'spouse' ? tr("union") : tr("fratrie"))}</>)}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button variant="ghost" onClick={() => setRelationAction(null)}>Annuler</Button>
-            <Button variant={relationAction?.action === 'remove' ? 'destructive' : 'default'} onClick={confirmRelationChange}>{relationAction?.action === 'reverse' ? 'Inverser' : 'Retirer le lien'}</Button>
+            <Button variant="ghost" onClick={() => setRelationAction(null)}>{tr("Annuler")}</Button>
+            <Button variant={relationAction?.action === 'remove' ? 'destructive' : 'default'} onClick={confirmRelationChange}>{relationAction?.action === 'reverse' ? tr("Inverser") : tr("Retirer le lien")}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
       <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} onPick={(l) => navigateTo(l)}
         people={Object.entries(familyPeople).map(([label, p]) => ({ label, years: [p.birthYear ?? '', p.deathYear ?? ''].some(Boolean) ? `${p.birthYear ?? '?'} – ${p.deathYear ?? ''}` : '' }))}
         commands={[
-          { id: 'act', label: 'Saisir un acte', hint: 'naissance, mariage, décès', icon: <FileText size={14} />, run: () => { setActDraft(null); setActOpen(true); } },
-          { id: 'census', label: 'Recensement d\'un foyer', hint: 'toute la feuille en une saisie', icon: <Users size={14} />, run: () => setCensusOpen(true) },
-          { id: 'kinship', label: 'Parenté et liens cachés', hint: 'lien entre deux personnes, implexe', icon: <GitCompareArrows size={14} />, run: () => setKinshipOpen(true) },
-          { id: 'bulk', label: 'Ajouter plusieurs proches', hint: 'à la personne affichée', icon: <Users size={14} />, run: () => setBulkOpen(true) },
-          { id: 'add', label: 'Ajouter une personne ou une relation', icon: <UserPlus size={14} />, run: () => setIsAddOpen(true) },
-          { id: 'search', label: 'Recherche avancée', hint: 'lieu, période, profession…', icon: <Search size={14} />, run: () => setSearchOpen(true) },
-          { id: 'places', label: 'Index des lieux', icon: <MapPin size={14} />, run: () => setPlacesOpen(true) },
-          { id: 'sources', label: 'Sources et registres', icon: <BookMarked size={14} />, run: () => setSourcesOpen(true) },
-          { id: 'research', label: 'Journal des recherches', icon: <ClipboardList size={14} />, run: () => setResearchOpen(true) },
-          { id: 'merge', label: 'Fusionner après un import', hint: 'fiches d\'avant ↔ personnes importées', icon: <GitMerge size={14} />, run: () => setMergeOpen(true) },
-          { id: 'replace', label: 'Rechercher et remplacer', icon: <Replace size={14} />, run: () => setReplaceOpen(true) },
-          { id: 'cal', label: 'Convertisseur de calendriers', hint: 'républicain, julien, hébreu', icon: <CalendarDays size={14} />, run: () => setCalendarsOpen(true) },
-          { id: 'export', label: 'Exporter / Imprimer', hint: 'PDF, GEDCOM', icon: <Download size={14} />, run: () => setExportOpen(true) },
-          { id: 'import', label: 'Importer un fichier GEDCOM', icon: <Upload size={14} />, run: () => { handleImportGedcom(); } },
+          { id: 'act', label: tr("Saisir un acte"), hint: tr("naissance, mariage, décès"), icon: <FileText size={14} />, run: () => { setActDraft(null); setActOpen(true); } },
+          { id: 'census', label: tr("Recensement d'un foyer"), hint: tr("toute la feuille en une saisie"), icon: <Users size={14} />, run: () => setCensusOpen(true) },
+          { id: 'kinship', label: tr("Parenté et liens cachés"), hint: tr("lien entre deux personnes, implexe"), icon: <GitCompareArrows size={14} />, run: () => setKinshipOpen(true) },
+          { id: 'bulk', label: tr("Ajouter plusieurs proches"), hint: tr("à la personne affichée"), icon: <Users size={14} />, run: () => setBulkOpen(true) },
+          { id: 'add', label: tr("Ajouter une personne ou une relation"), icon: <UserPlus size={14} />, run: () => setIsAddOpen(true) },
+          { id: 'search', label: tr("Recherche avancée"), hint: tr("lieu, période, profession…"), icon: <Search size={14} />, run: () => setSearchOpen(true) },
+          { id: 'places', label: tr("Index des lieux"), icon: <MapPin size={14} />, run: () => setPlacesOpen(true) },
+          { id: 'sources', label: tr("Sources et registres"), icon: <BookMarked size={14} />, run: () => setSourcesOpen(true) },
+          { id: 'research', label: tr("Journal des recherches"), icon: <ClipboardList size={14} />, run: () => setResearchOpen(true) },
+          { id: 'merge', label: tr("Fusionner après un import"), hint: tr("fiches d'avant ↔ personnes importées"), icon: <GitMerge size={14} />, run: () => setMergeOpen(true) },
+          { id: 'replace', label: tr("Rechercher et remplacer"), icon: <Replace size={14} />, run: () => setReplaceOpen(true) },
+          { id: 'cal', label: tr("Convertisseur de calendriers"), hint: tr("républicain, julien, hébreu"), icon: <CalendarDays size={14} />, run: () => setCalendarsOpen(true) },
+          { id: 'export', label: tr("Exporter / Imprimer"), hint: tr("PDF, GEDCOM"), icon: <Download size={14} />, run: () => setExportOpen(true) },
+          { id: 'import', label: tr("Importer un fichier GEDCOM"), icon: <Upload size={14} />, run: () => { handleImportGedcom(); } },
         ].filter((c) => inDesktop || ['add'].includes(c.id))} />
       <ActDialog open={actOpen} initial={actDraft} onOpenChange={(o) => { setActOpen(o); if (!o) setActDraft(null); }} onDone={async (id) => { await loadFamilyData(); loadDbPersons(); setChecksKey((k) => k + 1); openPersonById(id); }} />
       <GedcomPreview preview={gedcomPreview} busy={gedcomBusy} onConfirm={confirmGedcomImport} onCancel={() => setGedcomPreview(null)} />
@@ -753,11 +754,11 @@ export default function Family() {
       {/* Delete confirm */}
       <Dialog open={!!deleteConfirm} onOpenChange={(open) => { if (!open) setDeleteConfirm(null); }}>
         <DialogContent>
-          <DialogHeader><DialogTitle>Supprimer « {deleteConfirm} » ?</DialogTitle></DialogHeader>
-          <p className="text-sm text-muted-foreground">Sera retiré de toutes les photos et de l'arbre.</p>
+          <DialogHeader><DialogTitle>{tr("Supprimer « {0} » ?", deleteConfirm)}</DialogTitle></DialogHeader>
+          <p className="text-sm text-muted-foreground">{tr("Sera retiré de toutes les photos et de l'arbre.")}</p>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setDeleteConfirm(null)}>Annuler</Button>
-            <Button variant="destructive" onClick={handleDelete}>Supprimer</Button>
+            <Button variant="outline" onClick={() => setDeleteConfirm(null)}>{tr("Annuler")}</Button>
+            <Button variant="destructive" onClick={handleDelete}>{tr("Supprimer")}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

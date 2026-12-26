@@ -1,5 +1,6 @@
 // Index des lieux : arbre pays > département > commune, avec le nombre d'événements ; un clic montre qui est lié au lieu.
 
+import { tr } from "@/lib/i18n";
 import React, { useEffect, useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight, MapPin } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -7,7 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 const invoke = (channel: string, ...args: unknown[]) => window.electronAPI!.invoke(channel, ...args);
 interface Place { id: string; name: string; total: number; births: number; deaths: number; events: number; unions: number; parts: string[] }
 interface Node { label: string; total: number; places: Place[]; children: Map<string, Node> }
-const TYPES: Record<string, string> = { baptism: 'Baptême', marriage: 'Mariage', burial: 'Inhumation', residence: 'Résidence', occupation: 'Profession', military: 'Service militaire', migration: 'Migration', education: 'Études', 'birth-registration': 'Déclaration de naissance', 'death-registration': 'Déclaration de décès' };
+const TYPES: Record<string, string> = { baptism: tr("Baptême"), marriage: tr("Mariage"), burial: tr("Inhumation"), residence: tr("Résidence"), occupation: tr("Profession"), military: tr("Service militaire"), migration: tr("Migration"), education: tr("Études"), 'birth-registration': tr("Déclaration de naissance"), 'death-registration': tr("Déclaration de décès") };
 interface Who { births: { id: string; name: string; date: string | null }[]; deaths: { id: string; name: string; date: string | null }[]; events: { id: string; name: string; type: string; date: string | null }[]; unions: { id: string; a_id: string; a_name: string; b_name: string; date: string | null }[] }
 
 function build(places: Place[]): Node {
@@ -63,21 +64,21 @@ export function PlacesDialog({ open, onOpenChange, onOpenPerson }: { open: boole
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-3xl max-h-[85vh]">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2"><MapPin size={16} />Lieux de l'arbre</DialogTitle>
-          <DialogDescription>Écrivez un lieu du plus précis au plus large, séparé par des virgules (« Mâcon, Saône-et-Loire, France ») : il se range alors tout seul sous son département et son pays.</DialogDescription>
+          <DialogTitle className="flex items-center gap-2"><MapPin size={16} />{tr("Lieux de l'arbre")}</DialogTitle>
+          <DialogDescription>{tr("Écrivez un lieu du plus précis au plus large, séparé par des virgules (« Mâcon, Saône-et-Loire, France ») : il se range alors tout seul sous son département et son pays.")}</DialogDescription>
         </DialogHeader>
         <div className="grid grid-cols-2 gap-4 min-h-[16rem]">
-          <ul className="overflow-y-auto max-h-[55vh] border border-border rounded-md p-2" aria-label="Arborescence des lieux">
-            {places.length === 0 ? <li className="text-sm text-muted-foreground p-2">Aucun lieu enregistré pour l'instant.</li> : <Branch node={tree} depth={-1} onPick={pick} picked={picked?.id} />}
+          <ul className="overflow-y-auto max-h-[55vh] border border-border rounded-md p-2" aria-label={tr("Arborescence des lieux")}>
+            {places.length === 0 ? <li className="text-sm text-muted-foreground p-2">{tr("Aucun lieu enregistré pour l'instant.")}</li> : <Branch node={tree} depth={-1} onPick={pick} picked={picked?.id} />}
           </ul>
           <div className="overflow-y-auto max-h-[55vh] text-sm" aria-live="polite">
-            {!picked ? <p className="text-muted-foreground">Choisissez un lieu pour voir qui y est lié.</p> : (
+            {!picked ? <p className="text-muted-foreground">{tr("Choisissez un lieu pour voir qui y est lié.")}</p> : (
               <div className="space-y-3">
                 <h3 className="font-medium">{picked.name}</h3>
-                {who && who.births.length > 0 && <div><div className="eyebrow">Naissances</div><ul>{who.births.map((p) => person(p.id, p.name, p.date ?? '', `b${p.id}`))}</ul></div>}
-                {who && who.deaths.length > 0 && <div><div className="eyebrow">Décès</div><ul>{who.deaths.map((p) => person(p.id, p.name, p.date ?? '', `d${p.id}`))}</ul></div>}
-                {who && who.unions.length > 0 && <div><div className="eyebrow">Mariages et unions</div><ul>{who.unions.map((u) => person(u.a_id, `${u.a_name} et ${u.b_name}`, u.date ?? '', `u${u.id}`))}</ul></div>}
-                {who && who.events.length > 0 && <div><div className="eyebrow">Autres événements</div><ul>{who.events.map((e, i) => person(e.id, e.name, `${TYPES[e.type] ?? e.type}${e.date ? ` · ${e.date}` : ''}`, `e${e.id}${i}`))}</ul></div>}
+                {who && who.births.length > 0 && <div><div className="eyebrow">{tr("Naissances")}</div><ul>{who.births.map((p) => person(p.id, p.name, p.date ?? '', `b${p.id}`))}</ul></div>}
+                {who && who.deaths.length > 0 && <div><div className="eyebrow">{tr("Décès")}</div><ul>{who.deaths.map((p) => person(p.id, p.name, p.date ?? '', `d${p.id}`))}</ul></div>}
+                {who && who.unions.length > 0 && <div><div className="eyebrow">{tr("Mariages et unions")}</div><ul>{who.unions.map((u) => person(u.a_id, tr("{0} et {1}", u.a_name, u.b_name), u.date ?? '', `u${u.id}`))}</ul></div>}
+                {who && who.events.length > 0 && <div><div className="eyebrow">{tr("Autres événements")}</div><ul>{who.events.map((e, i) => person(e.id, e.name, `${TYPES[e.type] ?? e.type}${e.date ? ` · ${e.date}` : ''}`, `e${e.id}${i}`))}</ul></div>}
               </div>
             )}
           </div>

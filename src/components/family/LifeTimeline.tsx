@@ -1,5 +1,6 @@
 // Frise de vie : les grands moments d'une personne (avec son âge), et, en option, les repères historiques de son époque.
 
+import { tr } from "@/lib/i18n";
 import React, { useEffect, useMemo, useState } from 'react';
 import { History } from 'lucide-react';
 import { historyBetween } from '@/lib/history';
@@ -33,7 +34,7 @@ export function LifeTimeline({ personId, onOpen }: { personId: string; onOpen?: 
           <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${DOT[i.kind] || 'bg-muted-foreground'}`} aria-hidden />
           <div className="min-w-0">
             {i.otherId && onOpen ? <button type="button" className="text-sm text-left hover:text-brand" onClick={() => onOpen(i.otherId!)}>{i.label}</button> : <span className="text-sm">{i.label}</span>}
-            <span className="text-xs text-muted-foreground">{i.date && i.date !== String(i.year) ? ` · ${i.date}` : ''}{i.age != null && i.age >= 0 ? ` · ${i.age} an${i.age > 1 ? 's' : ''}` : ''}</span>
+            <span className="text-xs text-muted-foreground">{i.date && i.date !== String(i.year) ? ` · ${i.date}` : ''}{i.age != null && i.age >= 0 ? tr(" · {0} an{1}", i.age, i.age > 1 ? 's' : '') : ''}</span>
           </div>
         </div>
       ),
@@ -51,8 +52,8 @@ export function LifeTimeline({ personId, onOpen }: { personId: string; onOpen?: 
   return (
     <div style={{ background: 'hsl(var(--card))', border: '1px solid hsl(var(--border))', borderRadius: 12, padding: 16 }}>
       <div className="flex items-center gap-2 mb-2">
-        <History size={13} className="text-brand" /><span className="eyebrow">Frise de vie</span>
-        <label className="ml-auto flex items-center gap-1.5 text-xs text-muted-foreground cursor-pointer"><input type="checkbox" checked={showHistory} onChange={(e) => toggle(e.target.checked)} />Contexte historique</label>
+        <History size={13} className="text-brand" /><span className="eyebrow">{tr("Frise de vie")}</span>
+        <label className="ml-auto flex items-center gap-1.5 text-xs text-muted-foreground cursor-pointer"><input type="checkbox" checked={showHistory} onChange={(e) => toggle(e.target.checked)} />{tr("Contexte historique")}</label>
       </div>
       <ol className="space-y-1.5 max-h-80 overflow-y-auto">
         {rows.map((r) => (

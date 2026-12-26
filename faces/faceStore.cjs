@@ -1,5 +1,6 @@
 // Stockage et logique métier des visages : regroupement, suggestions, attribution à une personne.
 // Tout est local ; les empreintes ne sont jamais exportées (ni JSON, ni GEDCOM, ni XMP).
+const { tr } = require('../i18n.cjs');
 const crypto = require('crypto');
 const fm = require('./faceMath.cjs');
 
@@ -18,7 +19,7 @@ function createFaceStore(db, gen, { modelId }) {
   function setSettings({ enabled, sensitivity, modelsDir }) {
     if (typeof enabled === 'boolean') gen.meta.set('faces_enabled', enabled ? '1' : '0');
     if (sensitivity !== undefined) {
-      if (!fm.SENSITIVITY[sensitivity]) throw new Error('Sensibilité inconnue');
+      if (!fm.SENSITIVITY[sensitivity]) throw new Error(tr("Sensibilité inconnue"));
       gen.meta.set('faces_sensitivity', sensitivity);
     }
     if (modelsDir !== undefined) modelsDir ? gen.meta.set('faces_models_dir', String(modelsDir)) : gen.meta.del('faces_models_dir');
@@ -147,7 +148,7 @@ function createFaceStore(db, gen, { modelId }) {
   /** Attribue des visages à une personne (action explicite de l'utilisateur). */
   function assign(faceIds, personId) {
     const person = gen.getPerson(personId);
-    if (!person) throw new Error('Personne introuvable');
+    if (!person) throw new Error(tr("Personne introuvable"));
     let n = 0;
     db.transaction(() => {
       for (const id of faceIds) {
@@ -192,14 +193,14 @@ function createFaceStore(db, gen, { modelId }) {
 
   function acceptSuggestion(faceId) {
     const f = getFace(faceId);
-    if (!f || f.status !== 'suggested' || !f.suggested_person_id) throw new Error('Suggestion introuvable ou déjà traitée');
+    if (!f || f.status !== 'suggested' || !f.suggested_person_id) throw new Error(tr("Suggestion introuvable ou déjà traitée"));
     assign([faceId], f.suggested_person_id);
   }
 
   function rejectSuggestion(faceId) {
     db.transaction(() => {
       const f = getFace(faceId);
-      if (!f || f.status !== 'suggested') throw new Error('Suggestion introuvable ou déjà traitée');
+      if (!f || f.status !== 'suggested') throw new Error(tr("Suggestion introuvable ou déjà traitée"));
       db.prepare('INSERT OR IGNORE INTO face_rejections (face_id, person_id) VALUES (?, ?)').run(faceId, f.suggested_person_id);
       db.prepare("UPDATE faces SET status = 'unassigned', suggested_person_id = NULL, suggestion_score = NULL WHERE id = ?").run(faceId);
     })();
@@ -216,7 +217,7 @@ function createFaceStore(db, gen, { modelId }) {
   /** Nomme tout un groupe : personne existante, ou nouvelle personne créée avec ce nom. */
   function assignCluster(clusterId, { personId, newName }) {
     const person = personId ? gen.getPerson(personId) : gen.createPerson({ name: newName });
-    if (!person) throw new Error('Personne introuvable');
+    if (!person) throw new Error(tr("Personne introuvable"));
     const ids = db.prepare("SELECT id FROM faces WHERE cluster_id = ? AND status = 'unassigned'").all(clusterId).map((r) => r.id);
     assign(ids, person.id);
     return { personId: person.id, count: ids.length, fileIds: fileIdsOf(ids) };

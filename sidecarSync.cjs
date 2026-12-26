@@ -1,4 +1,5 @@
 // Synchronisation base <-> sidecars XMP (voir xmp.cjs pour le format et les garde-fous).
+const { tr } = require('./i18n.cjs');
 const xmp = require('./xmp.cjs');
 
 const yieldToUi = () => new Promise((resolve) => setImmediate(resolve));
@@ -14,7 +15,7 @@ function createSidecarSync(db, gen) {
   function setSettings({ autoWrite, style }) {
     if (typeof autoWrite === 'boolean') gen.meta.set('xmp_autowrite', autoWrite ? '1' : '0');
     if (style !== undefined) {
-      if (!STYLES.includes(style)) throw new Error('Format de sidecar inconnu');
+      if (!STYLES.includes(style)) throw new Error(tr("Format de sidecar inconnu"));
       gen.meta.set('xmp_style', style);
     }
     return getSettings();

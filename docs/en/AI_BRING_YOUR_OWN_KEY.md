@@ -2,7 +2,7 @@
 
 [Français](../IA_APPORTEZ_VOTRE_CLE.md) · **English**
 
-Optional and **off by default**. PhotoWave does not provide any AI and has no server: if you want it, the app uses **your own account** with a provider (OpenAI, Anthropic, Google Gemini, Mistral AI). You create a key there, paste it into *Préférences › Intelligence artificielle* (Preferences › Artificial intelligence), and the provider bills you for usage.
+Optional and **off by default**. PhotoWave does not provide any AI and has no server: if you want it, the app uses **your own account** with a provider (OpenAI, Anthropic, Google Gemini, Mistral AI). You create a key there, paste it into *Preferences › Artificial intelligence*, and the provider bills you for usage.
 
 ## What is available
 - **Reading a record** (birth, marriage, death, parish register…) from a **JPG or PNG image** attached to a profile: the "Lire (IA)" (Read with AI) button in *Actes et documents* (Records and documents). The transcription appears **next to the image** and pre-fills the record entry assistant, which you review and confirm. Nothing enters the tree without that confirmation.

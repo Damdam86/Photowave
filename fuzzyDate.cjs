@@ -9,6 +9,7 @@
 //   parseDate("été 1987")            -> { kind:'season',  from:19870601, to:19870831 }
 //   parseDate("n'importe quoi")      -> { kind:'text',    from:null,     to:null }
 
+const { tr, getLang } = require('./i18n.cjs');
 const CAL = require('./calendars.cjs');
 
 const MONTHS = {
@@ -194,17 +195,17 @@ function parseDateInner(text, s, empty) {
   let m;
 
   // Intervalle : "entre X et Y" / "BET X AND Y" / "de X à Y"
-  if ((m = s.match(/^(?:entre|bet|de|from) (.+?) (?:et|and|a|to) (.+)$/))) {
+  if ((m = s.match(/^(?:entre|between|bet|de|from) (.+?) (?:et|and|a|to) (.+)$/))) {
     const a = parseSingle(m[1]), b = parseSingle(m[2]);
     if (a && b) return withCalendar({ text, kind: 'between', from: Math.min(a.from, b.from), to: Math.max(a.to, b.to), parts: [a, b] });
     return empty;
   }
   // Avant / après
-  if ((m = s.match(/^(?:avant|bef|before|<) ?(.+)$/))) {
+  if ((m = s.match(/^(?:avant|before|bef|<) ?(.+)$/))) {
     const a = parseSingle(m[1]);
     return a ? withCalendar({ text, kind: 'before', from: null, to: dayBefore(a.from), parts: [a] }) : empty;
   }
-  if ((m = s.match(/^(?:apres|aft|after|>) ?(.+)$/))) {
+  if ((m = s.match(/^(?:apres|after|aft|>) ?(.+)$/))) {
     const a = parseSingle(m[1]);
     return a ? withCalendar({ text, kind: 'after', from: dayAfter(a.to), to: null, parts: [a] }) : empty;
   }
@@ -280,37 +281,44 @@ function toGedcom(input, { version = 5 } = {}) {
 }
 
 const MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
-/** Date lisible en français ("12 juin 1987", "vers 1950", "entre 1940 et 1945"), ou null si non interprétable. */
-function toFrench(input) {
+const MOIS_EN = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const mois = (m) => (getLang() === 'en' ? MOIS_EN : MOIS)[m - 1];
+const jour = (d) => (d === 1 && getLang() !== 'en' ? '1er' : String(d));
+const enToutesLettres = (y, m, d) => `${jour(d)} ${mois(m)} ${y}`;
+/**
+ * Date lisible dans la langue de l'application ("12 juin 1987", "vers 1950" / "12 June 1987", "about 1950"), ou null si non interprétable.
+ * Les deux écritures sont relues par parseDate : changer de langue ne casse jamais une date enregistrée.
+ */
+function toText(input) {
   const p = typeof input === 'string' ? parseDate(input) : input;
   if (!p || !p.parts) return null;
   const day = (n) => ({ y: Math.floor(n / 10000), m: Math.floor(n / 100) % 100, d: n % 100 });
   const one = (part) => {
     if (part.cal) return part.label;
     const f = day(part.from);
-    if (part.kind === 'exact') return `${f.d === 1 ? '1er' : f.d} ${MOIS[f.m - 1]} ${f.y}`;
-    if (part.kind === 'month') return `${MOIS[f.m - 1]} ${f.y}`;
+    if (part.kind === 'exact') return enToutesLettres(f.y, f.m, f.d);
+    if (part.kind === 'month') return `${mois(f.m)} ${f.y}`;
     if (part.kind === 'year') return String(f.y);
     const t = day(part.to); // saison
-    return `entre le ${f.d} ${MOIS[f.m - 1]} ${f.y} et le ${t.d} ${MOIS[t.m - 1]} ${t.y}`;
+    return tr("entre le {0} et le {1}", `${f.d} ${mois(f.m)} ${f.y}`, `${t.d} ${mois(t.m)} ${t.y}`);
   };
   const [a, b] = p.parts;
   switch (p.kind) {
-    case 'about': return a.kind === 'season' ? one(a) : `vers ${one(a)}`;
-    case 'before': return `avant ${one(a)}`;
-    case 'after': return `après ${one(a)}`;
-    case 'between': return `entre ${one(a)} et ${one(b)}`;
+    case 'about': return a.kind === 'season' ? one(a) : tr("vers {0}", one(a));
+    case 'before': return tr("avant {0}", one(a));
+    case 'after': return tr("après {0}", one(a));
+    case 'between': return tr("entre {0} et {1}", one(a), one(b));
     default: return one(a);
   }
 }
 
-const frenchDay = (n) => { const f = { y: Math.floor(n / 10000), m: Math.floor(n / 100) % 100, d: n % 100 }; return `${f.d === 1 ? '1er' : f.d} ${MOIS[f.m - 1]} ${f.y}`; };
+const dayText = (n) => enToutesLettres(Math.floor(n / 10000), Math.floor(n / 100) % 100, n % 100);
 
 /** Pour l'interface : calendrier d'une date saisie et son équivalent grégorien (« = 9 novembre 1799 »), ou null. */
 function describeDate(input) {
   const p = typeof input === 'string' ? parseDate(input) : input;
   if (!p || !p.calendar || p.from == null || p.to == null) return null;
-  const gregorian = p.from === p.to ? frenchDay(p.from) : `du ${frenchDay(p.from)} au ${frenchDay(p.to)}`;
+  const gregorian = p.from === p.to ? dayText(p.from) : tr("du {0} au {1}", dayText(p.from), dayText(p.to));
   return { calendar: p.calendar, gregorian };
 }
 
@@ -325,15 +333,15 @@ function convertDate({ cal, y, m, d }) {
   else if (cal === 'julien') jdn = m >= 1 && m <= 12 && d >= 1 && d <= CAL.julianDaysIn(y, m) && validYear(y) ? CAL.julianToJdn(y, m, d) : null;
   else if (cal === 'republicain') jdn = CAL.republicanToJdn(y, m, d);
   else if (cal === 'hebreu') jdn = CAL.hebrewToJdn(y, m, d);
-  if (jdn == null) return { ok: false, error: 'Cette date n\'existe pas dans ce calendrier.' };
+  if (jdn == null) return { ok: false, error: tr("Cette date n'existe pas dans ce calendrier.") };
   const g = CAL.jdnToGregorian(jdn), j = CAL.jdnToJulian(jdn), r = CAL.jdnToRepublican(jdn), h = CAL.jdnToHebrew(jdn);
   return {
     ok: true,
-    gregorien: { y: g.y, m: g.m, d: g.d, text: `${g.d === 1 ? '1er' : g.d} ${MOIS[g.m - 1]} ${g.y}` },
-    julien: { y: j.y, m: j.m, d: j.d, text: `${j.d === 1 ? '1er' : j.d} ${MOIS[j.m - 1]} ${j.y}` },
+    gregorien: { y: g.y, m: g.m, d: g.d, text: enToutesLettres(g.y, g.m, g.d) },
+    julien: { y: j.y, m: j.m, d: j.d, text: enToutesLettres(j.y, j.m, j.d) },
     republicain: r ? { y: r.y, m: r.m, d: r.d, text: `${r.d === 1 ? '1er' : r.d} ${CAL.REP_MONTHS[r.m - 1]} an ${intToRoman(r.y)}` } : null,
     hebreu: { y: h.y, m: h.m, d: h.d, text: `${h.d} ${CAL.hebrewMonthName(h.y, h.m)} ${h.y}` },
   };
 }
 
-module.exports = { parseDate, yearOf, toGedcom, toFrench, describeDate, convertDate };
+module.exports = { parseDate, yearOf, toGedcom, toText, describeDate, convertDate };

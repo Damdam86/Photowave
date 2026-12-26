@@ -1,3 +1,4 @@
+import { tr } from "@/lib/i18n";
 import { NavLink } from "react-router-dom";
 import {
   LayoutDashboard,
@@ -18,44 +19,44 @@ import {
 
 const navGroups = [
   {
-    label: "Accueil",
+    label: tr("Accueil"),
     items: [
-      { title: "Accueil", url: "/", icon: LayoutDashboard, end: true },
+      { title: tr("Accueil"), url: "/", icon: LayoutDashboard, end: true },
     ],
   },
   {
-    label: "Photos · ranger",
+    label: tr("Photos · ranger"),
     items: [
-      { title: "Bibliothèque", url: "/library", icon: Images },
-      { title: "Albums", url: "/collections", icon: FolderOpen },
-      { title: "Mots-clés", url: "/tags", icon: Tags },
-      { title: "Qui est-ce ?", url: "/faces", icon: ScanFace },
-      { title: "Chronologie", url: "/timeline", icon: Clock },
-      { title: "Carte GPS", url: "/map", icon: Map },
+      { title: tr("Bibliothèque"), url: "/library", icon: Images },
+      { title: tr("Albums"), url: "/collections", icon: FolderOpen },
+      { title: tr("Mots-clés"), url: "/tags", icon: Tags },
+      { title: tr("Qui est-ce ?"), url: "/faces", icon: ScanFace },
+      { title: tr("Chronologie"), url: "/timeline", icon: Clock },
+      { title: tr("Carte GPS"), url: "/map", icon: Map },
     ],
   },
   {
-    label: "Famille · comprendre",
+    label: tr("Famille · comprendre"),
     items: [
-      { title: "Arbre et personnes", url: "/family", icon: TreePine },
+      { title: tr("Arbre et personnes"), url: "/family", icon: TreePine },
     ],
   },
   {
-    label: "Créer · transmettre",
+    label: tr("Créer · transmettre"),
     items: [
-      { title: "Affiches (GeneArt)", url: "/geneart", icon: Printer },
+      { title: tr("Affiches (GeneArt)"), url: "/geneart", icon: Printer },
     ],
   },
   {
-    label: "Outils",
+    label: tr("Outils"),
     items: [
-      { title: "Outils", url: "/tools", icon: Wrench },
+      { title: tr("Outils"), url: "/tools", icon: Wrench },
     ],
   },
   {
-    label: "Réglages",
+    label: tr("Réglages"),
     items: [
-      { title: "Préférences", url: "/preferences", icon: Settings },
+      { title: tr("Préférences"), url: "/preferences", icon: Settings },
     ],
   },
 ];
@@ -79,8 +80,8 @@ export function AppSidebar() {
           <Camera className="h-4 w-4" style={{ color: "hsl(var(--sidebar-primary-foreground))" }} />
         </div>
         <div className="min-w-0">
-          <p className="text-sm font-bold leading-none" style={{ color: "hsl(var(--sidebar-accent-foreground))" }}>PhotoWave</p>
-          <p className="text-xs leading-none mt-0.5" style={{ color: "hsl(var(--sidebar-foreground))" }}>Nexus</p>
+          <p className="text-sm font-bold leading-none" style={{ color: "hsl(var(--sidebar-accent-foreground))" }}>{tr("PhotoWave")}</p>
+          <p className="text-xs leading-none mt-0.5" style={{ color: "hsl(var(--sidebar-foreground))" }}>{tr("Nexus")}</p>
         </div>
       </div>
 
@@ -127,7 +128,7 @@ export function AppSidebar() {
 
       {/* Footer */}
       <div className="px-4 py-3 border-t border-sidebar-border">
-        <p className="text-[10px] text-center" style={{ color: "hsl(var(--sidebar-foreground) / 0.6)" }}>PhotoWave Nexus v{__APP_VERSION__}</p>
+        <p className="text-[10px] text-center" style={{ color: "hsl(var(--sidebar-foreground) / 0.6)" }}>{tr("PhotoWave Nexus v")}{__APP_VERSION__}</p>
       </div>
     </aside>
   );

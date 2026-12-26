@@ -1,11 +1,12 @@
 // Orchestration « envoyer une affiche à GeneArt » : construire, joindre les portraits, déposer, téléverser.
 // Les dépendances (client, fabrique de portraits) sont injectées : testable sans Electron ni réseau.
+const { tr } = require('../i18n.cjs');
 const crypto = require('crypto');
 const { buildProject } = require('./projectBuilder.cjs');
 const { validateProject } = require('./projectSpec.cjs');
 
 const sha256 = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
-const label = (p) => [p.given, p.surname].filter(Boolean).join(' ').trim() || '(sans nom)';
+const label = (p) => [p.given, p.surname].filter(Boolean).join(' ').trim() || tr("(sans nom)");
 
 function createService({ db, gen, client, makePortrait, appVersion = '0.3.0' }) {
   /** Ce qui serait envoyé, sans rien envoyer. */
@@ -44,7 +45,7 @@ function createService({ db, gen, client, makePortrait, appVersion = '0.3.0' }) 
     }
 
     const check = validateProject(project);
-    if (!check.ok) throw new Error(`Projet invalide : ${check.errors[0].path} — ${check.errors[0].message}`);
+    if (!check.ok) throw new Error(tr("Projet invalide : {0} — {1}", check.errors[0].path, check.errors[0].message));
 
     onProgress({ step: 'create' });
     const created = await client.createProject(project);

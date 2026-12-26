@@ -1,7 +1,8 @@
+import { LANG, tr } from "@/lib/i18n";
 import { useEffect, useState, useMemo, useRef, useCallback } from "react";
 import { api, LibraryFile } from "@/lib/api";
 import { format } from "date-fns";
-import { fr } from "date-fns/locale";
+import { enGB, fr } from "date-fns/locale";
 import { Clock, Image as ImageIcon } from "lucide-react";
 
 interface MonthGroup {
@@ -53,7 +54,7 @@ export default function Timeline() {
       if (!map.has(key)) {
         map.set(key, {
           key,
-          label: format(d, "MMMM yyyy", { locale: fr }),
+          label: format(d, "MMMM yyyy", { locale: LANG === "en" ? enGB : fr }),
           year: d.getFullYear(),
           files: [],
         });
@@ -74,7 +75,7 @@ export default function Timeline() {
     return (
       <div className="flex items-center justify-center h-[60vh] text-muted-foreground">
         <Clock className="h-5 w-5 mr-2 animate-spin" />
-        Chargement de la chronologie…
+        {tr("Chargement de la chronologie…")}
       </div>
     );
   }
@@ -83,8 +84,8 @@ export default function Timeline() {
     return (
       <div className="flex flex-col items-center justify-center h-[60vh] gap-4 text-muted-foreground">
         <ImageIcon className="h-16 w-16 opacity-20" />
-        <p className="text-lg font-medium">Aucune photo trouvée</p>
-        <p className="text-sm">Ajoutez une bibliothèque pour voir votre chronologie.</p>
+        <p className="text-lg font-medium">{tr("Aucune photo trouvée")}</p>
+        <p className="text-sm">{tr("Ajoutez une bibliothèque pour voir votre chronologie.")}</p>
       </div>
     );
   }
@@ -121,7 +122,7 @@ export default function Timeline() {
               <div className="mb-8">
                 <div className="flex items-center gap-3 mb-3">
                   <h2 className="text-base font-semibold text-foreground capitalize">{group.label}</h2>
-                  <span className="text-xs text-muted-foreground">{group.files.length} photo{group.files.length !== 1 ? "s" : ""}</span>
+                  <span className="text-xs text-muted-foreground">{tr("{0} photo{1}", group.files.length, group.files.length !== 1 ? "s" : "")}</span>
                 </div>
 
                 <div className="grid gap-1" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(120px, 1fr))" }}>

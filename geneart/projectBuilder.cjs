@@ -1,6 +1,7 @@
 // Construit un projet geneart-project v1 à partir de la généalogie locale.
 // Principe de minimisation : on n'envoie que ce qui sera imprimé (les ancêtres affichés), sans notes,
 // sans événements, sans chemins de fichiers, sans identifiants internes (identifiants p1, p2… propres à cet envoi).
+const { tr } = require('../i18n.cjs');
 const { validateProject, posterSlots, filledSlots, pickParents, yearText } = require('./projectSpec.cjs');
 const { portraitQuality } = require('./printQuality.cjs');
 const { normalizeSex } = require('../genealogy.cjs');
@@ -36,7 +37,7 @@ function buildProject(db, gen, opts) {
     withPortraits = false, model, paper, title,
   } = opts || {};
   const root = gen.getPerson(rootId);
-  if (!root) throw new Error('Personne de départ introuvable');
+  if (!root) throw new Error(tr("Personne de départ introuvable"));
   const g = Math.min(7, Math.max(2, Math.trunc(Number(generations)) || 4));
 
   const parentRows = db.prepare('SELECT parent_id, child_id, kind FROM parent_child ORDER BY rowid');
@@ -108,7 +109,7 @@ function buildProject(db, gen, opts) {
   const project = {
     format: 'geneart-project', version: 1,
     source: { app: 'PhotoWave Nexus', version: opts.appVersion || '0.3.0' },
-    title: String(title || `Famille ${root.surname || root.name}`).slice(0, 80),
+    title: String(title || tr("Famille {0}", root.surname || root.name)).slice(0, 80),
     root: local.get(root.id),
     options: { product: 'poster-tree', generations: g, ...(model ? { model } : {}), ...(paper ? { paper } : {}) },
     people: projectPeople,
@@ -143,17 +144,17 @@ function buildProject(db, gen, opts) {
   }
 
   const check = validateProject(project);
-  if (!check.ok) throw new Error(`Projet invalide : ${check.errors[0].path} — ${check.errors[0].message}`);
+  if (!check.ok) throw new Error(tr("Projet invalide : {0} — {1}", check.errors[0].path, check.errors[0].message));
 
   const slots = posterSlots(project);
   const filled = filledSlots(slots);
   const warnings = [];
-  if (!project.parents) warnings.push("La personne de départ n'a aucun parent connu : l'affiche ne contiendra qu'elle.");
-  if (missing > 0 && project.parents) warnings.push(`${missing} ancêtre(s) manquant(s) : leurs cases resteront vides (ou masquées).`);
-  if (undated > 0) warnings.push(`${undated} personne(s) sans date de naissance.`);
-  if (livingCount > 0) warnings.push(`${livingCount} personne(s) vivante(s) ou possiblement vivante(s) seront incluses${livingNames === 'initials' ? ' (prénoms réduits à l’initiale)' : ''}.`);
+  if (!project.parents) warnings.push(tr("La personne de départ n'a aucun parent connu : l'affiche ne contiendra qu'elle."));
+  if (missing > 0 && project.parents) warnings.push(tr("{0} ancêtre(s) manquant(s) : leurs cases resteront vides (ou masquées).", missing));
+  if (undated > 0) warnings.push(tr("{0} personne(s) sans date de naissance.", undated));
+  if (livingCount > 0) warnings.push(tr("{0} personne(s) vivante(s) ou possiblement vivante(s) seront incluses{1}.", livingCount, livingNames === 'initials' ? tr(" (prénoms réduits à l’initiale)") : ''));
   const lowPortraits = portraitPlan.filter((p) => p.quality.level === 'low').length;
-  if (lowPortraits) warnings.push(`${lowPortraits} portrait(s) de faible définition (sous 150 dpi à 4 cm).`);
+  if (lowPortraits) warnings.push(tr("{0} portrait(s) de faible définition (sous 150 dpi à 4 cm).", lowPortraits));
 
   return {
     project, localIds: new Map([...local].map(([uuid, id]) => [id, uuid])), portraitPlan,

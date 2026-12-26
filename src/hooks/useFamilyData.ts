@@ -1,3 +1,4 @@
+import { tr } from "@/lib/i18n";
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { toast } from 'sonner';
 import { assignGenerations } from '@/lib/generations';
@@ -97,12 +98,12 @@ export function useFamilyData() {
     if (!status.imported) {
       // Première ouverture depuis la migration : on reprend l'ancien arbre (IndexedDB, conservé tel quel).
       const imported = await ipc('genealogy:import-legacy', legacy || {});
-      if (!imported.success) throw new Error(imported.error || "Reprise de l'ancien arbre impossible");
+      if (!imported.success) throw new Error(imported.error || tr("Reprise de l'ancien arbre impossible"));
       const skipped = imported.report?.skipped?.length ?? 0;
-      if (skipped) toast.warning(`${skipped} relation(s) de l'ancien arbre n'ont pas pu être reprises (incohérences).`);
+      if (skipped) toast.warning(tr("{0} relation(s) de l'ancien arbre n'ont pas pu être reprises (incohérences).", skipped));
     }
     const res = await ipc('genealogy:load');
-    if (!res.success) throw new Error(res.error || "Chargement de l'arbre impossible");
+    if (!res.success) throw new Error(res.error || tr("Chargement de l'arbre impossible"));
     // Un rechargement (ajout d'un proche, fusion, modification d'une union…) ne doit pas faire sauter l'écran
     // vers la personne racine : on reste sur la même personne, retrouvée par son identifiant (son libellé peut changer
     // quand un homonyme apparaît).
@@ -118,11 +119,11 @@ export function useFamilyData() {
   const runTreeCommand = async (channel: string, payload: any): Promise<TreeModel | null> => {
     try {
       const res = await ipc(channel, payload);
-      if (!res.success) { toast.error(res.error || 'Action impossible'); return null; }
+      if (!res.success) { toast.error(res.error || tr("Action impossible")); return null; }
       applyModel(res.model);
       return res.model as TreeModel;
     } catch (error: any) {
-      toast.error(error?.message || 'Action impossible');
+      toast.error(error?.message || tr("Action impossible"));
       return null;
     }
   };
@@ -357,10 +358,10 @@ export function useFamilyData() {
           if (column) patch[column] = value === undefined ? null : value;
         }
         ipc('genealogy:update-person', { id, patch }).then((r) => {
-          if (!r.success) toast.error(r.error || 'Enregistrement impossible');
+          if (!r.success) toast.error(r.error || tr("Enregistrement impossible"));
           // Les années (tous calendriers) sont calculées par la base : on relit l'arbre après un changement de date.
           else if ('birthDate' in details || 'deathDate' in details) void loadFamilyData();
-        }).catch(() => toast.error('Enregistrement impossible'));
+        }).catch(() => toast.error(tr("Enregistrement impossible")));
       }
     }
     setFamilyPeople(prev => {

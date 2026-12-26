@@ -1,5 +1,6 @@
 // Localisation des modèles ONNX. L'application ne télécharge JAMAIS rien d'elle-même :
 // les modèles sont déposés par `npm run models:fetch` (ou fournis dans l'installeur).
+const { tr } = require('../i18n.cjs');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
@@ -8,8 +9,8 @@ const crypto = require('crypto');
 const MODEL_ID = 'yunet2023mar+sface2021dec';
 
 const REQUIRED = [
-  { id: 'detector', file: 'face_detection_yunet_2023mar.onnx', label: 'Détecteur de visages (YuNet, licence MIT)' },
-  { id: 'embedder', file: 'face_recognition_sface_2021dec.onnx', label: 'Reconnaissance (SFace, licence Apache-2.0)' },
+  { id: 'detector', file: 'face_detection_yunet_2023mar.onnx', label: tr("Détecteur de visages (YuNet, licence MIT)") },
+  { id: 'embedder', file: 'face_recognition_sface_2021dec.onnx', label: tr("Reconnaissance (SFace, licence Apache-2.0)") },
 ];
 
 function readManifest(dir) {
@@ -48,9 +49,9 @@ async function verifyModels(info) {
   for (const f of info.files) {
     const entry = (manifest.models || []).find((m) => m.file === f.file);
     if (!f.present) { results.push({ file: f.file, ok: false, reason: 'absent' }); continue; }
-    if (!entry || !entry.sha256) { results.push({ file: f.file, ok: false, reason: 'empreinte non épinglée' }); continue; }
+    if (!entry || !entry.sha256) { results.push({ file: f.file, ok: false, reason: tr("empreinte non épinglée") }); continue; }
     const actual = await sha256File(f.path);
-    results.push({ file: f.file, ok: actual === entry.sha256, reason: actual === entry.sha256 ? null : 'empreinte différente' });
+    results.push({ file: f.file, ok: actual === entry.sha256, reason: actual === entry.sha256 ? null : tr("empreinte différente") });
   }
   return results;
 }

@@ -1,3 +1,4 @@
+import { tr } from "@/lib/i18n";
 import { useState, useEffect, useRef } from 'react';
 import { Input } from '@/components/ui/input';
 import { MapPinIcon } from 'lucide-react';
@@ -10,7 +11,7 @@ interface LocationAutocompleteProps {
   className?: string;
 }
 
-export function LocationAutocomplete({ value, onSelect, placeholder = 'Rechercher un lieu…', className }: LocationAutocompleteProps) {
+export function LocationAutocomplete({ value, onSelect, placeholder = tr("Rechercher un lieu…"), className }: LocationAutocompleteProps) {
   const [query, setQuery] = useState(value || '');
   const [suggestions, setSuggestions] = useState<GeoSuggestion[]>([]);
   const [open, setOpen] = useState(false);

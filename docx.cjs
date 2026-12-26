@@ -2,6 +2,9 @@
 // Même contenu que le PDF (couverture, sommaire, introduction, tableau, chapitres, index, sources), titres structurés (volet de navigation de Word).
 // Tout texte saisi est échappé ; seules les images intégrées au livre (data:image/png|jpeg) sont reprises.
 
+const { tr, getLang, locale } = require('./i18n.cjs');
+const { ordinal } = require('./reports.cjs');
+const { introTexts, truncatedText, legalText } = require('./book.cjs');
 const zlib = require('zlib');
 
 // ─── Archive ZIP minimale (méthode « deflate ») ──────────────────────────────────────────
@@ -54,7 +57,7 @@ const X = (s) => String(s ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001
 const EMU_CM = 360000;
 
 function renderBookDocx(book, { generatedOn = new Date() } = {}) {
-  const date = generatedOn.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
+  const date = generatedOn.toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' });
   const media = [];                                   // { name, info }
   const rels = [];                                    // { id, target }
   const addImage = (dataUri) => {
@@ -81,8 +84,7 @@ function renderBookDocx(book, { generatedOn = new Date() } = {}) {
   };
 
   const s = book.stats;
-  const GEN_TITLES = ['La personne de départ', 'Les parents', 'Les grands-parents', 'Les arrière-grands-parents', 'Les arrière-arrière-grands-parents'];
-  const genTitle = (g) => GEN_TITLES[g] || `${g + 1}ᵉ génération`;
+  const genTitle = (g) => [tr("La personne de départ"), tr("Les parents"), tr("Les grands-parents"), tr("Les arrière-grands-parents"), tr("Les arrière-arrière-grands-parents")][g] || tr("{0} génération", ordinal(g + 1));
   const byDepth = new Map();
   for (const p of book.people) { if (!byDepth.has(p.depth)) byDepth.set(p.depth, []); byDepth.get(p.depth).push(p); }
   const depths = [...byDepth.keys()].sort((a, b) => a - b);
@@ -98,30 +100,27 @@ function renderBookDocx(book, { generatedOn = new Date() } = {}) {
   body.push(para(run(date, { color: '98A09B' }), { align: 'center' }));
 
   // Sommaire
-  body.push(para(run('Sommaire'), { style: 'Heading1', pageBreakBefore: true }));
-  const toc = ['Introduction', `Tableau des ${desc ? 'descendants' : 'ancêtres'}`, ...depths.map((d, i) => `${i + 1}. ${genTitle(d)} (${byDepth.get(d).length})`), 'Index des noms', ...(book.sources.length ? ['Sources citées'] : [])];
+  body.push(para(run(tr("Sommaire")), { style: 'Heading1', pageBreakBefore: true }));
+  const toc = ['Introduction', (desc ? tr("Tableau des descendants") : tr("Tableau des ancêtres")), ...depths.map((d, i) => `${i + 1}. ${genTitle(d)} (${byDepth.get(d).length})`), tr("Index des noms"), ...(book.sources.length ? [tr("Sources citées")] : [])];
   for (const t of toc) body.push(text(t));
 
   // Introduction
   body.push(para(run('Introduction'), { style: 'Heading1', pageBreakBefore: true }));
-  body.push(text(`Ce livre rassemble ${s.people} personne${s.people > 1 ? 's' : ''} sur ${s.generations} génération${s.generations > 1 ? 's' : ''}${s.from && s.to ? `, de ${s.from} à ${s.to}` : ''}, ${desc ? `descendant${s.people > 1 ? 's' : ''} de` : 'en remontant à partir de'} ${book.rootName}.`));
-  body.push(text(desc ? "Les personnes sont numérotées selon la méthode d'Aboville : 1 est la personne de départ, 1.2 son deuxième enfant, 1.2.1 le premier enfant de celui-ci, et ainsi de suite."
-    : 'Les ancêtres sont numérotés selon la méthode Sosa-Stradonitz : 1 est la personne de départ, son père porte le numéro 2 et sa mère le numéro 3 ; le père d’une personne de numéro n porte le numéro 2n, sa mère 2n+1.'));
-  body.push(text("Chaque fiche est rédigée à partir des seules informations enregistrées dans l'arbre généalogique : une date, un lieu ou un lien de parenté qui n'y figure pas n'apparaît pas dans le texte. Les sources sont indiquées lorsqu'elles ont été saisies."));
-  if (s.truncated) body.push(text('Ce livre a été limité à 800 personnes : choisissez moins de générations pour tout y retrouver.', { run: { b: true } }));
+  for (const t of introTexts(book)) body.push(text(t));
+  if (s.truncated) body.push(text(truncatedText(), { run: { b: true } }));
 
   // Tableau
-  body.push(para(run(`Tableau des ${desc ? 'descendants' : 'ancêtres'}`), { style: 'Heading1', pageBreakBefore: true }));
+  body.push(para(run((desc ? tr("Tableau des descendants") : tr("Tableau des ancêtres"))), { style: 'Heading1', pageBreakBefore: true }));
   for (const d of depths) {
     body.push(para(run(genTitle(d)), { style: 'Heading3', keepNext: true }));
-    body.push(table(['N°', 'Nom', 'Années'], byDepth.get(d).map((p) => [p.num, p.name, p.years]), [1100, 5600, 2300]));
+    body.push(table([tr("N°"), tr("Nom"), tr("Années")], byDepth.get(d).map((p) => [p.num, p.name, p.years]), [1100, 5600, 2300]));
   }
 
   // Chapitres
   depths.forEach((d, i) => {
     const list = byDepth.get(d);
     body.push(para(run(`${i + 1}. ${genTitle(d)}`), { style: 'Heading1', pageBreakBefore: true }));
-    body.push(text(`${desc ? 'Numéros' : 'Sosa'} ${list.length > 1 ? `${list[0].num} à ${list[list.length - 1].num}` : list[0].num}`, { run: { color: '6B7570' } }));
+    body.push(text(`${desc ? tr("Numéros") : 'Sosa'} ${list.length > 1 ? tr("{0} à {1}", list[0].num, list[list.length - 1].num) : list[0].num}`, { run: { color: '6B7570' } }));
     for (const p of list) {
       body.push(para(run(`${p.num}. ${p.name}`) + (p.years ? run(`  ${p.years}`, { color: '6B7570', size: 20 }) : ''), { style: 'Heading2', keepNext: true }));
       if (p.portrait) body.push(para(image(p.portrait, 2.4), { keepNext: true }));
@@ -134,19 +133,19 @@ function renderBookDocx(book, { generatedOn = new Date() } = {}) {
   });
 
   // Index et sources
-  body.push(para(run('Index des noms'), { style: 'Heading1', pageBreakBefore: true }));
+  body.push(para(run(tr("Index des noms")), { style: 'Heading1', pageBreakBefore: true }));
   const sorted = [...book.people].sort((a, b) => a.name.localeCompare(b.name, 'fr'));
   body.push(table(null, sorted.map((p) => [p.name, p.num]), [7000, 2000]));
   if (book.sources.length) {
-    body.push(para(run('Sources citées'), { style: 'Heading1', pageBreakBefore: true }));
-    for (const x of book.sources) body.push(text(`• ${x.label}${x.n > 1 ? ` — ${x.n} fois` : ''}`));
+    body.push(para(run(tr("Sources citées")), { style: 'Heading1', pageBreakBefore: true }));
+    for (const x of book.sources) body.push(text(`• ${x.label}${x.n > 1 ? tr(" — {0} fois", x.n) : ''}`));
   }
-  body.push(text(`Livre établi le ${date} avec PhotoWave Nexus à partir de l'arbre généalogique de son auteur. Les informations proviennent des recherches de l'auteur et peuvent contenir des erreurs ; vérifiez-les dans les sources citées avant de les reprendre.`, { run: { size: 17, color: '6B7570' } }));
+  body.push(text(legalText(date), { run: { size: 17, color: '6B7570' } }));
 
   const NS = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"';
   const documentXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document ${NS}><w:body>${body.join('')}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1417" w:right="1417" w:bottom="1417" w:left="1417" w:header="708" w:footer="708" w:gutter="0"/></w:sectPr></w:body></w:document>`;
   const heading = (id, name, size, color, extra = '') => `<w:style w:type="paragraph" w:styleId="${id}"><w:name w:val="${name}"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/>${extra}</w:pPr><w:rPr><w:b/><w:color w:val="${color}"/><w:sz w:val="${size}"/></w:rPr></w:style>`;
-  const stylesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Georgia" w:hAnsi="Georgia" w:cs="Georgia"/><w:sz w:val="21"/><w:lang w:val="fr-FR"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="120" w:line="300" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>`
+  const stylesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Georgia" w:hAnsi="Georgia" w:cs="Georgia"/><w:sz w:val="21"/><w:lang w:val="${locale()}"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="120" w:line="300" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>`
     + `<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style>`
     + `<w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/><w:basedOn w:val="Normal"/><w:qFormat/><w:pPr><w:spacing w:before="240" w:after="240"/></w:pPr><w:rPr><w:b/><w:sz w:val="64"/></w:rPr></w:style>`
     + heading('Heading1', 'heading 1', 44, '1F2422', '<w:outlineLvl w:val="0"/><w:spacing w:before="240" w:after="200"/>')

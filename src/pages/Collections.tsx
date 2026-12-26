@@ -1,3 +1,4 @@
+import { tr } from "@/lib/i18n";
 import React, { useEffect, useMemo, useState } from "react";
 import { NavLink } from "react-router-dom";
 import { Badge } from "@/components/ui/badge";
@@ -31,13 +32,13 @@ export default function Collections() {
         <div className="relative mb-3">
           <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" aria-hidden />
           <Input value={query[col]} onChange={e => setQuery(prev => ({ ...prev, [col]: e.target.value }))}
-            placeholder={`Chercher ${label}…`} aria-label={`Chercher ${label}`} className="pl-8 h-9" />
+            placeholder={tr("Chercher {0}…", label)} aria-label={tr("Chercher {0}", label)} className="pl-8 h-9" />
         </div>
       )}
       {!query[col].trim() && total > TOP && (
         <Button variant="ghost" size="sm" className="w-full mt-2 text-muted-foreground"
           onClick={() => setExpanded(prev => ({ ...prev, [col]: !prev[col] }))}>
-          {expanded[col] ? `Réduire aux ${TOP} premiers` : `Afficher les ${hidden || total - TOP} autres`}
+          {expanded[col] ? tr("Réduire aux {0} premiers", TOP) : tr("Afficher les {0} autres", hidden || total - TOP)}
         </Button>
       )}
     </>
@@ -127,22 +128,22 @@ export default function Collections() {
     if (!newName || newName === oldName) { setEditingPerson(null); return; }
     const res = await api.renamePerson(oldName, newName);
     if (res.success) {
-      toast.success(`Renommé : ${oldName} → ${newName}`);
+      toast.success(tr("Renommé : {0} → {1}", oldName, newName));
       setEditingPerson(null);
       loadAll();
     } else {
-      toast.error(res.error || 'Erreur lors du renommage');
+      toast.error(res.error || tr("Erreur lors du renommage"));
     }
   };
 
   const confirmDelete = async (name: string) => {
     const res = await api.deletePerson(name);
     if (res.success) {
-      toast.success(`${name} supprimé`);
+      toast.success(tr("{0} supprimé", name));
       setDeleteConfirm(null);
       loadAll();
     } else {
-      toast.error(res.error || 'Erreur lors de la suppression');
+      toast.error(res.error || tr("Erreur lors de la suppression"));
     }
   };
 
@@ -155,7 +156,7 @@ export default function Collections() {
     if ((res as any).error) {
       toast.error((res as any).error);
     } else {
-      toast.success(`Album "${name}" créé`);
+      toast.success(tr("Album \"{0}\" créé", name));
       setNewAlbumName('');
       setCreateAlbumOpen(false);
       setValbums(prev => [...prev, res as VirtualAlbum]);
@@ -172,10 +173,10 @@ export default function Collections() {
     if (!name) { setEditingValb(null); return; }
     const res = await api.renameValb(id, name);
     if (res.success) {
-      toast.success('Album renommé');
+      toast.success(tr("Album renommé"));
       setValbums(prev => prev.map(v => v.id === id ? { ...v, name } : v));
     } else {
-      toast.error(res.error || 'Erreur');
+      toast.error(res.error || tr("Erreur"));
     }
     setEditingValb(null);
   };
@@ -183,10 +184,10 @@ export default function Collections() {
   const confirmDeleteValb = async (id: number) => {
     const res = await api.deleteValb(id);
     if (res.success) {
-      toast.success('Album supprimé');
+      toast.success(tr("Album supprimé"));
       setValbums(prev => prev.filter(v => v.id !== id));
     } else {
-      toast.error(res.error || 'Erreur');
+      toast.error(res.error || tr("Erreur"));
     }
     setDeleteValbConfirm(null);
   };
@@ -200,8 +201,8 @@ export default function Collections() {
   return (
     <main className="min-h-screen px-4 py-8 md:px-8">
       <header className="mb-8">
-        <h1 className="text-3xl font-bold text-foreground">Collections</h1>
-        <p className="text-muted-foreground mt-1">Parcourez vos photos par année, personnes et lieu.</p>
+        <h1 className="text-3xl font-bold text-foreground">{tr("Collections")}</h1>
+        <p className="text-muted-foreground mt-1">{tr("Parcourez vos photos par année, personnes et lieu.")}</p>
       </header>
 
       <section className="grid gap-6 md:grid-cols-3">
@@ -210,15 +211,15 @@ export default function Collections() {
           <CardHeader className="pb-4">
             <CardTitle className="flex items-center gap-3 text-brand">
               <Calendar className="w-5 h-5" />
-              Années
+              {tr("Années")}
               <Badge variant="secondary" className="ml-auto">{groups.years.length}</Badge>
             </CardTitle>
           </CardHeader>
           <CardContent>
             {groups.years.length === 0 ? (
-              <p className="text-sm text-muted-foreground text-center py-8">Aucune donnée.</p>
+              <p className="text-sm text-muted-foreground text-center py-8">{tr("Aucune donnée.")}</p>
             ) : (
-              <>{ColumnTools({ col: "years", total: groups.years.length, hidden: groups.years.length - yearsView.shown.length, label: "une année" })}
+              <>{ColumnTools({ col: "years", total: groups.years.length, hidden: groups.years.length - yearsView.shown.length, label: tr("une année") })}
               <ul className="space-y-1">
                 {yearsView.shown.map(([year, count]) => (
                   <li key={year}>
@@ -227,7 +228,7 @@ export default function Collections() {
                       className="flex items-center justify-between p-2 rounded-lg hover:bg-brand/5 transition-[color,background-color,border-color,box-shadow,opacity,transform] border border-transparent hover:border-brand/20"
                     >
                       <span className="font-medium text-brand-boost">{year}</span>
-                      <Badge variant="outline" className="text-xs">{count} photo{count > 1 ? "s" : ""}</Badge>
+                      <Badge variant="outline" className="text-xs">{tr("{0} photo{1}", count, count > 1 ? "s" : "")}</Badge>
                     </NavLink>
                   </li>
                 ))}
@@ -241,15 +242,15 @@ export default function Collections() {
           <CardHeader className="pb-4">
             <CardTitle className="flex items-center gap-3 text-brand-boost">
               <Users className="w-5 h-5" />
-              Personnes
+              {tr("Personnes")}
               <Badge variant="secondary" className="ml-auto">{persons.length}</Badge>
             </CardTitle>
           </CardHeader>
           <CardContent>
             {persons.length === 0 ? (
-              <p className="text-sm text-muted-foreground text-center py-8">Aucune personne taguée.</p>
+              <p className="text-sm text-muted-foreground text-center py-8">{tr("Aucune personne taguée.")}</p>
             ) : (
-              <>{ColumnTools({ col: "persons", total: sortedPersons.length, hidden: personsView.hidden, label: "une personne" })}
+              <>{ColumnTools({ col: "persons", total: sortedPersons.length, hidden: personsView.hidden, label: tr("une personne") })}
               <ul className="space-y-1">
                 {personsView.shown.map(({ p: person, count }) => {
                   const isEditing = editingPerson === person.name;
@@ -288,14 +289,14 @@ export default function Collections() {
                             <Button
                               size="sm" variant="ghost" className="h-6 w-6 p-0"
                               onClick={() => startEdit(person.name)}
-                              title="Renommer"
+                              title={tr("Renommer")}
                             >
                               <Pencil className="w-3 h-3" />
                             </Button>
                             <Button
                               size="sm" variant="ghost" className="h-6 w-6 p-0 hover:text-destructive"
                               onClick={() => setDeleteConfirm(person.name)}
-                              title="Supprimer"
+                              title={tr("Supprimer")}
                             >
                               <Trash2 className="w-3 h-3" />
                             </Button>
@@ -315,15 +316,15 @@ export default function Collections() {
           <CardHeader className="pb-4">
             <CardTitle className="flex items-center gap-3 text-brand-accent">
               <MapPin className="w-5 h-5" />
-              Lieux
+              {tr("Lieux")}
               <Badge variant="secondary" className="ml-auto">{groups.locations.length}</Badge>
             </CardTitle>
           </CardHeader>
           <CardContent>
             {groups.locations.length === 0 ? (
-              <p className="text-sm text-muted-foreground text-center py-8">Aucun lieu défini.</p>
+              <p className="text-sm text-muted-foreground text-center py-8">{tr("Aucun lieu défini.")}</p>
             ) : (
-              <>{ColumnTools({ col: "locations", total: groups.locations.length, hidden: placesView.hidden, label: "un lieu" })}
+              <>{ColumnTools({ col: "locations", total: groups.locations.length, hidden: placesView.hidden, label: tr("un lieu") })}
               <ul className="space-y-1">
                 {placesView.shown.map(([loc, count]) => (
                   <li key={loc}>
@@ -332,7 +333,7 @@ export default function Collections() {
                       className="flex items-center justify-between p-2 rounded-lg hover:bg-brand-accent/5 transition-[color,background-color,border-color,box-shadow,opacity,transform] border border-transparent hover:border-brand-accent/20"
                     >
                       <span className="font-medium text-brand-accent truncate">{loc}</span>
-                      <Badge variant="outline" className="text-xs shrink-0 ml-2">{count} photo{count > 1 ? "s" : ""}</Badge>
+                      <Badge variant="outline" className="text-xs shrink-0 ml-2">{tr("{0} photo{1}", count, count > 1 ? "s" : "")}</Badge>
                     </NavLink>
                   </li>
                 ))}
@@ -348,10 +349,10 @@ export default function Collections() {
           <div>
             <h2 className="text-xl font-semibold text-foreground flex items-center gap-2">
               <Images className="w-5 h-5 text-brand" />
-              Albums
+              {tr("Albums")}
             </h2>
             <p className="text-sm text-muted-foreground mt-0.5">
-              Regroupez vos photos sans les dupliquer. Ajoutez-y des photos depuis la bibliothèque.
+              {tr("Regroupez vos photos sans les dupliquer. Ajoutez-y des photos depuis la bibliothèque.")}
             </p>
           </div>
           <Button
@@ -361,15 +362,15 @@ export default function Collections() {
             onClick={() => setCreateAlbumOpen(true)}
           >
             <FolderPlus className="w-4 h-4" />
-            Nouvel album
+            {tr("Nouvel album")}
           </Button>
         </div>
 
         {valbums.length === 0 ? (
           <div className="card-dark rounded-xl p-12 text-center border border-dashed border-border">
             <FolderOpen className="w-10 h-10 text-muted-foreground mx-auto mb-3" />
-            <p className="text-muted-foreground text-sm">Aucun album créé.</p>
-            <p className="text-muted-foreground text-xs mt-1">Créez un album « Chine », « Papa »… puis ajoutez-y des photos depuis la bibliothèque.</p>
+            <p className="text-muted-foreground text-sm">{tr("Aucun album créé.")}</p>
+            <p className="text-muted-foreground text-xs mt-1">{tr("Créez un album « Chine », « Papa »… puis ajoutez-y des photos depuis la bibliothèque.")}</p>
           </div>
         ) : (
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
@@ -404,11 +405,11 @@ export default function Collections() {
                         <div className="min-w-0 flex-1">
                           <p className="font-semibold text-foreground truncate">{v.name}</p>
                           <p className="text-xs text-muted-foreground mt-0.5">
-                            {v.file_count} photo{v.file_count !== 1 ? 's' : ''}
+                            {tr("{0} photo{1}", v.file_count, v.file_count !== 1 ? 's' : '')}
                           </p>
                           {v.rule && <p className="text-xs text-brand mt-1 line-clamp-2">{describeRule(v.rule)}</p>}
                         </div>
-                        <div className="w-8 h-8 rounded-lg bg-brand/10 flex items-center justify-center shrink-0" title={v.rule ? 'Album intelligent : il se remplit tout seul' : 'Album'}>
+                        <div className="w-8 h-8 rounded-lg bg-brand/10 flex items-center justify-center shrink-0" title={v.rule ? tr("Album intelligent : il se remplit tout seul") : tr("Album")}>
                           {v.rule ? <Sparkles className="w-4 h-4 text-brand" /> : <Images className="w-4 h-4 text-brand" />}
                         </div>
                       </div>
@@ -418,13 +419,13 @@ export default function Collections() {
                         size="sm" variant="ghost" className="h-6 gap-1 text-xs text-muted-foreground hover:text-foreground px-2"
                         onClick={() => startEditValb(v)}
                       >
-                        <Pencil className="w-3 h-3" />Renommer
+                        <Pencil className="w-3 h-3" />{tr("Renommer")}
                       </Button>
                       <Button
                         size="sm" variant="ghost" className="h-6 gap-1 text-xs text-muted-foreground hover:text-destructive px-2"
                         onClick={() => setDeleteValbConfirm(v.id)}
                       >
-                        <Trash2 className="w-3 h-3" />Supprimer
+                        <Trash2 className="w-3 h-3" />{tr("Supprimer")}
                       </Button>
                     </div>
                   </>
@@ -439,15 +440,15 @@ export default function Collections() {
       <Dialog open={!!deleteConfirm} onOpenChange={() => setDeleteConfirm(null)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Supprimer « {deleteConfirm} » ?</DialogTitle>
+            <DialogTitle>{tr("Supprimer « {0} » ?", deleteConfirm)}</DialogTitle>
           </DialogHeader>
           <p className="text-sm text-muted-foreground">
-            Cette personne sera retirée de toutes les photos. Cette action est irréversible.
+            {tr("Cette personne sera retirée de toutes les photos. Cette action est irréversible.")}
           </p>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setDeleteConfirm(null)}>Annuler</Button>
+            <Button variant="outline" onClick={() => setDeleteConfirm(null)}>{tr("Annuler")}</Button>
             <Button variant="destructive" onClick={() => deleteConfirm && confirmDelete(deleteConfirm)}>
-              Supprimer
+              {tr("Supprimer")}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -457,12 +458,12 @@ export default function Collections() {
       <Dialog open={createAlbumOpen} onOpenChange={setCreateAlbumOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Créer un album</DialogTitle>
+            <DialogTitle>{tr("Créer un album")}</DialogTitle>
           </DialogHeader>
           <div className="space-y-3">
-            <p className="text-sm text-muted-foreground">Donnez un nom à votre album (ex : « Chine », « Papa », « Été 2023 »).</p>
+            <p className="text-sm text-muted-foreground">{tr("Donnez un nom à votre album (ex : « Chine », « Papa », « Été 2023 »).")}</p>
             <Input
-              placeholder="Nom de l'album…"
+              placeholder={tr("Nom de l'album…")}
               value={newAlbumName}
               onChange={e => setNewAlbumName(e.target.value)}
               onKeyDown={e => { if (e.key === 'Enter') handleCreateAlbum(); }}
@@ -470,8 +471,8 @@ export default function Collections() {
             />
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => { setCreateAlbumOpen(false); setNewAlbumName(''); }}>Annuler</Button>
-            <Button onClick={handleCreateAlbum} disabled={!newAlbumName.trim()}>Créer</Button>
+            <Button variant="outline" onClick={() => { setCreateAlbumOpen(false); setNewAlbumName(''); }}>{tr("Annuler")}</Button>
+            <Button onClick={handleCreateAlbum} disabled={!newAlbumName.trim()}>{tr("Créer")}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -480,15 +481,15 @@ export default function Collections() {
       <Dialog open={!!deleteValbConfirm} onOpenChange={() => setDeleteValbConfirm(null)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Supprimer l'album ?</DialogTitle>
+            <DialogTitle>{tr("Supprimer l'album ?")}</DialogTitle>
           </DialogHeader>
           <p className="text-sm text-muted-foreground">
-            L'album sera supprimé mais les photos resteront dans votre bibliothèque.
+            {tr("L'album sera supprimé mais les photos resteront dans votre bibliothèque.")}
           </p>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setDeleteValbConfirm(null)}>Annuler</Button>
+            <Button variant="outline" onClick={() => setDeleteValbConfirm(null)}>{tr("Annuler")}</Button>
             <Button variant="destructive" onClick={() => deleteValbConfirm && confirmDeleteValb(deleteValbConfirm)}>
-              Supprimer
+              {tr("Supprimer")}
             </Button>
           </DialogFooter>
         </DialogContent>

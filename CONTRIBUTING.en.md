@@ -15,7 +15,7 @@ npm run build          # build the interface
 npm run models:fetch   # face recognition models (optional, see models/README.en.md)
 ```
 
-Node 22 is recommended. The code, comments and interface are written in French; issues and pull requests are welcome in either language.
+Node 22 is recommended. The code and comments are written in French; the interface is in French and English. Any text shown on screen is written as `tr("texte français")` and its translation goes in [`locales/en.json`](locales/en.json): a test fails if one is missing. Issues and pull requests are welcome in either language.
 
 ## Building an installer locally
 
