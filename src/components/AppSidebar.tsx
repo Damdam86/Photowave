@@ -15,7 +15,7 @@ import {
   Link,
   Users,
   ScanFace,
-  Printer,
+  Printer, Coffee
 } from "lucide-react";
 
 const navGroups = [
@@ -129,7 +129,13 @@ export function AppSidebar() {
       </nav>
 
       {/* Footer */}
-      <div className="px-4 py-3 border-t border-sidebar-border">
+      <div className="px-3 py-3 border-t border-sidebar-border space-y-2">
+        {window.electronAPI && (
+          <button type="button" onClick={() => window.electronAPI!.invoke("app:open-support")} title={tr("Ouvre la page des dons dans votre navigateur")}
+                  className="flex w-full items-center gap-3 px-3 py-1.5 rounded-md text-xs font-medium text-sidebar-foreground hover:text-sidebar-accent-foreground hover:bg-sidebar-accent transition-colors duration-150">
+            <Coffee className="h-4 w-4 flex-shrink-0" />{tr("Soutenir le projet")}
+          </button>
+        )}
         <p className="text-[10px] text-center" style={{ color: "hsl(var(--sidebar-foreground) / 0.6)" }}>{tr("PhotoWave Nexus v")}{__APP_VERSION__}</p>
       </div>
     </aside>

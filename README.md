@@ -88,7 +88,7 @@ Electron, React, TypeScript, Tailwind et SQLite. Tout est expliqué dans [CONTRI
 
 ## Financement
 
-Le logiciel est gratuit et complet. Il sera financé par [GeneArt](docs/GENEART_BRIDGE.md), un service facultatif et séparé d'impression d'affiches généalogiques (à venir).
+Le logiciel est gratuit et complet. Il sera financé par [GeneArt](docs/GENEART_BRIDGE.md), un service facultatif et séparé d'impression d'affiches généalogiques (à venir), et par vos [dons](https://photowave-nexus-app.lovable.app/soutenir), libres et facultatifs.
 
 ## Licence
 

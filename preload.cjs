@@ -10,7 +10,7 @@ const INVOKE = new Set([
   'tags:list', 'tags:rename', 'tags:delete',
   'valbums:list', 'valbums:create', 'valbums:rename', 'valbums:delete',
   'valbums:add-files', 'valbums:remove-files', 'valbums:get-files',
-  'db:stats', 'select-files-for-import',
+  'db:stats', 'app:open-support', 'select-files-for-import',
   'pg:persons:list', 'pg:persons:create',
   'pg:life-events:list', 'pg:life-events:create',
   'pg:media:list-with-links', 'pg:media:link-person',

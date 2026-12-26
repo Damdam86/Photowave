@@ -23,6 +23,9 @@ const createGeneArtService = require('./geneart/service.cjs');
 const { sanitizeBaseName, applyRenamePattern, uniquePathInDir, toIdList } = require('./fsSafe.cjs');
 const isDev = process.env.NODE_ENV === 'development';
 const SMOKE = process.argv.includes('--smoke-test');   // vérification automatique d'un installeur (CI)
+// Page « Soutenir » du site : c'est elle qui mène au service de dons, pour pouvoir en changer sans republier l'application.
+const SUPPORT_URL = { fr: 'https://photowave-nexus-app.lovable.app/soutenir', en: 'https://photowave-nexus-app.lovable.app/en/support' };
+const openSupport = () => shell.openExternal(SUPPORT_URL[getLang()] || SUPPORT_URL.fr);
 const ISSUES_URL = 'https://github.com/Damdam86/Photowave/issues/new';
 
 process.env.PHOTOBRIDGE_USER_DATA = app.getPath('userData');
@@ -1238,6 +1241,7 @@ ipcMain.handle('ai:consent', safe((input) => {
   if (i.remember) db.gen.meta.set(`ai_consent_${i.provider}`, '1'); else db.gen.meta.del(`ai_consent_${i.provider}`);
   return aiStatus();
 }, NO_DB));
+ipcMain.handle('app:open-support', async () => { await openSupport(); return { success: true }; });
 ipcMain.handle('ai:open-page', async (ev, input) => {
   // Seules les pages d'aide des quatre fournisseurs (création de clé, confidentialité) peuvent être ouvertes.
   const i = obj(input);
@@ -1590,6 +1594,7 @@ const menuTemplate = [
       { label: tr("Ouvrir le dossier de données"), click: () => shell.openPath(app.getPath('userData')) },
       { type: 'separator' },
       { label: tr("Signaler un problème…"), click: () => shell.openExternal(ISSUES_URL) },
+      { label: tr("Soutenir le projet…"), click: () => openSupport() },
     ],
   },
 ];

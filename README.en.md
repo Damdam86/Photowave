@@ -90,7 +90,7 @@ Electron, React, TypeScript, Tailwind and SQLite. Everything is explained in [CO
 
 ## Funding
 
-The app is free and complete. It will be funded by [GeneArt](docs/en/GENEART_BRIDGE.md), a separate and optional service that prints genealogy posters (coming soon).
+The app is free and complete. It will be funded by [GeneArt](docs/en/GENEART_BRIDGE.md), a separate and optional service that prints genealogy posters (coming soon), and by your [donations](https://photowave-nexus-app.lovable.app/en/support), entirely optional.
 
 ## License
 
