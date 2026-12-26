@@ -154,6 +154,7 @@ function moveSidecar(oldImage, newImage, style = 'adobe') {
   if (from === to || !fs.existsSync(from) || fs.existsSync(to)) return false;
   const info = parseSidecar(fs.readFileSync(from, 'utf8'));
   if (!info.managed) return false;
+  if (info.source && info.source !== path.basename(oldImage)) return false;   // fiche d'une autre photo de même nom (RAW + JPEG)
   const moved = info.source ? fs.readFileSync(from, 'utf8').replace(/photowave:Source="[^"]*"/, `photowave:Source="${esc(path.basename(newImage))}"`) : null;
   if (moved) { writeAtomic(to, moved); fs.unlinkSync(from); } else fs.renameSync(from, to);
   return true;

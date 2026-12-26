@@ -17,7 +17,7 @@ beforeEach(() => {
 });
 
 describe("documents joints", () => {
-  it("migration v10 appliquée", () => { expect(LATEST).toBe(10); });
+  it("migration v10 appliquée", () => { expect(LATEST).toBeGreaterThanOrEqual(10); });
   it("joint des fichiers courants, refuse exécutables, relatifs et fichiers absents", () => {
     const p = gen.createPerson({ name: "Marie Dupont" });
     const pdf = path.join(dir, "acte.pdf"), exe = path.join(dir, "virus.exe"), sh = path.join(dir, "x.sh");

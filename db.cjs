@@ -110,6 +110,9 @@ if (migration.applied.length) console.log('🗄️ DB: migrations appliquées', 
 const gen = createGenealogy(db);
 const history = require('./history.cjs').install(db);   // historique + annulation (déclencheurs sur les tables de la généalogie)
 const sidecars = require('./sidecarSync.cjs')(db, gen);
+const renamer = require('./photoRename.cjs').createRenamer(db);
+try { const n = renamer.recover(); if (n) console.log(`✏️ ${n} renommage(s) interrompu(s) terminé(s)`); }
+catch (err) { console.warn('Reprise des renommages ignorée :', err.message); }
 const hasher = require('./hashing.cjs').createHasher(db);
 const faces = require('./faces/faceStore.cjs')(db, gen, { modelId: require('./faces/faceModels.cjs').MODEL_ID });
 // Une seule fois : retire les cadres en double (dessiné à la main + reconnu) laissés par les versions précédentes.
@@ -252,12 +255,12 @@ function listFiles(albumId, { offset = 0, limit = 50, sort = 'taken_date', filte
     conditions.push("NOT EXISTS (SELECT 1 FROM media_people nm WHERE nm.file_id = f.id AND nm.status = 'confirmed')");
   }
   if (filter.query) {
-    // Nom, commentaire, lieu, mot-clé ou personne identifiée.
-    conditions.push(`(f.name LIKE ? OR f.comments LIKE ? OR f.location LIKE ?
+    // Nom (actuel ou d'origine), commentaire, lieu, mot-clé ou personne identifiée.
+    conditions.push(`(f.name LIKE ? OR f.original_name LIKE ? OR f.comments LIKE ? OR f.location LIKE ?
       OR EXISTS (SELECT 1 FROM afile_tags qx JOIN atags qt ON qt.id = qx.tag_id WHERE qx.file_id = f.id AND qt.name LIKE ?)
       OR EXISTS (SELECT 1 FROM media_people qm JOIN people qp ON qp.id = qm.person_id WHERE qm.file_id = f.id AND qm.status = 'confirmed' AND qp.name LIKE ?))`);
     const q = `%${filter.query}%`;
-    params.push(q, q, q, q, q);
+    params.push(q, q, q, q, q, q);
   }
   if (filter.camera) { conditions.push("(COALESCE(f.e_make, '') || ' ' || COALESCE(f.e_model, '')) = ?"); params.push(filter.camera); }
   if (filter.location) { conditions.push('f.location LIKE ?'); params.push(`%${filter.location}%`); }
@@ -359,10 +362,10 @@ function getFileById(fileId) {
 }
 
 /** Date saisie par l'utilisateur (millisecondes) pour des photos scannées ou sans date fiable. */
-function setTakenDate(fileIds, ms) {
+function setTakenDate(fileIds, ms, text = null) {
   if (!Number.isFinite(ms)) throw new Error(tr("Date invalide"));
-  const up = db.prepare("UPDATE afiles SET taken_date = ?, date_source = 'user' WHERE id = ?");
-  db.transaction(() => fileIds.forEach((id) => up.run(ms, id)))();
+  const up = db.prepare("UPDATE afiles SET taken_date = ?, date_text = ?, date_source = 'user' WHERE id = ?");
+  db.transaction(() => fileIds.forEach((id) => up.run(ms, text, id)))();
   return fileIds.length;
 }
 
@@ -714,6 +717,7 @@ module.exports = {
   getStats, listTags, renameTag, deleteTag,
   resetDatabase, backupTo,
   sidecars, // synchronisation avec les fichiers XMP
+  renamer, // renommage des photos (aperçu, journal, annulation)
   hasher, // empreintes SHA-256 et doublons
   faces, // reconnaissance faciale locale (visages, regroupements, suggestions)
   sqlite: db, // poignée SQLite brute (modules qui exécutent leurs propres requêtes)

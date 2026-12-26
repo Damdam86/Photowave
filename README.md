@@ -36,7 +36,8 @@ Le projet est jeune (version 0.x). Gardez une sauvegarde de vos données importa
 ## Ce qu'il fait
 
 **Photos**
-- Lit vos dossiers sans copier ni modifier les originaux
+- Lit vos dossiers sans les copier ; vos fichiers ne changent jamais sans votre accord
+- Renommage d'après la date, l'occasion, le lieu et les personnes, avec aperçu et annulation
 - Dates, lieux, mots-clés, notes, albums classiques et albums qui se remplissent seuls
 - Recherche, chronologie, carte, doublons exacts
 - Reconnaissance de visages facultative, calculée sur votre ordinateur : le logiciel propose, vous validez

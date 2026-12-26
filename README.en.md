@@ -38,7 +38,8 @@ The project is young (version 0.x). Keep a backup of any data that matters to yo
 ## What it does
 
 **Photos**
-- Reads your folders without copying or changing the originals
+- Reads your folders without copying them; your files never change without your agreement
+- Renaming from the date, occasion, place and people, with a preview and undo
 - Dates, places, tags, ratings, ordinary albums and albums that fill themselves
 - Search, timeline, map, exact duplicates
 - Optional face recognition, computed on your computer: the app suggests, you confirm

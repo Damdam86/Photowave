@@ -362,9 +362,17 @@ ipcMain.handle('files:facets', (event, albumId) => (db ? db.filterFacets(albumId
 ipcMain.handle('files:set-date', (event, { fileIds, date }) => {
   try {
     if (!Array.isArray(fileIds) || !fileIds.length || fileIds.length > 20000 || !fileIds.every(Number.isInteger)) throw new Error(tr("Liste de photos invalide"));
-    const ms = typeof date === 'number' ? date : Date.parse(String(date));
+    // « 1941 », « vers 1950 », « été 1962 » : le texte est gardé, l'instant ne sert qu'à trier.
+    let ms = date, text = null;
+    if (typeof date !== 'number') {
+      const p = require('./fuzzyDate.cjs').parseDate(String(date).slice(0, 80));
+      const n = p.from ?? p.to;
+      if (!n) throw new Error(tr("Date non comprise. Exemples : 1941, vers 1950, juin 1962, 12/06/1987"));
+      ms = new Date(Math.floor(n / 10000), (Math.floor(n / 100) % 100) - 1, n % 100, 12).getTime();
+      if (p.kind !== 'exact') text = p.text;
+    }
     if (!Number.isFinite(ms) || ms < Date.UTC(1800, 0, 1) || ms > Date.now() + 86400000) throw new Error(tr("Date invalide"));
-    return { success: true, count: db.setTakenDate(fileIds, ms) };
+    return { success: true, count: db.setTakenDate(fileIds, ms, text) };
   } catch (err) { return { success: false, error: err.message }; }
 });
 
@@ -478,40 +486,54 @@ ipcMain.handle('files:copy-to', (event, { fileIds, destDir } = {}) => {
   }
 });
 
-// Renaming touches the user's originals: names are sanitised, nothing is overwritten.
-ipcMain.handle('files:rename-batch', (event, { fileIds, pattern } = {}) => {
+// Renommage simple par motif : passe par le même journal que le renommage intelligent, donc annulable.
+ipcMain.handle('files:rename-batch', async (event, { fileIds, pattern } = {}) => {
   if (!db) return { success: false };
   try {
     const ids = toIdList(fileIds);
     if (typeof pattern !== 'string' || !pattern.trim()) throw new Error(tr("Motif de renommage invalide"));
-    const files = db.getFilesByIds(ids);
-    let renamed = 0;
-    const errors = [];
-    let counter = 1;
-    for (const f of files) {
-      try {
-        const dir = path.dirname(f.path);
-        const ext = path.extname(f.name);
-        const base = path.basename(f.name, ext);
-        const dateStr = f.taken_date ? new Date(f.taken_date).toISOString().split('T')[0] : 'unknown';
-        const newBase = applyRenamePattern(pattern, {
-          date: dateStr, name: base, counter: String(counter).padStart(4, '0'),
-        });
-        const newPath = uniquePathInDir(dir, newBase, ext, fs.existsSync, f.path);
-        if (newPath !== f.path) {
-          fs.renameSync(f.path, newPath);
-          try { xmp.moveSidecar(f.path, newPath, db.sidecars.getSettings().style); } catch (_) { /* le sidecar est facultatif */ }
-          db.updateFilePath(f.id, path.basename(newPath), newPath);
-        }
-        renamed++;
-        counter++;
-      } catch (err) { errors.push(f.name); }
-    }
-    return { success: true, renamed, errors };
+    const planned = new Set(), moves = [];
+    db.getFilesByIds(ids).forEach((f, i) => {
+      const ext = path.extname(f.name);
+      const newBase = applyRenamePattern(pattern, {
+        date: f.taken_date ? new Date(f.taken_date).toISOString().split('T')[0] : 'unknown', name: path.basename(f.name, ext), counter: String(i + 1).padStart(4, '0'),
+      });
+      const to = uniquePathInDir(path.dirname(f.path), newBase, ext, (p) => fs.existsSync(p) || planned.has(p.toLowerCase()), f.path);
+      if (to !== f.path) { planned.add(to.toLowerCase()); moves.push({ id: f.id, from: f.path, to }); }
+    });
+    const r = await db.renamer.runMoves(moves);
+    return { success: true, renamed: r.renamed, errors: r.errors.map((x) => x.name) };
   } catch (err) {
     return { success: false, error: err.message };
   }
 });
+
+// Renommage d'après la date, l'événement, le lieu et les personnes : aperçu, puis exécution de ce qui a été montré.
+const RENAME_LIST_MAX = 300;   // photos à compléter détaillées dans l'aperçu (les nombres, eux, portent sur tout)
+ipcMain.handle('files:rename-plan', (event, input) => {
+  if (!db) return { success: false };
+  try {
+    const { fileIds, options } = obj(input);
+    const p = db.renamer.plan({ fileIds: fileIds == null ? null : toIdList(fileIds), options });
+    const seen = {};
+    const items = p.items.filter((i) => i.status === 'ready' || (i.status !== 'same' && (seen[i.status] = (seen[i.status] || 0) + 1) <= RENAME_LIST_MAX));
+    return { success: true, ...p, items: items.map(({ base, ...i }) => i) };
+  } catch (err) { return { success: false, error: err.message }; }
+});
+ipcMain.handle('files:rename-apply', async (event, input) => {
+  if (!db) return { success: false };
+  try {
+    const { items, options } = obj(input);
+    if (!Array.isArray(items) || !items.length) throw new Error(tr("Liste de photos invalide"));
+    toIdList(items.map((i) => i && i.id));
+    return { success: true, ...(await db.renamer.apply({ items, options })) };
+  } catch (err) { return { success: false, error: err.message }; }
+});
+ipcMain.handle('files:rename-undo', async (event, batch) => {
+  if (!db) return { success: false };
+  try { return { success: true, ...(await db.renamer.undo(batch)) }; } catch (err) { return { success: false, error: err.message }; }
+});
+ipcMain.handle('files:rename-history', () => (db ? db.renamer.history() : []));
 
 ipcMain.handle('valbums:list', () => { if (!db) return []; return db.listValbums(); });
 ipcMain.handle('valbums:create', (e, input) => { try { const i = typeof input === 'string' ? { name: input } : obj(input); return db.createValb(String(i.name || ''), i.rule || null); } catch (err) { return { error: err.message }; } });

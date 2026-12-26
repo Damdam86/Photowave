@@ -7,10 +7,11 @@ import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Progress } from "@/components/ui/progress";
 import { toast } from "sonner";
 import TagsInput from "@/components/TagsInput";
+import { RenamePanel } from "@/components/RenamePanel";
+import { useLocation, useSearchParams } from "react-router-dom";
 import {
   Tag, Users, MapPin, Star, CheckSquare, Square, Search,
   FolderOpen, FileText, Image as ImageIcon, Wrench,
@@ -19,7 +20,10 @@ import {
 export default function Tools() {
   const [files, setFiles] = useState<LibraryFile[]>([]);
   const [persons, setPersons] = useState<Person[]>([]);
-  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+  // Depuis la photothèque : « Renommer… » arrive ici avec les photos déjà choisies.
+  const { state } = useLocation();
+  const [params] = useSearchParams();
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(() => new Set((state as { ids?: number[] } | null)?.ids ?? []));
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [processing, setProcessing] = useState(false);
@@ -32,9 +36,6 @@ export default function Tools() {
   const [batchLocation, setBatchLocation] = useState("");
   const [batchRating, setBatchRating] = useState(0);
   const [metaMode, setMetaMode] = useState<"add" | "replace">("add");
-
-  // Rename
-  const [renamePattern, setRenamePattern] = useState("{date}_{name}");
 
   // Export
   const [destDir, setDestDir] = useState("");
@@ -125,20 +126,6 @@ export default function Tools() {
     } finally { setProcessing(false); }
   };
 
-  // ── Rename ─────────────────────────────────────────────────────────────────
-  const handleRename = async () => {
-    if (!selectedIds.size) { toast.error(tr("Aucune photo sélectionnée")); return; }
-    setProcessing(true);
-    try {
-      const res = await api.renameFiles(selectedFileIds, renamePattern);
-      if (res.success) {
-        toast.success(tr("{0} fichier(s) renommé(s)", res.renamed));
-        if (res.errors.length) toast.warning(tr("{0} erreur(s)", res.errors.length));
-        loadData();
-      }
-    } finally { setProcessing(false); }
-  };
-
   const addBatchPerson = (val: string) => {
     const v = val.trim();
     if (v && !batchPeople.includes(v)) setBatchPeople(p => [...p, v]);
@@ -197,7 +184,7 @@ export default function Tools() {
           <p className="text-muted-foreground mt-1">{tr("Métadonnées, export et renommage en lot.")}</p>
         </div>
 
-        <Tabs defaultValue="metadata">
+        <Tabs defaultValue={params.get("tab") === "rename" ? "rename" : "metadata"}>
           <TabsList className="mb-6">
             <TabsTrigger value="metadata" className="gap-2"><Tag className="h-4 w-4" />{tr("Métadonnées")}</TabsTrigger>
             <TabsTrigger value="export" className="gap-2"><FolderOpen className="h-4 w-4" />{tr("Exporter")}</TabsTrigger>
@@ -303,35 +290,7 @@ export default function Tools() {
 
           {/* Rename tab */}
           <TabsContent value="rename">
-            <div className="card-dark rounded-xl p-6 space-y-6 max-w-xl">
-              <div>
-                <h2 className="text-base font-semibold mb-1">{tr("Renommer les fichiers")}</h2>
-                <p className="text-sm text-muted-foreground">{tr("Renomme les fichiers sur disque selon un motif.")}</p>
-              </div>
-              <div className="space-y-2">
-                <Label>{tr("Motif de nommage")}</Label>
-                <Select value={renamePattern} onValueChange={setRenamePattern}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="{date}_{name}">{tr("2024-01-15_IMG_001.jpg")}</SelectItem>
-                    <SelectItem value="{date}_{counter}">{tr("2024-01-15_0001.jpg")}</SelectItem>
-                    <SelectItem value="Photo_{date}_{counter}">{tr("Photo_2024-01-15_0001.jpg")}</SelectItem>
-                    <SelectItem value="{name}_{counter}">{tr("IMG_001_0001.jpg")}</SelectItem>
-                  </SelectContent>
-                </Select>
-                <p className="text-xs text-muted-foreground">
-                  {tr("Variables :")}{" "}<code className="bg-muted px-1 rounded">{tr("{date}")}</code>{" "}{tr("date de prise,")}{" "}
-                  <code className="bg-muted px-1 rounded">{tr("{name}")}</code>{" "}{tr("nom original,")}{" "}
-                  <code className="bg-muted px-1 rounded">{tr("{counter}")}</code>{" "}{tr("numéro séquentiel")}
-                </p>
-              </div>
-              <div className="p-3 rounded-lg border border-amber-500/30 bg-amber-500/10 text-sm text-foreground">
-                {tr("⚠️ Cette opération renomme les fichiers physiques sur disque. Difficilement réversible.")}
-              </div>
-              <Button variant="destructive" className="w-full" onClick={handleRename} disabled={processing || !selectedIds.size}>
-                {processing ? tr("Renommage…") : tr("Renommer {0} fichier{1}", selectedIds.size, selectedIds.size !== 1 ? "s" : "")}
-              </Button>
-            </div>
+            <RenamePanel selectedIds={selectedFileIds} onSelect={ids => setSelectedIds(new Set(ids))} onDone={loadData} />
           </TabsContent>
         </Tabs>
       </div>

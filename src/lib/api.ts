@@ -41,9 +41,25 @@ export interface LibraryFile {
   tags: string[];
   people: string[];
   face_tags?: FaceTag[];
+  /** Date telle que saisie quand elle est partielle ou approximative (« vers 1941 »). */
+  date_text?: string | null;
+  /** Nom d'origine d'une photo renommée par PhotoWave. */
+  original_name?: string | null;
   /** 'exif' | 'file' (date devinée d'après le fichier) | 'user' (saisie) | null (inconnu). */
   date_source?: string | null;
 }
+
+export type RenamePiece = 'date' | 'event' | 'place' | 'people' | 'original';
+export interface RenameOptions { pieces: RenamePiece[]; style: 'spaces' | 'compact'; firstGivenOnly: boolean }
+export interface RenameItem {
+  id: number; from: string; to: string | null; dir: string;
+  status: 'ready' | 'incomplete' | 'blocked'; missing: ('date' | 'date-doubt' | 'subject')[]; reason: string | null;
+}
+export interface RenamePlan {
+  success: boolean; error?: string; items: RenameItem[]; cloud: string[];
+  counts: { total: number; ready: number; same: number; incomplete: number; blocked: number };
+}
+export interface RenameBatch { batch: string; ts: number; total: number; active: number; from: string; to: string }
 
 export interface Person {
   id: string; // UUID
@@ -341,6 +357,11 @@ export const api = {
 
   renameFiles: (fileIds: number[], pattern: string): Promise<{ success: boolean; renamed: number; errors: string[] }> =>
     inv('files:rename-batch', { fileIds, pattern }),
+  renamePlan: (fileIds: number[] | null, options: RenameOptions): Promise<RenamePlan> => inv('files:rename-plan', { fileIds, options }),
+  renameApply: (items: { id: number; to: string }[], options: RenameOptions): Promise<{ success: boolean; error?: string; batch: string; renamed: number; errors: { name: string; error: string }[] }> =>
+    inv('files:rename-apply', { items, options }),
+  renameUndo: (batch: string): Promise<{ success: boolean; error?: string; restored: number; errors: { name: string; error: string }[] }> => inv('files:rename-undo', batch),
+  renameHistory: (): Promise<RenameBatch[]> => inv('files:rename-history'),
 
   // Persons
   listPersons: (): Promise<Person[]> => inv('persons:list'),

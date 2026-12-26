@@ -406,6 +406,26 @@ function v10(db) {
   return {};
 }
 
+/** v11 : renommage des photos (journal annulable, nom d'origine) et dates approximatives (« vers 1941 »). */
+function v11(db) {
+  const cols = columnsOf(db, 'afiles');
+  if (!cols.has('original_name')) db.exec('ALTER TABLE afiles ADD COLUMN original_name TEXT');   // NULL : jamais renommée
+  if (!cols.has('date_text')) db.exec('ALTER TABLE afiles ADD COLUMN date_text TEXT');           // date telle que saisie
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS rename_log (
+      id       INTEGER PRIMARY KEY AUTOINCREMENT,
+      batch    TEXT NOT NULL,
+      file_id  INTEGER,                    -- indicatif : le journal survit au retrait d'un dossier
+      old_path TEXT NOT NULL,
+      new_path TEXT NOT NULL,
+      status   TEXT NOT NULL CHECK (status IN ('pending','done','undone')),
+      ts       INTEGER NOT NULL DEFAULT (unixepoch())
+    );
+    CREATE INDEX IF NOT EXISTS idx_rename_log_batch ON rename_log(batch);
+  `);
+  return {};
+}
+
 const MIGRATIONS = [
   { version: 2, name: 'modele-genealogique-unifie', up: v2 },
   { version: 3, name: 'empreintes-photos-et-imports', up: v3 },
@@ -416,6 +436,7 @@ const MIGRATIONS = [
   { version: 8, name: 'sources-et-citations', up: v8 },
   { version: 9, name: 'evenements-partages-recherches', up: v9 },
   { version: 10, name: 'documents-joints', up: v10 },
+  { version: 11, name: 'renommage-des-photos', up: v11 },
 ];
 const LATEST = MIGRATIONS[MIGRATIONS.length - 1].version;
 

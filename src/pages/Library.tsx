@@ -15,7 +15,7 @@ import { PhotoThumb, getThumb, forgetThumb } from "@/components/PhotoThumb";
 import { toast } from "sonner";
 import {
   FolderOpen, RefreshCw, Star, Tag, Users, MapPin, X, Sparkles, Plus, Grid3X3, Grid2X2, Rows3,
-  ZoomIn, ZoomOut, Maximize, Play, Pause, RotateCcw, RotateCw, CalendarClock, ChevronLeft, ChevronRight, Wand2, AlertTriangle, PartyPopper, ScanFace,
+  ZoomIn, ZoomOut, Maximize, Play, Pause, RotateCcw, RotateCw, CalendarClock, FilePen, ChevronLeft, ChevronRight, Wand2, AlertTriangle, PartyPopper, ScanFace,
 } from "lucide-react";
 import { api, Album, LibraryFile, FileMetadata, FaceTag, VirtualAlbum, SmartRule, Facets, PersonOnFile, LifeEventInfo, Person } from "@/lib/api";
 import { describeRule } from "@/lib/smartRule";
@@ -423,9 +423,9 @@ export default function Library() {
   const applyDate = async () => {
     const ids = previewItem && selectedIds.size === 0 ? [previewItem.id] : Array.from(selectedIds);
     if (!dateValue || !ids.length) return;
-    const res = await api.setFilesDate(ids, new Date(`${dateValue}T12:00:00`).getTime());
+    const res = await api.setFilesDate(ids, dateValue.trim());
     if (!res.success) { toast.error(res.error || tr("Date invalide")); return; }
-    toast.success(tr("{0} photo{1} datée{2} du {3}", res.count, (res.count ?? 0) > 1 ? 's' : '', (res.count ?? 0) > 1 ? 's' : '', new Date(`${dateValue}T12:00:00`).toLocaleDateString(LOCALE)));
+    toast.success(tr("{0} photo{1} datée{2} : {3}", res.count, (res.count ?? 0) > 1 ? 's' : '', (res.count ?? 0) > 1 ? 's' : '', dateValue.trim()));
     setDateOpen(false);
     setSelectedIds(new Set());
     setReloadTick(t => t + 1);
@@ -823,7 +823,7 @@ export default function Library() {
                 <div className="p-2">
                   <p className="text-xs font-medium truncate">{file.name}</p>
                   {file.taken_date && (
-                    <p className="text-xs text-muted-foreground">{new Date(file.taken_date).toLocaleDateString(LOCALE)}</p>
+                    <p className="text-xs text-muted-foreground">{file.date_text || new Date(file.taken_date).toLocaleDateString(LOCALE)}</p>
                   )}
                 </div>
               </Card>
@@ -879,6 +879,9 @@ export default function Library() {
             <Button size="sm" variant="ghost" className="h-8 gap-1" onClick={() => { setDateValue(''); setDateOpen(true); }}>
               <CalendarClock className="w-4 h-4" />{tr("Dater…")}
             </Button>
+            <Button size="sm" variant="ghost" className="h-8 gap-1" onClick={() => navigate('/tools?tab=rename', { state: { ids: Array.from(selectedIds) } })}>
+              <FilePen className="w-4 h-4" />{tr("Renommer…")}
+            </Button>
             <Button size="sm" variant="ghost" className="h-8 gap-1 text-muted-foreground" onClick={() => setSelectedIds(new Set())}>
               <X className="w-3.5 h-3.5" />{tr("Désélectionner")}
             </Button>
@@ -890,12 +893,13 @@ export default function Library() {
           <DialogContent>
             <DialogHeader><DialogTitle>{tr("Dater {0}", selectedIds.size > 1 ? tr("ces {0} photos", selectedIds.size) : tr("cette photo"))}</DialogTitle></DialogHeader>
             <DialogDescription>
-              {tr("Pour des photos scannées ou sans date de prise de vue. Un jour approximatif suffit (le 1ᵉʳ juillet pour « l'été 1962 »). Cette date ne sera pas écrasée par un nouveau scan.")}
+              {tr("Pour des photos scannées ou sans date de prise de vue. Écrivez ce que vous savez : une année suffit. Cette date ne sera pas écrasée par un nouveau scan.")}
             </DialogDescription>
-            <Input type="date" value={dateValue} max={new Date().toISOString().slice(0, 10)} onChange={e => setDateValue(e.target.value)} autoFocus aria-label={tr("Date de prise de vue")} />
+            <Input value={dateValue} onChange={e => setDateValue(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && dateValue.trim()) void applyDate(); }}
+              autoFocus placeholder={tr("1941, vers 1950, juin 1962, 12/06/1987")} aria-label={tr("Date de prise de vue")} />
             <DialogFooter>
               <Button variant="outline" onClick={() => setDateOpen(false)}>{tr("Annuler")}</Button>
-              <Button onClick={applyDate} disabled={!dateValue}>{tr("Appliquer")}</Button>
+              <Button onClick={applyDate} disabled={!dateValue.trim()}>{tr("Appliquer")}</Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>
@@ -1030,15 +1034,16 @@ export default function Library() {
                 <div className="w-96 bg-card border-l border-border overflow-y-auto">
                   <div className="p-6 border-b border-border">
                     <h3 className="text-lg font-bold truncate">{previewItem.name}</h3>
+                    {previewItem.original_name && <p className="text-xs text-muted-foreground truncate">{tr("Nom d'origine : {0}", previewItem.original_name)}</p>}
                     <p className="text-sm text-muted-foreground">
                       {previewItem.file_type.toUpperCase()}
                       {previewItem.width && previewItem.height && ` • ${previewItem.width}×${previewItem.height}`}
                     </p>
                     <div className="flex items-center gap-2 mt-1">
                       {previewItem.taken_date && (
-                        <p className="text-sm text-muted-foreground">{new Date(previewItem.taken_date).toLocaleString(LOCALE)}</p>
+                        <p className="text-sm text-muted-foreground">{previewItem.date_text || new Date(previewItem.taken_date).toLocaleString(LOCALE)}</p>
                       )}
-                      <Button variant="ghost" size="sm" className="h-6 px-2 text-xs gap-1" onClick={() => { setDateValue(previewItem.taken_date ? new Date(previewItem.taken_date).toISOString().slice(0, 10) : ''); setSelectedIds(new Set()); setDateOpen(true); }}>
+                      <Button variant="ghost" size="sm" className="h-6 px-2 text-xs gap-1" onClick={() => { setDateValue(previewItem.date_text || (previewItem.taken_date ? new Date(previewItem.taken_date).toLocaleDateString('fr-FR') : '')); setSelectedIds(new Set()); setDateOpen(true); }}>
                         <CalendarClock className="w-3 h-3" />{tr("Dater")}
                       </Button>
                     </div>

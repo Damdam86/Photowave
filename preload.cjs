@@ -5,7 +5,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 const INVOKE = new Set([
   'library:list', 'library:add', 'library:remove', 'library:rescan',
   'files:list', 'files:get-thumbnail', 'files:get-preview', 'files:count', 'files:facets', 'files:set-date', 'files:rotate', 'files:update-metadata', 'files:bulk-update',
-  'files:export', 'files:copy-to', 'files:rename-batch',
+  'files:export', 'files:copy-to', 'files:rename-batch', 'files:rename-plan', 'files:rename-apply', 'files:rename-undo', 'files:rename-history',
   'persons:list', 'persons:create', 'persons:rename', 'persons:delete', 'persons:update-gender',
   'tags:list', 'tags:rename', 'tags:delete',
   'valbums:list', 'valbums:create', 'valbums:rename', 'valbums:delete',
