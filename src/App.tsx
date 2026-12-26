@@ -35,7 +35,8 @@ function App() {
             >
               <Routes>
                 <Route path="/" element={<Dashboard />} />
-                <Route path="/library" element={<Library />} />
+                <Route path="/library" element={<Library key="photos" />} />
+                <Route path="/acts" element={<Library key="acts" acts />} />
                 <Route path="/collections" element={<Collections />} />
                 <Route path="/family" element={<Family />} />
                 <Route path="/faces" element={<Faces />} />

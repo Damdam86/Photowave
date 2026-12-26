@@ -8,7 +8,7 @@ const APP_FILES = [
   'package.json',
   'dist/**/*',
   'electron.cjs', 'preload.cjs', 'i18n.cjs', 'locales/en.json', 'updater.cjs', 'db.cjs', 'fsSafe.cjs', 'fuzzyDate.cjs', 'migrations.cjs', 'hashing.cjs',
-  'sidecarSync.cjs', 'xmp.cjs', 'photoRename.cjs', 'gedcomImport.cjs', 'genealogy.cjs', 'genealogyTools.cjs', 'genealogySources.cjs', 'genealogyExtras.cjs', 'genealogyAdvanced.cjs', 'genealogyDocuments.cjs', 'history.cjs', 'autoBackup.cjs', 'docx.cjs', 'geocode.cjs', 'book.cjs', 'gazetteer.cjs', 'data/communes.json.gz', 'reports.cjs', 'searchLinks.cjs', 'orientation.cjs', 'calendars.cjs', 'thumbnailCache.cjs',
+  'sidecarSync.cjs', 'xmp.cjs', 'photoRename.cjs', 'acts.cjs', 'gedcomImport.cjs', 'genealogy.cjs', 'genealogyTools.cjs', 'genealogySources.cjs', 'genealogyExtras.cjs', 'genealogyAdvanced.cjs', 'genealogyDocuments.cjs', 'history.cjs', 'autoBackup.cjs', 'docx.cjs', 'geocode.cjs', 'book.cjs', 'gazetteer.cjs', 'data/communes.json.gz', 'reports.cjs', 'searchLinks.cjs', 'orientation.cjs', 'calendars.cjs', 'thumbnailCache.cjs',
   'faces/*.cjs', 'geneart/*.cjs', 'ai/*.cjs',
   'node_modules/**/*',
   // Sources de SQLite (10 Mo) : seul le binaire compilé sert à l'exécution.

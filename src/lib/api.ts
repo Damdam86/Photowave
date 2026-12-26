@@ -43,17 +43,26 @@ export interface LibraryFile {
   face_tags?: FaceTag[];
   /** Date telle que saisie quand elle est partielle ou approximative (« vers 1941 »). */
   date_text?: string | null;
+  /** Présents seulement dans la vue des actes. */
+  act_type?: ActType | null; act_title?: string | null; act_date?: string | null; act_people?: string[];
   /** Nom d'origine d'une photo renommée par PhotoWave. */
   original_name?: string | null;
   /** 'exif' | 'file' (date devinée d'après le fichier) | 'user' (saisie) | null (inconnu). */
   date_source?: string | null;
 }
 
+export type ActType = 'birth' | 'baptism' | 'marriage' | 'contract' | 'death' | 'burial' | 'census' | 'military' | 'family-book' | 'other';
+export interface ActInfo {
+  file_id: number; type: ActType | null; title: string | null; date_text: string | null; place: string | null;
+  people: { id: string; name: string }[]; others: { id: string; name: string; role: string | null }[];
+}
+export type ActView = 'acts' | 'todo' | 'suggest';
+
 export type RenamePiece = 'date' | 'event' | 'place' | 'people' | 'original';
 export interface RenameOptions { pieces: RenamePiece[]; style: 'spaces' | 'compact'; firstGivenOnly: boolean }
 export interface RenameItem {
   id: number; from: string; to: string | null; dir: string;
-  status: 'ready' | 'incomplete' | 'blocked'; missing: ('date' | 'date-doubt' | 'subject')[]; reason: string | null;
+  status: 'ready' | 'incomplete' | 'blocked'; missing: ('date' | 'date-doubt' | 'subject' | 'act-type' | 'act-people')[]; reason: string | null;
 }
 export interface RenamePlan {
   success: boolean; error?: string; items: RenameItem[]; cloud: string[];
@@ -361,6 +370,13 @@ export const api = {
   renameApply: (items: { id: number; to: string }[], options: RenameOptions): Promise<{ success: boolean; error?: string; batch: string; renamed: number; errors: { name: string; error: string }[] }> =>
     inv('files:rename-apply', { items, options }),
   renameUndo: (batch: string): Promise<{ success: boolean; error?: string; restored: number; errors: { name: string; error: string }[] }> => inv('files:rename-undo', batch),
+  actCounts: (): Promise<{ success: boolean; acts: number; todo: number; suggest: number }> => inv('acts:counts'),
+  actGet: (fileId: number): Promise<{ success: boolean; act: ActInfo | null }> => inv('acts:get', fileId),
+  actKnown: (type: ActType, people: string[]): Promise<{ success: boolean; date?: string | null; place?: string | null }> => inv('acts:known', { type, people }),
+  actSetAside: (fileIds: number[]): Promise<{ success: boolean; count: number; error?: string }> => inv('acts:set-aside', fileIds),
+  actRemove: (fileIds: number[]): Promise<{ success: boolean; count: number; error?: string }> => inv('acts:remove', fileIds),
+  actSave: (input: { fileIds: number[]; type: ActType; title: string; date: string; place: string; people: string[]; others: { id: string; role: string }[]; complete: boolean }): Promise<{ success: boolean; saved: number; error?: string }> =>
+    inv('acts:save', input),
   renameHistory: (): Promise<RenameBatch[]> => inv('files:rename-history'),
 
   // Persons

@@ -65,7 +65,7 @@ function createTools(db, gen, { tx }) {
     const rows = db.prepare(`
       SELECT mp.file_id, mp.person_id, f.name AS file_name, f.taken_date, COALESCE(f.date_source, '') AS date_source, f.modified_at
       FROM media_people mp JOIN afiles f ON f.id = mp.file_id
-      WHERE mp.status = 'confirmed' AND f.taken_date IS NOT NULL`).all();
+      WHERE mp.status = 'confirmed' AND f.taken_date IS NOT NULL AND f.id NOT IN (SELECT file_id FROM acts)`).all();
     const seen = new Set();
     for (const r of rows) {
       const p = byId.get(r.person_id); if (!p) continue;
@@ -614,6 +614,8 @@ function createTools(db, gen, { tx }) {
       db.prepare('UPDATE custom_fields SET person_id = ? WHERE person_id = ?').run(keepId, dropId);
       db.prepare('UPDATE research_log SET person_id = ? WHERE person_id = ?').run(keepId, dropId);
       db.prepare("UPDATE citations SET target_id = ? WHERE target_type = 'person' AND target_id = ?").run(keepId, dropId);
+      db.prepare("UPDATE OR IGNORE documents SET target_id = ? WHERE target_type = 'person' AND target_id = ?").run(keepId, dropId);
+      db.prepare('UPDATE OR IGNORE act_people SET person_id = ? WHERE person_id = ?').run(keepId, dropId);
       db.prepare('UPDATE person_names SET person_id = ? WHERE person_id = ?').run(keepId, dropId);
       if (norm(drop.name) !== norm(keep.name)) {
         const s = gen.listNames(keepId).some((n) => norm(`${n.given || ''} ${n.surname || ''}`) === norm(drop.name));
@@ -754,7 +756,7 @@ function createTools(db, gen, { tx }) {
     const p = db.prepare('SELECT id, name, birth_from, birth_to FROM people WHERE id = ?').get(personId);
     if (!p) return { person: null, photos: [] };
     const rows = db.prepare(`SELECT f.id, f.name, f.taken_date, f.date_source, f.modified_at FROM media_people mp JOIN afiles f ON f.id = mp.file_id
-                             WHERE mp.person_id = ? AND mp.status = 'confirmed' AND f.taken_date IS NOT NULL
+                             WHERE f.id NOT IN (SELECT file_id FROM acts) AND mp.person_id = ? AND mp.status = 'confirmed' AND f.taken_date IS NOT NULL
                              ORDER BY f.taken_date, f.id LIMIT ?`).all(personId, limit);
     const photos = rows.map((f) => {
       const reliable = reliableDate({ ...f, date_source: f.date_source ?? (f.taken_date === f.modified_at ? 'file' : 'exif') });

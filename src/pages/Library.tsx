@@ -15,10 +15,12 @@ import { PhotoThumb, getThumb, forgetThumb } from "@/components/PhotoThumb";
 import { toast } from "sonner";
 import {
   FolderOpen, RefreshCw, Star, Tag, Users, MapPin, X, Sparkles, Plus, Grid3X3, Grid2X2, Rows3,
-  ZoomIn, ZoomOut, Maximize, Play, Pause, RotateCcw, RotateCw, CalendarClock, FilePen, ChevronLeft, ChevronRight, Wand2, AlertTriangle, PartyPopper, ScanFace,
+  ZoomIn, ZoomOut, Maximize, Play, Pause, RotateCcw, RotateCw, CalendarClock, FilePen, ScrollText, Undo2, ChevronLeft, ChevronRight, Wand2, AlertTriangle, PartyPopper, ScanFace,
 } from "lucide-react";
-import { api, Album, LibraryFile, FileMetadata, FaceTag, VirtualAlbum, SmartRule, Facets, PersonOnFile, LifeEventInfo, Person } from "@/lib/api";
+import { api, Album, LibraryFile, FileMetadata, FaceTag, VirtualAlbum, SmartRule, Facets, PersonOnFile, LifeEventInfo, Person, ActView } from "@/lib/api";
 import { describeRule } from "@/lib/smartRule";
+import { ActDetails } from "@/components/ActDetails";
+import { actSummary } from "@/lib/acts";
 
 const PAGE_SIZE = 120;
 const SLIDE_MS = 4000;
@@ -35,7 +37,7 @@ interface ScanProgress {
 }
 
 /** Filtres de l'écran → filtres appliqués par la base (sur TOUTE la bibliothèque, pas seulement sur ce qui est affiché). */
-function toServerFilter(f: SearchFilters, extra: { undated?: boolean; noPeople?: boolean; eventId?: string | null }): Record<string, any> {
+function toServerFilter(f: SearchFilters, extra: { undated?: boolean; noPeople?: boolean; eventId?: string | null; acts?: ActView | null }): Record<string, any> {
   const s: Record<string, any> = {};
   if (f.query.trim()) s.query = f.query.trim();
   if (f.rating[0] > 0) s.rating = f.rating[0];
@@ -50,6 +52,7 @@ function toServerFilter(f: SearchFilters, extra: { undated?: boolean; noPeople?:
   if (f.tags?.length) s.tags = f.tags;
   if (extra.undated) s.undated = true;
   if (extra.noPeople) s.noPeople = true;
+  if (extra.acts) s.acts = extra.acts;
   if (extra.eventId) s.eventId = extra.eventId;
   return s;
 }
@@ -78,7 +81,7 @@ const isTyping = (t: EventTarget | null) => {
   return !!el && (['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName) || el.isContentEditable);
 };
 
-export default function Library() {
+export default function Library({ acts = false }: { acts?: boolean }) {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
 
@@ -137,15 +140,20 @@ export default function Library() {
   const [fullscreen, setFullscreen] = useState(false);
   const [playing, setPlaying] = useState(false);
 
+  // Actes et documents : même écran, autre contenu (voir acts.cjs)
+  const [actView, setActView] = useState<ActView>('acts');
+  const [actCounts, setActCounts] = useState({ acts: 0, todo: 0, suggest: 0 });
+  const [actIds, setActIds] = useState<number[]>([]);
+
   // Dialogues
   const [smartOpen, setSmartOpen] = useState(false);
   const [smartName, setSmartName] = useState('');
   const [dateOpen, setDateOpen] = useState(false);
   const [dateValue, setDateValue] = useState('');
 
-  const serverFilter = useMemo(() => toServerFilter(filters, { undated: undatedMode, noPeople: noPeopleMode, eventId }), [filters, undatedMode, noPeopleMode, eventId]);
+  const serverFilter = useMemo(() => toServerFilter(filters, { undated: undatedMode, noPeople: noPeopleMode, eventId, acts: acts ? actView : null }), [filters, undatedMode, noPeopleMode, eventId, acts, actView]);
   const filterKey = JSON.stringify(serverFilter);
-  const allPhotosView = !crossAlbumMode && showAll && albums.length > 1;
+  const allPhotosView = !crossAlbumMode && (acts || (showAll && albums.length > 1));
   const scopeAll = crossAlbumMode || allPhotosView;
   const albumScope = scopeAll ? null : currentAlbumId;
 
@@ -155,6 +163,7 @@ export default function Library() {
     api.getFacets(null).then(setFacets).catch(() => {});
     api.countFiles(null, { undated: true }).then(setUndatedCount).catch(() => {});
     api.listValbums().then(setValbums).catch(() => {});
+    api.actCounts().then(r => { if (r.success) setActCounts(r); }).catch(() => {});
   }, []);
 
   const loadAlbums = async () => {
@@ -166,7 +175,7 @@ export default function Library() {
   };
 
   useEffect(() => {
-    document.title = tr("PhotoWave — Photos");
+    document.title = acts ? tr("PhotoWave — Actes et documents") : tr("PhotoWave — Photos");
     loadAlbums();
 
     window.electronAPI.on('scan:progress', (_event: any, progress: ScanProgress) => {
@@ -432,6 +441,24 @@ export default function Library() {
     refreshSideData();
   };
 
+  const afterActs = () => { setSelectedIds(new Set()); setReloadTick(t => t + 1); refreshSideData(); };
+  const backToPhotos = async (ids: number[]) => {
+    const r = await api.actRemove(ids);
+    if (!r.success) { toast.error(r.error || tr("Erreur")); return; }
+    toast.success(tr("{0} {0|fichier est|fichiers sont} dans vos photos", ids.length));
+    afterActs();
+  };
+  /** Classe tout de suite (un geste suffit pour nettoyer le fil) ; la description vient quand on veut. */
+  const setAside = async (ids: number[]) => {
+    const r = await api.actSetAside(ids);
+    if (!r.success) { toast.error(r.error || tr("Erreur")); return; }
+    toast.success(tr("{0} {0|fichier rangé|fichiers rangés} avec les actes", ids.length), {
+      duration: 8000, action: { label: tr("Décrire…"), onClick: () => setActIds(ids) }, cancel: { label: tr("Annuler##défaire"), onClick: () => { void backToPhotos(ids); } },
+    });
+    closeViewer();
+    afterActs();
+  };
+
   const smartRule = useMemo(() => filtersToRule(filters), [filters]);
   const openSmartDialog = () => {
     setSmartName(smartRule?.tags?.length === 1 ? smartRule.tags[0][0].toUpperCase() + smartRule.tags[0].slice(1)
@@ -611,7 +638,7 @@ export default function Library() {
   }
 
   const gridCols = gridSize === 'small' ? 'grid-cols-6' : gridSize === 'medium' ? 'grid-cols-4' : 'grid-cols-2';
-  const title = currentValbId
+  const title = acts ? tr("Actes et documents") : currentValbId
     ? (currentValb?.name ?? 'Album')
     : eventId ? (eventInfo ? `${eventTitle(eventInfo)}` : tr("Événement"))
     : noPeopleMode ? tr("Photos à identifier")
@@ -626,7 +653,7 @@ export default function Library() {
         {/* En-tête */}
         <div className="flex items-center justify-between gap-4 flex-wrap">
           <div className="flex items-center gap-3">
-            {albums.length > 1 && !crossAlbumMode && (
+            {albums.length > 1 && !crossAlbumMode && !acts && (
               <Select value={allPhotosView ? '_all' : String(currentAlbumId)} onValueChange={v => { if (v === '_all') setShowAll(true); else { setShowAll(false); setCurrentAlbumId(Number(v)); } }}>
                 <SelectTrigger className="w-56">
                   <SelectValue placeholder={tr("Bibliothèque")} />
@@ -657,7 +684,7 @@ export default function Library() {
               {title}
             </h1>
             <p className="text-sm text-muted-foreground">
-              {tr("{0} photo{1}", shownTotal ?? '…', (shownTotal ?? 0) !== 1 ? 's' : '')}
+              {acts ? tr("{0} {0|document|documents}", shownTotal ?? '…') : tr("{0} photo{1}", shownTotal ?? '…', (shownTotal ?? 0) !== 1 ? 's' : '')}
               {currentValb?.rule && <>{" "}{tr("· album intelligent : {0}", describeRule(currentValb.rule))}</>}
               {selectedIds.size > 0 && tr(" • {0} sélectionnée{1}", selectedIds.size, selectedIds.size > 1 ? 's' : '')}
             </p>
@@ -675,7 +702,7 @@ export default function Library() {
           </div>
 
           <div className="flex gap-2 flex-wrap justify-end">
-            {undatedCount > 0 && currentValbId === null && (
+            {undatedCount > 0 && currentValbId === null && !acts && (
               <Button
                 variant={undatedMode ? 'default' : 'outline'} size="sm" className="h-10 gap-1.5"
                 onClick={() => { setUndatedMode(m => !m); setCrossAlbumMode(true); }}
@@ -684,7 +711,7 @@ export default function Library() {
                 <CalendarClock className="w-4 h-4" />{tr("À dater ({0})", undatedCount)}
               </Button>
             )}
-            {smartRule && currentValbId === null && (
+            {smartRule && currentValbId === null && !acts && (
               <Button variant="outline" size="sm" className="h-10 gap-1.5" onClick={openSmartDialog}
                 title={tr("Enregistre ces filtres : l'album se remplira tout seul avec les futures photos qui correspondent")}>
                 <Sparkles className="w-4 h-4" />{tr("Enregistrer en album")}
@@ -747,10 +774,20 @@ export default function Library() {
           availableLocations={facets.locations}
         />
 
+        {acts && (
+          <div className="flex flex-wrap items-center gap-2" role="group" aria-label={tr("Filtrer les actes")}>
+            {([['acts', tr("Tous ({0})", actCounts.acts)], ['todo', tr("À décrire ({0})", actCounts.todo)], ['suggest', tr("Peut-être des actes ({0})", actCounts.suggest)]] as [ActView, string][]).map(([v, label]) => (
+              <Button key={v} size="sm" variant={actView === v ? 'default' : 'outline'} aria-pressed={actView === v} onClick={() => { setSelectedIds(new Set()); setActView(v); }}>{label}</Button>
+            ))}
+            {actView === 'suggest' && <p className="basis-full text-sm text-muted-foreground">{tr("Ces fichiers ressemblent à des actes d'après leur nom, leur dossier ou parce qu'ils sont joints à une fiche. Sélectionnez ceux qui en sont : ils quitteront vos photos.")}</p>}
+          </div>
+        )}
+
         {/* Grille */}
         {displayed.length === 0 && !loading && (
           <div className="card-dark rounded-xl border border-dashed border-border p-12 text-center text-muted-foreground">
-            {undatedMode ? tr("Toutes vos photos ont une date. Bravo !")
+            {acts && !hasActiveFilters ? (actView === 'acts' ? tr("Aucun acte pour l'instant. Dans la bibliothèque, sélectionnez vos actes puis « C'est un acte » : ils viendront ici et quitteront vos photos.") : actView === 'todo' ? tr("Tous vos actes sont décrits.") : tr("Rien ne ressemble à un acte parmi vos photos."))
+              : undatedMode ? tr("Toutes vos photos ont une date. Bravo !")
               : noPeopleMode ? tr("Toutes vos photos ont une personne identifiée. Bravo !")
               : eventId ? tr("Aucune photo n’est encore rattachée à cet événement.")
               : hasActiveFilters ? tr("Aucune photo ne correspond à ces filtres.")
@@ -795,7 +832,7 @@ export default function Library() {
                     {isSelected && <div className="w-2.5 h-2.5 bg-white rounded-full" />}
                   </div>
 
-                  {uncertainDate && (
+                  {uncertainDate && !acts && (
                     <div className="absolute top-2 right-2 rounded-full bg-black/55 p-1 text-white" title={tr("Date incertaine : elle vient du fichier, pas de la prise de vue")}>
                       <CalendarClock className="w-3.5 h-3.5" />
                     </div>
@@ -821,8 +858,10 @@ export default function Library() {
                 </div>
 
                 <div className="p-2">
-                  <p className="text-xs font-medium truncate">{file.name}</p>
-                  {file.taken_date && (
+                  <p className="text-xs font-medium truncate">{(acts && actSummary(file)) || file.name}</p>
+                  {acts ? (
+                    <p className="text-xs text-muted-foreground truncate">{actView === 'suggest' ? '' : file.act_type ? file.act_date || file.name : tr("À décrire")}</p>
+                  ) : file.taken_date && (
                     <p className="text-xs text-muted-foreground">{file.date_text || new Date(file.taken_date).toLocaleDateString(LOCALE)}</p>
                   )}
                 </div>
@@ -839,11 +878,12 @@ export default function Library() {
 
         {/* Barre de sélection */}
         {selectedIds.size > 0 && (
-          <div className="fixed bottom-6 left-1/2 -translate-x-1/2 flex items-center gap-2 px-4 py-2.5 rounded-xl bg-card border border-border shadow-2xl z-50 whitespace-nowrap">
+          <div className="fixed bottom-6 left-[236px] right-4 mx-auto w-fit max-w-[calc(100vw-252px)] flex flex-wrap justify-center items-center gap-2 px-4 py-2.5 rounded-xl bg-card border border-border shadow-2xl z-50 whitespace-nowrap">
             <span className="text-sm font-medium text-foreground">
               {tr("{0} photo{1} sélectionnée{2}", selectedIds.size, selectedIds.size > 1 ? 's' : '', selectedIds.size > 1 ? 's' : '')}
             </span>
             <div className="w-px h-4 bg-border" />
+            {!acts && (
             <Select
               value=""
               onValueChange={async (v) => {
@@ -871,22 +911,44 @@ export default function Library() {
                     ))}
               </SelectContent>
             </Select>
+            )}
             <Button size="sm" variant="ghost" className="h-8 w-8 p-0" title={tr("Tourner à gauche")} aria-label={tr("Tourner à gauche")} onClick={() => rotate(Array.from(selectedIds), -1)}><RotateCcw className="w-4 h-4" /></Button>
             <Button size="sm" variant="ghost" className="h-8 w-8 p-0" title={tr("Tourner à droite")} aria-label={tr("Tourner à droite")} onClick={() => rotate(Array.from(selectedIds), 1)}><RotateCw className="w-4 h-4" /></Button>
-            <Button size="sm" variant="ghost" className="h-8 gap-1" onClick={openEventDialog}>
-              <PartyPopper className="w-4 h-4" />{tr("Événement…")}
-            </Button>
-            <Button size="sm" variant="ghost" className="h-8 gap-1" onClick={() => { setDateValue(''); setDateOpen(true); }}>
-              <CalendarClock className="w-4 h-4" />{tr("Dater…")}
-            </Button>
+            {!acts && (
+              <>
+                <Button size="sm" variant="ghost" className="h-8 gap-1" onClick={openEventDialog}>
+                  <PartyPopper className="w-4 h-4" />{tr("Événement…")}
+                </Button>
+                <Button size="sm" variant="ghost" className="h-8 gap-1" onClick={() => { setDateValue(''); setDateOpen(true); }}>
+                  <CalendarClock className="w-4 h-4" />{tr("Dater…")}
+                </Button>
+              </>
+            )}
+            {(!acts || actView === 'suggest') ? (
+              <Button size="sm" variant="ghost" className="h-8 gap-1" onClick={() => setAside(Array.from(selectedIds))} title={tr("Retire ces fichiers du fil de photos et les range avec les actes")}>
+                <ScrollText className="w-4 h-4" />{tr("C'est un acte")}
+              </Button>
+            ) : (
+              <Button size="sm" variant="ghost" className="h-8 gap-1" onClick={() => setActIds(Array.from(selectedIds))}>
+                <ScrollText className="w-4 h-4" />{tr("Décrire…")}
+              </Button>
+            )}
+            {acts && (
+              <Button size="sm" variant="ghost" className="h-8 gap-1" onClick={() => backToPhotos(Array.from(selectedIds))}>
+                <Undo2 className="w-4 h-4" />{actView === 'suggest' ? tr("Ce sont des photos") : tr("Remettre dans les photos")}
+              </Button>
+            )}
             <Button size="sm" variant="ghost" className="h-8 gap-1" onClick={() => navigate('/tools?tab=rename', { state: { ids: Array.from(selectedIds) } })}>
               <FilePen className="w-4 h-4" />{tr("Renommer…")}
             </Button>
-            <Button size="sm" variant="ghost" className="h-8 gap-1 text-muted-foreground" onClick={() => setSelectedIds(new Set())}>
-              <X className="w-3.5 h-3.5" />{tr("Désélectionner")}
+            <Button size="sm" variant="ghost" className="h-8 w-8 p-0 text-muted-foreground" title={tr("Désélectionner")} aria-label={tr("Désélectionner")} onClick={() => setSelectedIds(new Set())}>
+              <X className="w-4 h-4" />
             </Button>
           </div>
         )}
+
+        <ActDetails fileIds={actIds} open={actIds.length > 0} onOpenChange={o => { if (!o) setActIds([]); }}
+          onSaved={() => { setSelectedIds(new Set()); closeViewer(); setReloadTick(t => t + 1); refreshSideData(); }} />
 
         {/* Dater */}
         <Dialog open={dateOpen} onOpenChange={setDateOpen}>
@@ -1045,6 +1107,9 @@ export default function Library() {
                       )}
                       <Button variant="ghost" size="sm" className="h-6 px-2 text-xs gap-1" onClick={() => { setDateValue(previewItem.date_text || (previewItem.taken_date ? new Date(previewItem.taken_date).toLocaleDateString('fr-FR') : '')); setSelectedIds(new Set()); setDateOpen(true); }}>
                         <CalendarClock className="w-3 h-3" />{tr("Dater")}
+                      </Button>
+                      <Button variant="ghost" size="sm" className="h-6 px-2 text-xs gap-1" onClick={() => (acts && actView !== 'suggest' ? setActIds([previewItem.id]) : void setAside([previewItem.id]))}>
+                        <ScrollText className="w-3 h-3" />{acts && actView !== 'suggest' ? tr("Décrire l'acte") : tr("C'est un acte")}
                       </Button>
                     </div>
                   </div>

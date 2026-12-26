@@ -1,0 +1,153 @@
+// Actes et documents numérisés présents parmi les photos (acte de naissance, registre, livret de famille, capture d'écran d'archives…).
+// Les classer comme actes les retire du fil de photos sans toucher au fichier, les joint à la fiche des personnes citées
+// et leur donne un nom d'acte (voir photoRename.cjs). C'est toujours l'utilisateur qui décide ; PhotoWave se contente de proposer.
+const { tr } = require('./i18n.cjs');
+const { parseDate } = require('./fuzzyDate.cjs');
+
+const actLabels = () => ({
+  birth: tr("Acte de naissance"), baptism: tr("Acte de baptême"), marriage: tr("Acte de mariage"), contract: tr("Contrat de mariage"),
+  death: tr("Acte de décès"), burial: tr("Acte d'inhumation"), census: tr("Recensement"), military: tr("Document militaire"),
+  'family-book': tr("Livret de famille"), other: tr("Autre document"),
+});
+const TWO = new Set(['marriage', 'contract', 'family-book']);
+const clean = (v, max = 120) => { const t = String(v ?? '').trim().slice(0, max); return t || null; };
+
+/** Conditions SQL (alias f) : les photos sans les actes, les actes seulement, ceux à compléter, ou les fichiers qui y ressemblent. */
+const NOT_ACT = 'f.id NOT IN (SELECT file_id FROM acts)';
+const like = (col, words) => words.map((w) => `${col} LIKE '%${w}%'`).join(' OR ');
+// Dossiers à l'intérieur de la photothèque seulement (et le nom du dossier ajouté) : ce qu'il y a au-dessus n'indique rien.
+const INSIDE = "(SELECT al.name || '/' || substr(f.path, length(al.path) + 1) FROM albums al WHERE al.id = f.album_id)";
+const WHERE = {
+  photos: NOT_ACT,
+  all: '1 = 1',
+  acts: 'f.id IN (SELECT file_id FROM acts)',
+  todo: `f.id IN (SELECT a.file_id FROM acts a WHERE a.type IS NULL OR NOT EXISTS (SELECT 1 FROM act_people ap WHERE ap.file_id = a.file_id AND ap.main = 1))`,
+  suggest: `${NOT_ACT} AND f.act_refused = 0 AND (f.path IN (SELECT path FROM documents)
+    OR (NOT EXISTS (SELECT 1 FROM faces x WHERE x.file_id = f.id) AND (${like(INSIDE, ['acte', 'registre', 'recensement', 'etat civil', 'état civil', 'etat_civil', 'etat-civil'])}
+      OR ${like('f.name', ['naissance', 'décès', 'deces', 'matricule', 'livret', 'screenshot', 'capture'])})))`,
+};
+const whereFor = (mode) => WHERE[Object.prototype.hasOwnProperty.call(WHERE, mode) ? mode : 'photos'];
+
+function createActs(db, gen) {
+  const must = (ok, msg) => { if (!ok) throw new Error(msg); };
+  const peopleOf = db.prepare(`SELECT ap.person_id AS id, p.name, ap.main, ap.role FROM act_people ap JOIN people p ON p.id = ap.person_id
+                               WHERE ap.file_id = ? ORDER BY ap.main DESC, ap.position`);
+
+  function get(fileId) {
+    const a = db.prepare('SELECT file_id, type, title, date_text, place FROM acts WHERE file_id = ?').get(fileId);
+    if (!a) return null;
+    const people = peopleOf.all(fileId);
+    return { ...a, people: people.filter((p) => p.main), others: people.filter((p) => !p.main) };
+  }
+
+  /** Date et lieu déjà connus de l'arbre pour ce type d'acte : sert de repli, sans rien recopier. */
+  function known(type, ids) {
+    const [a, b] = ids;
+    const none = { date: null, place: null };
+    if (!a) return none;
+    const event = (types) => db.prepare(`SELECT e.date_text AS date, pl.name AS place FROM events e LEFT JOIN places pl ON pl.id = e.place_id
+      WHERE e.person_id = ? AND e.type IN (${types.map(() => '?').join(',')}) ORDER BY e.date_from IS NULL, e.date_from LIMIT 1`).get(a, ...types) || none;
+    if (type === 'birth' || type === 'death') {
+      return db.prepare(`SELECT p.${type}_date AS date, pl.name AS place FROM people p LEFT JOIN places pl ON pl.id = p.${type}_place_id WHERE p.id = ?`).get(a) || none;
+    }
+    if (type === 'baptism') return event(['baptism', 'christening']);
+    if (type === 'burial') return event(['burial', 'cremation']);
+    if (type === 'marriage' || type === 'contract') {
+      const rows = db.prepare(`SELECT u.start_date AS date, pl.name AS place, u.a_id, u.b_id FROM unions u LEFT JOIN places pl ON pl.id = u.place_id WHERE u.a_id = @a OR u.b_id = @a`).all({ a })
+        .filter((u) => !b || u.a_id === b || u.b_id === b);
+      return rows.length === 1 ? { date: rows[0].date, place: rows[0].place } : none;
+    }
+    return none;
+  }
+
+  /** Complète l'arbre avec ce que dit l'acte, sans jamais remplacer une information existante. */
+  function completeTree(type, ids, date, place) {
+    const [a, b] = ids;
+    if (type === 'birth' || type === 'death') {
+      const have = known(type, [a]);
+      const patch = { ...(date && !have.date ? { [`${type}_date`]: date } : {}), ...(place && !have.place ? { [`${type}_place`]: place } : {}) };
+      if (Object.keys(patch).length) gen.updatePerson(a, patch);
+    } else if (type === 'marriage' && a && b) {
+      const id = gen.addUnion(a, b);
+      const have = known(type, [a, b]);
+      const patch = { ...(date && !have.date ? { start_date: date } : {}), ...(place && !have.place ? { place } : {}) };
+      if (Object.keys(patch).length) gen.updateUnion(id, patch);
+    }
+  }
+
+  function dropDocuments(fileId) {
+    let ids = [];
+    try { ids = JSON.parse(db.prepare('SELECT doc_ids FROM acts WHERE file_id = ?').get(fileId)?.doc_ids || '[]'); } catch { /* rien à retirer */ }
+    for (const id of ids) gen.removeDocument(id);
+  }
+  function refreshTotals() {
+    db.prepare(`UPDATE albums SET total = (SELECT COUNT(*) FROM afiles f WHERE f.album_id = albums.id AND ${NOT_ACT})`).run();
+  }
+
+  /** Met de côté des fichiers parmi les actes. Ceux qui y sont déjà gardent leurs informations. */
+  const setAside = (fileIds) => db.transaction(() => {
+    const ins = db.prepare('INSERT OR IGNORE INTO acts (file_id) SELECT id FROM afiles WHERE id = ?');
+    const n = fileIds.reduce((k, id) => k + ins.run(id).changes, 0);
+    refreshTotals();
+    return n;
+  })();
+
+  /** Décrit un acte (ou plusieurs pages d'un même acte) et le joint à la fiche de chaque personne citée. */
+  function save({ fileIds, type, title, date, place, people = [], others = [], complete = true }) {
+    const labels = actLabels();
+    must(Object.prototype.hasOwnProperty.call(labels, type), tr("Type d'acte inconnu"));
+    const text = clean(date, 80), where = clean(place), name = type === 'other' ? clean(title, 60) : null;
+    if (text) must(parseDate(text).from != null || parseDate(text).to != null, tr("Date non comprise. Exemples : 1941, vers 1950, juin 1962, 12/06/1987"));
+    const mains = [...new Set(people)].slice(0, TWO.has(type) ? 2 : 1);
+    const cited = others.filter((o, i, all) => o && o.id && !mains.includes(o.id) && all.findIndex((x) => x.id === o.id) === i).slice(0, 30);
+    for (const id of [...mains, ...cited.map((o) => o.id)]) must(db.prepare('SELECT 1 FROM people WHERE id = ?').get(id), tr("Personne introuvable"));
+    const label = name || labels[type];
+    return db.transaction(() => {
+      if (complete) completeTree(type, mains, text, where);
+      let saved = 0;
+      for (const fileId of fileIds) {
+        const file = db.prepare('SELECT path FROM afiles WHERE id = ?').get(fileId);
+        if (!file) continue;
+        dropDocuments(fileId);
+        const docs = [];
+        const attach = (personId, l) => {
+          try {
+            const [id] = gen.addDocuments('person', personId, [file.path]).added;
+            if (id) { db.prepare('UPDATE documents SET label = ? WHERE id = ?').run(l, id); docs.push(id); }
+          } catch { /* fiche déjà pleine : l'acte reste classé */ }
+        };
+        mains.forEach((id) => attach(id, label));
+        cited.forEach((o) => attach(o.id, `${label} (${clean(o.role, 40) || tr("cité")})`));
+        db.prepare(`INSERT INTO acts (file_id, type, title, date_text, place, doc_ids) VALUES (@f, @type, @name, @text, @where, @docs)
+          ON CONFLICT(file_id) DO UPDATE SET type = @type, title = @name, date_text = @text, place = @where, doc_ids = @docs`)
+          .run({ f: fileId, type, name, text, where, docs: JSON.stringify(docs) });
+        db.prepare('DELETE FROM act_people WHERE file_id = ?').run(fileId);
+        const ins = db.prepare('INSERT INTO act_people (file_id, person_id, main, role, position) VALUES (?,?,?,?,?)');
+        mains.forEach((id, i) => ins.run(fileId, id, 1, null, i));
+        cited.forEach((o, i) => ins.run(fileId, o.id, 0, clean(o.role, 40), i));
+        saved += 1;
+      }
+      refreshTotals();
+      return { saved };
+    })();
+  }
+
+  /** Remet des fichiers dans les photos ; les pièces jointes créées par le classement sont retirées (jamais le fichier). */
+  const remove = (fileIds) => db.transaction(() => {
+    let n = 0;
+    for (const id of fileIds) {
+      dropDocuments(id);
+      n += db.prepare('DELETE FROM acts WHERE file_id = ?').run(id).changes;
+      db.prepare('UPDATE afiles SET act_refused = 1 WHERE id = ?').run(id);
+    }
+    refreshTotals();
+    return n;
+  })();
+
+  const count = (mode) => db.prepare(`SELECT COUNT(*) AS n FROM afiles f WHERE ${whereFor(mode)}`).get().n;
+  const counts = () => ({ acts: count('acts'), todo: count('todo'), suggest: count('suggest') });
+
+  return { get, known, setAside, save, remove, counts };
+}
+
+module.exports = { createActs, whereFor, actLabels, NOT_ACT };

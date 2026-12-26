@@ -7,6 +7,7 @@ const { randomUUID } = require('crypto');
 const { tr } = require('./i18n.cjs');
 const { parseDate } = require('./fuzzyDate.cjs');
 const xmp = require('./xmp.cjs');
+const { actLabels } = require('./acts.cjs');
 
 const MAX_NAME = 120;        // longueur du nom, hors extension
 const MAX_PATH = 250;        // Windows s'arrête à 260 pour tout le chemin ; on garde de la place pour une fiche .xmp à côté
@@ -73,7 +74,7 @@ function normalizeOptions(o = {}) {
   };
 }
 
-function createRenamer(db, { fsImpl = fs, sidecarMove = xmp.moveSidecar } = {}) {
+function createRenamer(db, { fsImpl = fs, sidecarMove = xmp.moveSidecar, acts = null } = {}) {
   let busy = false;
 
   // ─── Ce que l'on sait des photos ───────────────────────────────────────────
@@ -99,7 +100,8 @@ function createRenamer(db, { fsImpl = fs, sidecarMove = xmp.moveSidecar } = {}) 
                          WHERE 1 = 1 ${only('ef.file_id')} ORDER BY e.date_from, e.rowid`)) push(events, r.file_id, r);
     for (const r of db.prepare('SELECT event_id, person_id, role FROM event_people').all()) if (SPOUSE_ROLES.test(r.role)) push(roles, r.event_id, r.person_id);
     for (const r of db.prepare('SELECT a_id, b_id FROM unions').all()) { push(partners, r.a_id, r.b_id); push(partners, r.b_id, r.a_id); }
-    return { files, people, links, faceX, events, partners, roles };
+    const actFiles = new Set(all(`SELECT file_id FROM acts WHERE 1 = 1 ${only('file_id')}`).map((r) => r.file_id));
+    return { files, people, links, faceX, events, partners, roles, actFiles };
   }
 
   /** Nom de naissance, comme en généalogie ; à défaut le nom affiché dans PhotoWave. */
@@ -148,7 +150,26 @@ function createRenamer(db, { fsImpl = fs, sidecarMove = xmp.moveSidecar } = {}) 
     return { date: own };
   }
 
+  /** Un acte ne se nomme pas comme une photo : « 1968-06-15 - Acte de mariage - Lyon - Paul Moreau et Anne Lefèvre ». Les témoins n'y figurent pas. */
+  function describeAct(f, k, o) {
+    const a = acts.get(f.id);
+    const ids = a.people.map((p) => p.id);
+    const tree = a.type ? acts.known(a.type, ids) : {};
+    const date = parseDate(a.date_text || tree.date), rawPlace = a.place || tree.place;
+    const who = ids.map((id) => personLabel(k.people.get(id), o)).filter(Boolean);
+    const missing = [];
+    if (!a.type) missing.push('act-type');
+    else if (!who.length) missing.push('act-people');
+    return {
+      act: true, missing: dateLabel(date) ? null : 'date', actMissing: missing, date: dateLabel(date), event: a.type ? cleanPart(a.title || actLabels()[a.type]) : null,
+      place: rawPlace ? cleanPart(String(rawPlace).split(',')[0]) : null,
+      names: who.length ? [{ label: who.length === 2 ? tr("{0} et {1}##couple", who[0], who[1]) : who[0], main: true }] : [],
+      original: cleanPart(path.parse(f.original_name || f.name).name),
+    };
+  }
+
   function describe(f, k, o) {
+    if (acts && k.actFiles.has(f.id)) return describeAct(f, k, o);
     const folks = orderedPeople(f, k);
     const evs = k.events.get(f.id) || [];
     const day = f.taken_date != null ? dayOf(f.taken_date) : null;
@@ -241,7 +262,8 @@ function createRenamer(db, { fsImpl = fs, sidecarMove = xmp.moveSidecar } = {}) 
       const info = describe(f, k, o);
       const uses = (p) => o.pieces.includes(p);
       if (uses('date') && !info.date) item.missing.push(info.missing || 'date');
-      if (!(uses('people') && info.names.length) && !(uses('event') && info.event) && !uses('original')) item.missing.push('subject');
+      if (info.act) item.missing.push(...info.actMissing);
+      else if (!(uses('people') && info.names.length) && !(uses('event') && info.event) && !uses('original')) item.missing.push('subject');
       if (item.missing.length) { item.status = 'incomplete'; continue; }
       const room = Math.min(MAX_NAME, MAX_PATH - dir.length - 1 - ext.length) - SUFFIX_ROOM;
       if (room < MIN_ROOM) { item.status = 'blocked'; item.reason = tr("Chemin du dossier trop long pour un nom complet"); continue; }

@@ -406,11 +406,12 @@ function v10(db) {
   return {};
 }
 
-/** v11 : renommage des photos (journal annulable, nom d'origine) et dates approximatives (« vers 1941 »). */
+/** v11 : renommage des photos (journal annulable, nom d'origine), dates approximatives (« vers 1941 »), actes distingués des photos. */
 function v11(db) {
   const cols = columnsOf(db, 'afiles');
   if (!cols.has('original_name')) db.exec('ALTER TABLE afiles ADD COLUMN original_name TEXT');   // NULL : jamais renommée
   if (!cols.has('date_text')) db.exec('ALTER TABLE afiles ADD COLUMN date_text TEXT');           // date telle que saisie
+  if (!cols.has('act_refused')) db.exec('ALTER TABLE afiles ADD COLUMN act_refused INTEGER NOT NULL DEFAULT 0');  // « ce n'est pas un acte »
   db.exec(`
     CREATE TABLE IF NOT EXISTS rename_log (
       id       INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -422,6 +423,25 @@ function v11(db) {
       ts       INTEGER NOT NULL DEFAULT (unixepoch())
     );
     CREATE INDEX IF NOT EXISTS idx_rename_log_batch ON rename_log(batch);
+
+    -- Fichiers de la photothèque qui sont des actes : hors du fil de photos. type NULL : mis de côté, à décrire plus tard.
+    CREATE TABLE IF NOT EXISTS acts (
+      file_id   INTEGER PRIMARY KEY REFERENCES afiles(id) ON DELETE CASCADE,
+      type      TEXT,
+      title     TEXT,
+      date_text TEXT,
+      place     TEXT,
+      doc_ids   TEXT                       -- JSON : pièces jointes créées par ce classement
+    );
+    CREATE TABLE IF NOT EXISTS act_people (
+      file_id   INTEGER NOT NULL REFERENCES acts(file_id) ON DELETE CASCADE,
+      person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+      main      INTEGER NOT NULL,          -- 1 : l'acte est le sien ; 0 : témoin, parrain, déclarant…
+      role      TEXT,
+      position  INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (file_id, person_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_act_people_person ON act_people(person_id);
   `);
   return {};
 }

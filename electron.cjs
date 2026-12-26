@@ -749,7 +749,7 @@ const bookPortrait = (personId) => {
 };
 const bookPhotos = (personId, n) => {
   const rows = db.sqlite.prepare(`SELECT f.path, COALESCE(f.orientation, 1) AS o FROM media_people mp JOIN afiles f ON f.id = mp.file_id
-                                  WHERE mp.person_id = ? AND mp.status = 'confirmed' ORDER BY (f.date_source IN ('exif', 'user')) DESC, f.taken_date LIMIT 12`).all(personId);
+                                  WHERE mp.person_id = ? AND mp.status = 'confirmed' AND f.id NOT IN (SELECT file_id FROM acts) ORDER BY (f.date_source IN ('exif', 'user')) DESC, f.taken_date LIMIT 12`).all(personId);
   const out = [];
   for (const r of rows) {
     if (out.length >= n) break;
@@ -1324,6 +1324,18 @@ ipcMain.handle('ai:tree-chat', async (e, input) => {
 // Suggestions de lieux : liste officielle des communes embarquée + lieux déjà saisis. Tout est local, rien n'est envoyé.
 const gazetteer = require('./gazetteer.cjs').createGazetteer();
 ipcMain.handle('places:suggest', safe((q) => ({ success: true, suggestions: gazetteer.suggest(String(q ?? '').slice(0, 120), { known: db.gen.placeNames() }) }), NO_DB));
+// Actes numérisés parmi les photos (voir acts.cjs).
+const actIds = (v) => { const ids = toIdList(v, 5000); if (!ids.length) throw new Error(tr("Liste de photos invalide")); return ids; };
+ipcMain.handle('acts:counts', safe(() => ({ success: true, ...db.acts.counts() }), NO_DB));
+ipcMain.handle('acts:get', safe((id) => ({ success: true, act: db.acts.get(toIdList([id])[0]) }), NO_DB));
+ipcMain.handle('acts:known', safe((input) => { const i = obj(input); return { success: true, ...db.acts.known(i.type, (Array.isArray(i.people) ? i.people : []).slice(0, 2).map(needId)) }; }, NO_DB));
+ipcMain.handle('acts:set-aside', safe((ids) => ({ success: true, count: db.acts.setAside(actIds(ids)) }), NO_DB));
+ipcMain.handle('acts:remove', safe((ids) => ({ success: true, count: db.acts.remove(actIds(ids)) }), NO_DB));
+ipcMain.handle('acts:save', safe((input) => {
+  const i = obj(input), list = (v) => (Array.isArray(v) ? v.slice(0, 50) : []);
+  return { success: true, ...db.acts.save({ ...i, fileIds: actIds(i.fileIds), complete: i.complete !== false, people: list(i.people).map(needId),
+    others: list(i.others).map((o) => ({ id: needId(obj(o).id), role: obj(o).role })) }) };
+}, NO_DB));
 // Index des lieux et documents joints.
 ipcMain.handle('places:index', safe(() => ({ success: true, places: db.gen.placeIndex() }), NO_DB));
 ipcMain.handle('places:people', safe((id) => ({ success: true, ...db.gen.placePeople(needId(id)) }), NO_DB));

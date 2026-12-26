@@ -13,6 +13,7 @@ const PIECES: { id: RenamePiece; label: string }[] = [
 const DEFAULTS: RenameOptions = { pieces: ["date", "event", "place", "people"], style: "spaces", firstGivenOnly: false };
 const MISSING = {
   date: tr("la date"), "date-doubt": tr("une date plausible (celle du fichier ne colle pas avec la vie des personnes)"), subject: tr("une personne ou un événement"),
+  "act-type": tr("le type d'acte"), "act-people": tr("la personne concernée par l'acte"),
 };
 const PAGE = 100;
 const KEY = "pw-rename-options";

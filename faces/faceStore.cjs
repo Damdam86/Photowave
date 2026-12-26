@@ -28,8 +28,8 @@ function createFaceStore(db, gen, { modelId }) {
   const thresholds = () => fm.SENSITIVITY[getSettings().sensitivity];
 
   // ─── Analyse des photos ────────────────────────────────────────────────────
-  const pendingCount = () => db.prepare('SELECT COUNT(*) AS n FROM afiles WHERE faces_scanned IS NULL').get().n;
-  const pendingFiles = (limit = 20) => db.prepare('SELECT id, path, name, width, height FROM afiles WHERE faces_scanned IS NULL ORDER BY id LIMIT ?').all(limit);
+  const pendingCount = () => db.prepare('SELECT COUNT(*) AS n FROM afiles WHERE faces_scanned IS NULL AND id NOT IN (SELECT file_id FROM acts)').get().n;
+  const pendingFiles = (limit = 20) => db.prepare('SELECT id, path, name, width, height FROM afiles WHERE faces_scanned IS NULL AND id NOT IN (SELECT file_id FROM acts) ORDER BY id LIMIT ?').all(limit);
   const markScanned = (fileId, tag) => db.prepare('UPDATE afiles SET faces_scanned = ? WHERE id = ?').run(tag, fileId);
   const resetErrors = () => db.prepare("UPDATE afiles SET faces_scanned = NULL WHERE faces_scanned LIKE 'error:%'").run().changes;
 
@@ -53,8 +53,8 @@ function createFaceStore(db, gen, { modelId }) {
     const one = (sql) => db.prepare(sql).get().n;
     const byStatus = Object.fromEntries(db.prepare('SELECT status, COUNT(*) AS n FROM faces GROUP BY status').all().map((r) => [r.status, r.n]));
     return {
-      photos: one('SELECT COUNT(*) AS n FROM afiles'),
-      scanned: one("SELECT COUNT(*) AS n FROM afiles WHERE faces_scanned IS NOT NULL AND faces_scanned NOT LIKE 'error:%'"),
+      photos: one('SELECT COUNT(*) AS n FROM afiles WHERE id NOT IN (SELECT file_id FROM acts)'),
+      scanned: one("SELECT COUNT(*) AS n FROM afiles WHERE id NOT IN (SELECT file_id FROM acts) AND faces_scanned IS NOT NULL AND faces_scanned NOT LIKE 'error:%'"),
       errors: one("SELECT COUNT(*) AS n FROM afiles WHERE faces_scanned LIKE 'error:%'"),
       faces: one('SELECT COUNT(*) AS n FROM faces'),
       unassigned: byStatus.unassigned || 0, suggested: byStatus.suggested || 0, confirmed: byStatus.confirmed || 0, ignored: byStatus.ignored || 0,

@@ -110,7 +110,9 @@ if (migration.applied.length) console.log('🗄️ DB: migrations appliquées', 
 const gen = createGenealogy(db);
 const history = require('./history.cjs').install(db);   // historique + annulation (déclencheurs sur les tables de la généalogie)
 const sidecars = require('./sidecarSync.cjs')(db, gen);
-const renamer = require('./photoRename.cjs').createRenamer(db);
+const { createActs, whereFor, NOT_ACT } = require('./acts.cjs');
+const acts = createActs(db, gen);
+const renamer = require('./photoRename.cjs').createRenamer(db, { acts });
 try { const n = renamer.recover(); if (n) console.log(`✏️ ${n} renommage(s) interrompu(s) terminé(s)`); }
 catch (err) { console.warn('Reprise des renommages ignorée :', err.message); }
 const hasher = require('./hashing.cjs').createHasher(db);
@@ -170,7 +172,7 @@ function rehomeNestedAlbums() {
 }
 
 function updateAlbumStats(albumId) {
-  const { total } = db.prepare('SELECT COUNT(*) as total FROM afiles WHERE album_id = ?').get(albumId);
+  const { total } = db.prepare(`SELECT COUNT(*) as total FROM afiles f WHERE album_id = ? AND ${NOT_ACT}`).get(albumId);
   db.prepare('UPDATE albums SET total = ?, last_scan = unixepoch() WHERE id = ?').run(total, albumId);
 }
 
@@ -180,6 +182,11 @@ const PEOPLE_JSON = `(SELECT json_group_array(p.name) FROM media_people mp
 function parsePeople(json) {
   try { const v = JSON.parse(json || '[]'); return Array.isArray(v) ? v : []; } catch (_) { return []; }
 }
+
+// Pour la liste des actes : type, titre, date et personnes concernées (pas les témoins).
+const ACT_COLUMNS = `(SELECT type FROM acts WHERE file_id = f.id) AS act_type, (SELECT title FROM acts WHERE file_id = f.id) AS act_title,
+  (SELECT date_text FROM acts WHERE file_id = f.id) AS act_date,
+  (SELECT json_group_array(name) FROM (SELECT p.name FROM act_people ap JOIN people p ON p.id = ap.person_id WHERE ap.file_id = f.id AND ap.main = 1 ORDER BY ap.position)) AS act_people`;
 
 // ─── Files ────────────────────────────────────────────────────────────────────
 
@@ -212,8 +219,10 @@ function listFiles(albumId, { offset = 0, limit = 50, sort = 'taken_date', filte
   // `f.id` départage les photos de même date : sans lui, la pagination peut répéter ou sauter des photos.
   const orderBy = `${sortMap[sort] || 'f.taken_date DESC'}, f.id DESC`;
 
-  const conditions = [];
+  // Les actes ne se mêlent pas aux photos, sauf demande explicite ou photos d'un événement (où l'acte a sa place).
+  const conditions = [whereFor(filter.acts || (filter.eventId ? 'all' : 'photos'))];
   const params = [];
+  const byAct = ['acts', 'todo'].includes(filter.acts);
 
   if (albumId !== null && albumId !== undefined) {
     conditions.push('f.album_id = ?');
@@ -274,7 +283,7 @@ function listFiles(albumId, { offset = 0, limit = 50, sort = 'taken_date', filte
   const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
 
   const files = db.prepare(`
-    SELECT f.*, GROUP_CONCAT(DISTINCT t.name) as tags, ${PEOPLE_JSON} as people
+    SELECT f.*, GROUP_CONCAT(DISTINCT t.name) as tags, ${PEOPLE_JSON} as people${byAct ? `, ${ACT_COLUMNS}` : ''}
     FROM afiles f
     LEFT JOIN afile_tags ft ON ft.file_id = f.id
     LEFT JOIN atags t ON t.id = ft.tag_id
@@ -293,6 +302,7 @@ function listFiles(albumId, { offset = 0, limit = 50, sort = 'taken_date', filte
       ...f,
       tags: f.tags ? f.tags.split(',') : [],
       people: parsePeople(f.people),
+      ...(byAct ? { act_people: parsePeople(f.act_people) } : {}),
       face_tags: faceTags,
     };
   });
@@ -322,7 +332,7 @@ function filterFacets(albumId = null) {
  * Tout est calculé sur place ; aucune donnée ne quitte l'ordinateur.
  */
 function homeTodo({ today = new Date() } = {}) {
-  const photos = db.prepare('SELECT COUNT(*) AS n FROM afiles').get().n;
+  const photos = db.prepare(`SELECT COUNT(*) AS n FROM afiles f WHERE ${NOT_ACT}`).get().n;
   const people = gen.countPeople();
   const toIdentify = people > 0 ? countFilesMatching(null, { noPeople: true }) : 0;
   const undated = countFilesMatching(null, { undated: true });
@@ -331,8 +341,8 @@ function homeTodo({ today = new Date() } = {}) {
   const birthdays = gen.upcomingBirthdays({ today, days: 14 }).slice(0, 5);
   // « Il y a N ans » : photos prises ces 3 derniers jours du calendrier, une année passée (dates fiables seulement).
   const onThisDay = [];
-  const rows = db.prepare(`SELECT id, name, taken_date FROM afiles
-    WHERE taken_date IS NOT NULL AND COALESCE(date_source, '') IN ('exif', 'user')
+  const rows = db.prepare(`SELECT id, name, taken_date FROM afiles f
+    WHERE ${NOT_ACT} AND taken_date IS NOT NULL AND COALESCE(date_source, '') IN ('exif', 'user')
       AND strftime('%m-%d', taken_date / 1000, 'unixepoch', 'localtime') BETWEEN ? AND ?
     ORDER BY taken_date DESC LIMIT 60`);
   const fmt = (dt) => `${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
@@ -628,7 +638,7 @@ function listValbFiles(albumId) {
 // ─── Stats ────────────────────────────────────────────────────────────────────
 
 function getStats() {
-  const photos = db.prepare('SELECT COUNT(*) as n FROM afiles').get().n;
+  const photos = db.prepare(`SELECT COUNT(*) as n FROM afiles f WHERE ${NOT_ACT}`).get().n;
   const albums = db.prepare('SELECT COUNT(*) as n FROM albums').get().n;
   const persons = gen.countPeople();
   const tags = db.prepare('SELECT COUNT(*) as n FROM atags').get().n;
@@ -637,14 +647,14 @@ function getStats() {
   ).all();
   const byMonth = db.prepare(`
     SELECT strftime('%Y-%m', taken_date/1000, 'unixepoch') as month, COUNT(*) as count
-    FROM afiles WHERE taken_date IS NOT NULL
+    FROM afiles f WHERE taken_date IS NOT NULL AND ${NOT_ACT}
     GROUP BY month ORDER BY month ASC LIMIT 24
   `).all();
   const recentFiles = db.prepare(
-    'SELECT id, name, taken_date FROM afiles ORDER BY taken_date DESC LIMIT 8'
+    `SELECT id, name, taken_date FROM afiles f WHERE ${NOT_ACT} ORDER BY taken_date DESC LIMIT 8`
   ).all();
   const topRated = db.prepare(
-    'SELECT id, name, rating FROM afiles WHERE rating >= 4 ORDER BY rating DESC, taken_date DESC LIMIT 5'
+    `SELECT id, name, rating FROM afiles f WHERE rating >= 4 AND ${NOT_ACT} ORDER BY rating DESC, taken_date DESC LIMIT 5`
   ).all();
   return { photos, albums, persons, tags, cameras, byMonth, recentFiles, topRated };
 }
@@ -717,6 +727,7 @@ module.exports = {
   getStats, listTags, renameTag, deleteTag,
   resetDatabase, backupTo,
   sidecars, // synchronisation avec les fichiers XMP
+  acts, // actes numérisés distingués des photos
   renamer, // renommage des photos (aperçu, journal, annulation)
   hasher, // empreintes SHA-256 et doublons
   faces, // reconnaissance faciale locale (visages, regroupements, suggestions)

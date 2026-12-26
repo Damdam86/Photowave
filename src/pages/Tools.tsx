@@ -43,7 +43,7 @@ export default function Tools() {
   const loadData = async () => {
     setLoading(true);
     const [allFiles, allPersons] = await Promise.all([
-      api.listAllFiles({ limit: 1000000, sort: "taken_date" }),
+      api.listAllFiles({ limit: 1000000, sort: "taken_date", filter: { acts: "all" } }),
       api.listPersons(),
     ]);
     setFiles(allFiles);

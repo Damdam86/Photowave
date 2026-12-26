@@ -15,6 +15,7 @@ import {
   Link,
   Users,
   ScanFace,
+  ScrollText,
   Printer, Coffee
 } from "lucide-react";
 
@@ -40,6 +41,7 @@ const navGroups = [
     label: tr("Famille · comprendre"),
     items: [
       { title: tr("Arbre et personnes"), url: "/family", icon: TreePine },
+      { title: tr("Actes et documents"), url: "/acts", icon: ScrollText },
     ],
   },
   {
