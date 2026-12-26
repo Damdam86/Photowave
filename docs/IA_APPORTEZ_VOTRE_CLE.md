@@ -1,5 +1,7 @@
 # Intelligence artificielle « apportez votre clé »
 
+**Français** · [English](en/AI_BRING_YOUR_OWN_KEY.md)
+
 Facultative, **désactivée par défaut**. PhotoWave ne fournit aucune IA et n'a aucun serveur : si vous le souhaitez, l'application utilise **votre propre compte** chez un fournisseur (OpenAI, Anthropic, Google Gemini, Mistral AI). Vous créez une clé chez lui, vous la collez dans *Préférences › Intelligence artificielle*, et c'est lui qui vous facture l'usage.
 
 ## Ce qui est disponible

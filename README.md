@@ -6,6 +6,8 @@
 
 Vos photos de famille et votre généalogie dans un seul logiciel : gratuit, open source, et entièrement sur votre ordinateur.
 
+**Français** · [English](README.en.md)
+
 [Site web](https://photowave-nexus-app.lovable.app) · [Télécharger](https://github.com/Damdam86/Photowave/releases/latest) · [Guide d'installation](docs/INSTALLATION.md) · [Contribuer](CONTRIBUTING.md)
 
 [![CI](https://github.com/Damdam86/Photowave/actions/workflows/ci.yml/badge.svg)](https://github.com/Damdam86/Photowave/actions/workflows/ci.yml)

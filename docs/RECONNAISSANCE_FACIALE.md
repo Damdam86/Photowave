@@ -1,6 +1,8 @@
 # Reconnaissance faciale locale (lot 2)
 
-Page **Visages** (menu de gauche). Tout est calculé **sur votre ordinateur** ; aucune photo, aucun visage, aucune empreinte n'est envoyé sur Internet. La fonction est **désactivée par défaut** et demande un consentement explicite.
+**Français** · [English](en/FACE_RECOGNITION.md)
+
+page **Qui est-ce ?** (menu de gauche). Tout est calculé **sur votre ordinateur** ; aucune photo, aucun visage, aucune empreinte n'est envoyé sur Internet. La fonction est **désactivée par défaut** et demande un consentement explicite.
 
 ## Comment ça marche
 
@@ -25,7 +27,7 @@ Valeurs = cosinus entre empreintes. Le seuil « même personne » recommandé pa
 
 ## Modèles
 
-Deux fichiers `.onnx` (≈ 40 Mo au total), **non versionnés** : `npm run models:fetch` les télécharge dans `models/` et vérifie leur empreinte SHA-256 (`models/manifest.json`). L application elle-même ne télécharge jamais de modèle. L installeur les embarque (`extraResources`). Voir `models/README.md`.
+Deux fichiers `.onnx` (≈ 40 Mo au total), **non versionnés** : `npm run models:fetch` les télécharge dans `models/` et vérifie leur empreinte SHA-256 (`models/manifest.json`). L'application elle-même ne télécharge jamais de modèle. L'installeur les embarque (`extraResources`). Voir `models/README.md`.
 
 Licences : YuNet MIT, SFace Apache-2.0, ONNX Runtime MIT. **Ne pas utiliser** les poids publics InsightFace « buffalo » / ArcFace : recherche non commerciale uniquement.
 
@@ -41,11 +43,9 @@ Licences : YuNet MIT, SFace Apache-2.0, ONNX Runtime MIT. **Ne pas utiliser** le
 
 Vérifié par des tests automatiques : décodage du détecteur, alignement, orientation EXIF, qualité, regroupement, suggestions, attribution/annulation, refus, effacement, analyse en arrière-plan (arrêt et reprise), exports sans données biométriques, et **le moteur ONNX Runtime de bout en bout avec de minuscules modèles factices** (noms et formes des tenseurs, coordonnées, pavage).
 
-**Non vérifié ici** (pas d'accès aux modèles ni à Electron dans l'environnement de développement) :
-- la **précision réelle** de YuNet/SFace sur vos photos et les bons seuils ;
-- le prétraitement exact de SFace (canaux RGB, valeurs 0..255, comme dans OpenCV) — à confirmer avec les vrais fichiers ;
-- l'orientation EXIF côté Electron (`nativeImage` ne la corrige pas, nous l'appliquons nous-mêmes) ;
-- le packaging de `onnxruntime-node` dans l'installeur.
+Vérifié avec les vrais modèles dans l'application empaquetée : un visage est trouvé et regroupé sur une photo du domaine public.
+
+**Non mesuré** : la précision réelle de YuNet/SFace sur une grande collection familiale, et les meilleurs seuils pour elle.
 
 Après `npm run models:fetch`, lancez `npm test` : `tests/faceRealModels.test.ts` (ignoré sans modèles) contrôle sur une vraie photo (domaine public) qu'un visage est trouvé et que son empreinte est stable.
 

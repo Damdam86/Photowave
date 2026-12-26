@@ -1,5 +1,7 @@
 # Installer PhotoWave Nexus
 
+**Français** · [English](en/INSTALLATION.md)
+
 Aucun serveur, aucune base de données, aucun compte : on télécharge, on installe, on ouvre. La bibliothèque (SQLite) est intégrée à l'application.
 
 Téléchargez le fichier de votre système sur la page **[Releases](https://github.com/Damdam86/Photowave/releases/latest)** (section « Assets »).
@@ -52,7 +54,7 @@ PhotoWave vérifie au démarrage si une nouvelle version est publiée (Windows, 
 
 ## Reconnaissance de visages
 
-Facultative, désactivée par défaut, 100 % locale : page **Visages**. Les modèles sont fournis avec l'application.
+Facultative, désactivée par défaut, 100 % locale : page **Qui est-ce ?**. Les modèles sont fournis avec l'application.
 
 ## Un problème ?
 

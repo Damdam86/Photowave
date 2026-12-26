@@ -1,5 +1,7 @@
 # Modèles de reconnaissance faciale
 
+**Français** · [English](README.en.md)
+
 Deux petits modèles ONNX, exécutés **localement** par ONNX Runtime. L'application ne télécharge jamais de modèle elle-même (la seule connexion automatique est la vérification des mises à jour, désactivable).
 
 | Fichier | Rôle | Licence |
@@ -16,9 +18,9 @@ npm run models:fetch     # télécharge, vérifie, place dans ce dossier
 npm run models:verify    # vérifie les fichiers déjà présents
 ```
 
-Tant que `manifest.json` contient `"sha256": null`, la première exécution **enregistre** l'empreinte des fichiers téléchargés (confiance à la première utilisation). Après avoir vérifié la source, committez `manifest.json` : les exécutions suivantes (et la CI de publication) refuseront tout fichier différent.
+Les empreintes SHA-256 sont épinglées dans `manifest.json` : tout fichier différent est refusé. Si vous ajoutez un modèle avec `"sha256": null`, la première exécution **enregistre** l'empreinte du fichier téléchargé (confiance à la première utilisation) ; vérifiez la source, puis committez `manifest.json`.
 
-Vous pouvez aussi déposer les deux fichiers dans ce dossier, ou dans n'importe quel dossier que vous indiquez dans la page **Visages**.
+Vous pouvez aussi déposer les deux fichiers dans ce dossier, ou dans n'importe quel dossier que vous indiquez dans la page **Qui est-ce ?**.
 
 ## Pourquoi ces modèles ?
 

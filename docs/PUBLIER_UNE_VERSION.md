@@ -1,6 +1,8 @@
 # Publier une version (pour la personne qui maintient le projet)
 
-Les installeurs Windows, macOS et Linux sont fabriqués **automatiquement** par GitHub Actions (`.github/workflows/release.yml`) quand on pousse une étiquette `vX.Y.Z`. La version est créée **en brouillon** : vous la relisez, puis vous cliquez sur *Publish*.
+**Français** · [English](en/PUBLISHING_A_RELEASE.md)
+
+Les installeurs Windows, macOS et Linux sont fabriqués **automatiquement** par GitHub Actions (`.github/workflows/release.yml`) quand une étiquette `vX.Y.Z` est créée.
 
 ## Une fois pour toutes
 
@@ -12,9 +14,11 @@ Les installeurs Windows, macOS et Linux sont fabriqués **automatiquement** par 
 ## À chaque version
 
 1. Changer `version` dans `package.json` (ex. `0.3.1`), committer, fusionner.
-2. `git tag v0.3.1 && git push --tags`.
-3. Onglet **Actions › Release** : trois fabrications en parallèle. Chacune **démarre l'application empaquetée** (`--smoke-test` : base de données, SQLite et ONNX Runtime natifs, modèles, interface) ; si une plateforme échoue, rien n'est publié.
-4. Onglet **Releases** : un brouillon contient les installeurs, `SHA256SUMS.txt` et les fichiers `latest*.yml` (utilisés par les mises à jour automatiques). Relisez les notes, puis **Publish release**.
+2. Créer l'étiquette, au choix :
+   - `git tag v0.3.1 && git push origin v0.3.1` : les installeurs arrivent dans un **brouillon** ;
+   - ou sur GitHub, *Releases › Draft a new release*, étiquette `v0.3.1`, case **Set as a pre-release** cochée, puis *Publish* : les installeurs s'ajoutent à cette page.
+3. Onglet **Actions › Release** : trois fabrications en parallèle. Chacune **démarre l'application empaquetée** (`--smoke-test` : base de données, SQLite et ONNX Runtime natifs, modèles, interface).
+4. Essayer l'installeur, puis publier le brouillon, ou décocher *pre-release* et cocher **Set as the latest release**. C'est seulement alors que les liens permanents et les mises à jour automatiques la proposent.
 
 **Essai à blanc** : *Actions › Release › Run workflow*, en choisissant la branche à fabriquer. Les installeurs arrivent dans un brouillon « essai-N » de l'onglet **Releases** (invisible du public).
 
@@ -44,10 +48,6 @@ Sans signature, tout fonctionne mais les systèmes affichent des avertissements 
 
 ## Ce qui est vérifié, et ce qui ne l'est pas
 
-Vérifié sur Linux (fabrication réelle, dans cet environnement de développement) : AppImage et .deb se construisent ; l'application empaquetée démarre, crée sa base, charge SQLite et ONNX Runtime natifs et affiche son interface (`--smoke-test`, y compris depuis l'AppImage) ; l'archive ne contient que l'application (pas de sources, tests, documents, binaires d'un autre système).
+Vérifié sur les machines neuves de GitHub le 26 décembre 2026 (version 0.3.0) : fabrication, démarrage et dépôt des installeurs pour Windows, macOS (Apple Silicon) et Linux, modèles de visages compris.
 
-Vérifié sur les machines neuves de GitHub le 26 décembre 2026 : fabrication et démarrage sur Windows, macOS (Apple Silicon) et Linux, modèles de visages compris.
-
-**Pas encore vérifié** : dépôt des installeurs dans le brouillon, installation par double-clic sur un Windows neuf, Mac Intel, signature, notarisation, mises à jour automatiques de bout en bout.
-
-Poids indicatifs (Linux, sans les modèles de visages ≈ 40 Mo) : AppImage ≈ 126 Mo, .deb ≈ 89 Mo.
+**Pas encore vérifié** : installation par double-clic sur un Windows neuf, Mac Intel, signature, notarisation, mises à jour automatiques de bout en bout.

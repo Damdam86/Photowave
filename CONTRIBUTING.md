@@ -1,5 +1,7 @@
 # Contribuer à PhotoWave Nexus
 
+**Français** · [English](CONTRIBUTING.en.md)
+
 > Vous voulez seulement **utiliser** PhotoWave ? Téléchargez l'installeur : voir le [README](README.md).
 
 ## Démarrer
@@ -34,7 +36,7 @@ Publier une version : [`docs/PUBLIER_UNE_VERSION.md`](docs/PUBLIER_UNE_VERSION.m
 - Tout nouveau canal IPC : l'ajouter **à la fois** dans `electron.cjs` (handler) et dans la liste blanche de `preload.cjs`, valider les entrées côté processus principal.
 - Toute écriture sur les fichiers de l'utilisateur passe par `fsSafe.cjs` (jamais d'écrasement, jamais de sortie du dossier).
 - Pas de fichier généré, de base de données, de photos réelles ni d'export de conversation dans le dépôt. **Dans les tests et les exemples, uniquement des personnes inventées** : jamais de noms ni de dates de votre famille.
-- `npm run typecheck` et `npm run lint` ont encore des erreurs historiques : ne pas en ajouter.
+- `npm run typecheck` et `npm run lint` doivent passer sans erreur. Les avertissements restants sont une dette connue : ne pas en ajouter.
 
 ## Feuille de route
 

@@ -1,0 +1,101 @@
+<div align="center">
+
+# PhotoWave Nexus
+
+**Put faces to your family tree.**
+
+Your family photos and your genealogy in a single app: free, open source, and entirely on your computer.
+
+[Français](README.md) · **English**
+
+[Website](https://photowave-nexus-app.lovable.app/en) · [Download](https://github.com/Damdam86/Photowave/releases/latest) · [Installation guide](docs/en/INSTALLATION.md) · [Contributing](CONTRIBUTING.en.md)
+
+[![CI](https://github.com/Damdam86/Photowave/actions/workflows/ci.yml/badge.svg)](https://github.com/Damdam86/Photowave/actions/workflows/ci.yml)
+[![License AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-c23b22)](LICENSE)
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/images/light-arbre.jpg">
+  <img src="docs/images/dark-arbre.jpg" width="820" alt="The family tree of a sample family, with one person's profile open on the right.">
+</picture>
+
+</div>
+
+> **The app's interface is in French for now.** An English version is being prepared.
+
+## Download
+
+| System | File | Installation |
+|---|---|---|
+| **Windows** 10 / 11 | [`PhotoWave-Nexus-win-x64.exe`](https://github.com/Damdam86/Photowave/releases/latest/download/PhotoWave-Nexus-win-x64.exe) | Double-click, no administrator rights needed |
+| **macOS** 13 or later (Apple silicon) | [`PhotoWave-Nexus-mac-arm64.dmg`](https://github.com/Damdam86/Photowave/releases/latest/download/PhotoWave-Nexus-mac-arm64.dmg) | Drag into *Applications* |
+| **macOS** 13 or later (Intel) | [`PhotoWave-Nexus-mac-x64.dmg`](https://github.com/Damdam86/Photowave/releases/latest/download/PhotoWave-Nexus-mac-x64.dmg) | Drag into *Applications* |
+| **Linux** | [`PhotoWave-Nexus-linux-x86_64.AppImage`](https://github.com/Damdam86/Photowave/releases/latest/download/PhotoWave-Nexus-linux-x86_64.AppImage) | Make it executable, then double-click |
+
+> **You will see a warning the first time you open it.** The installers are not signed yet. On Windows: *More info*, then *Run anyway*. The [guide](docs/en/INSTALLATION.md) covers each system.
+
+The project is young (version 0.x). Keep a backup of any data that matters to you.
+
+## What it does
+
+**Photos**
+- Reads your folders without copying or changing the originals
+- Dates, places, tags, ratings, ordinary albums and albums that fill themselves
+- Search, timeline, map, exact duplicates
+- Optional face recognition, computed on your computer: the app suggests, you confirm
+
+**Genealogy**
+- Several tree views, full profiles, life timeline
+- Approximate dates ("about 1950"), French Republican calendar, sources and documents
+- Relationship between two people, common ancestors, censuses
+- GEDCOM import and export, PDF reports, family book in Word format
+
+**Peace of mind**
+- Undo, automatic backups, light and dark themes, adjustable text size
+
+<table>
+<tr>
+<td width="50%"><img src="docs/images/dark-biblio.jpg" alt="The photo library."></td>
+<td width="50%"><img src="docs/images/dark-fiche.jpg" alt="A person's profile."></td>
+</tr>
+</table>
+
+*The people and photos in the screenshots are fictional.*
+
+## Your data stays with you
+
+No account and no server: everything is in an SQLite database in your user folder. The app only connects to the Internet in these cases:
+
+| Connection | What is sent | When |
+|---|---|---|
+| Updates (GitHub) | No personal data | At startup, can be turned off |
+| Map tiles (OpenStreetMap) | The area being displayed | When you open a map |
+| Place search | The name of the place | When you ask |
+| AI assistant | What you choose to send | Off by default, with [your own key](docs/en/AI_BRING_YOUR_OWN_KEY.md) |
+| GeneArt poster | The content of the poster ([details](docs/en/GENEART_BRIDGE.md)) | When you ask |
+
+## Contributing
+
+Help is welcome, even without programming: report a problem, test on Mac or Linux, suggest an idea. You can write in English or French.
+
+```bash
+git clone https://github.com/Damdam86/Photowave.git
+cd Photowave
+npm ci
+npm run electron:dev
+```
+
+Electron, React, TypeScript, Tailwind and SQLite. Everything is explained in [CONTRIBUTING.en.md](CONTRIBUTING.en.md). For a security issue, follow [SECURITY.en.md](SECURITY.en.md) instead of opening a public issue.
+
+**Never attach real photos or a real GEDCOM file to an issue**: everyone would be able to see them.
+
+## Funding
+
+The app is free and complete. It is funded by [GeneArt](docs/en/GENEART_BRIDGE.md), a separate and optional service that prints genealogy posters.
+
+## License
+
+[GNU AGPL-3.0](LICENSE). You may use, modify and share this software; a modified version that you distribute or offer online must stay open source under the same license. The PhotoWave and GeneArt names, and the GeneArt service and poster designs, are not covered by this license.
+
+Copyright © 2025-2026 Damien Cohen and contributors.
+
+**Thanks to** Electron, React, better-sqlite3, ONNX Runtime, OpenCV Zoo (YuNet model, MIT, and SFace, Apache-2.0), shadcn/ui, Tailwind CSS and Leaflet. List of French municipalities: Etalab and INSEE, Licence Ouverte 2.0. Maps: © OpenStreetMap contributors.

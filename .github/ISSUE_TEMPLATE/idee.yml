@@ -1,14 +1,14 @@
-name: Proposer une idée
-description: Une fonction ou une amélioration
+name: Proposer une idée / Suggest an idea
+description: Une fonction ou une amélioration / A feature or an improvement
 labels: [enhancement]
 body:
   - type: markdown
     attributes:
-      value: "⚠️ Ce ticket est public. Ne joignez ni vraies photos, ni fichier GEDCOM, ni base de données."
+      value: "⚠️ Ce ticket est public. Ne joignez ni vraies photos, ni fichier GEDCOM, ni base de données. / This issue is public. Do not attach real photos, GEDCOM files or databases."
   - type: textarea
     id: idee
     attributes:
-      label: Votre idée
-      description: Quel besoin, et comment vous l'imaginez.
+      label: Votre idée / Your idea
+      description: Quel besoin, et comment vous l'imaginez. / What you need and how you picture it.
     validations:
       required: true

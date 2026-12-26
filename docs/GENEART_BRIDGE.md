@@ -1,5 +1,7 @@
 # Lot 3 — Le pont PhotoWave Nexus → GeneArt
 
+**Français** · [English](en/GENEART_BRIDGE.md)
+
 « Commander une affiche » (menu de gauche, ou bouton **Affiche** de la page Famille) envoie l'arbre à GeneArt. GeneArt le dépose dans l'espace de la personne comme un brouillon prêt à ouvrir dans son éditeur ; la personne règle l'affiche, voit l'aperçu et commande **sur le site**. PhotoWave ne connaît ni paiement, ni prix, ni imprimeur.
 
 ## Parcours

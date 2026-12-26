@@ -1,5 +1,7 @@
 # Modèle de données (v2)
 
+**Français** · [English](en/DATA_MODEL.md)
+
 Source de vérité : la base SQLite `photobridge.db`, dans le dossier de données de l'application (Windows : `%APPDATA%\PhotoWave Nexus` ; macOS : `~/Library/Application Support/PhotoWave Nexus` ; Linux : `~/.config/PhotoWave Nexus`) (version du schéma : `PRAGMA user_version`, actuellement **4**).
 Le code vit dans `migrations.cjs` (schéma), `genealogy.cjs` (règles métier, exports) et `fuzzyDate.cjs` (dates).
 
