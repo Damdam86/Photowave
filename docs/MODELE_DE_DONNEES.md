@@ -1,0 +1,63 @@
+# Modèle de données (v2)
+
+Source de vérité : la base SQLite `photobridge.db`, dans le dossier de données de l'application (Windows : `%APPDATA%\PhotoWave Nexus` ; macOS : `~/Library/Application Support/PhotoWave Nexus` ; Linux : `~/.config/PhotoWave Nexus`) (version du schéma : `PRAGMA user_version`, actuellement **4**).
+Le code vit dans `migrations.cjs` (schéma), `genealogy.cjs` (règles métier, exports) et `fuzzyDate.cjs` (dates).
+
+## Principes
+
+- **Une seule table de personnes** (`people`) pour les photos *et* la généalogie, identifiants **UUID**. Le nom n'est pas unique : deux « Jean Martin » peuvent coexister.
+- **Aucune perte de saisie** : les dates sont conservées telles que tapées (`birth_date`), avec un intervalle normalisé `birth_from` / `birth_to` (AAAAMMJJ) pour trier et filtrer.
+- **Aucune perte à la mise à jour** : avant de migrer une base existante, une copie `photobridge.db.avant-v<N>-<horodatage>.bak` est créée à côté. Pour revenir en arrière : fermer l'application, remplacer `photobridge.db` par la copie.
+- **Les écrans existants continuent de fonctionner** : ils désignent encore les gens par leur nom ; l'arbre affiche « Jean Martin (1930) » en cas d'homonymes. Les actions sensibles (renommer, supprimer, genre) passent par l'identifiant.
+
+## Tables
+
+| Table | Rôle |
+|---|---|
+| `people` | Personne : noms (usage, prénom, nom), genre, naissance/décès (date floue + lieu), vivant, profession, notes |
+| `person_names` | Autres noms : naissance, épouse, surnom… |
+| `parent_child` | Filiation (plusieurs parents possibles, type biologique/adoptif). Les cycles sont refusés |
+| `unions` | Unions (plusieurs par personne, date et lieu de début/fin) |
+| `associations` | Liens non déductibles (frère/sœur sans parent connu) |
+| `events` | Événements de vie (mariage, résidence, métier…) avec date floue et lieu |
+| `places` | Lieux partagés (nom unique, latitude/longitude) |
+| `media_people` | Lien photo ↔ personne : `confirmed`, `suggested` ou `rejected`, confiance, raison, zone du visage (JSON) |
+| `meta` | Réglages internes (personne racine, import de l'ancien arbre, réglages XMP) |
+| `external_refs` | Origine des personnes importées d'un GEDCOM (un même fichier n'est importé qu'une fois) |
+
+| `faces` | Visages détectés : boîte relative, qualité, empreinte (128 réels), vignette, état (à identifier / suggéré / confirmé / ignoré), personne |
+| `face_rejections` | Suggestions refusées (jamais reproposées) |
+
+Voir `docs/RECONNAISSANCE_FACIALE.md`. Côté photos, `afiles.faces_scanned` indique la paire de modèles utilisée et `afiles.sha256` contient l'empreinte du contenu (calculée en arrière-plan, effacée si le fichier change).
+
+Remplace : `persons`, `afile_persons`, `pg_life_events`, `pg_media_links`, `pg_suggestions`.
+L'ancien arbre (jusqu'ici dans IndexedDB, côté interface) est repris automatiquement au premier lancement, puis laissé intact comme copie de secours.
+
+## Dates
+
+`parseDate()` comprend : `1987`, `1987-06`, `1987-06-12`, `12/06/1987`, `12 juin 1987`, `juin 1987`, `vers 1950` / `ABT 1950`, `avant 1900`, `après 1900`, `entre 1940 et 1945` / `BET … AND …`, `été 1987`.
+Un texte non interprétable est conservé tel quel (sans intervalle) : il reste affiché et exporté en commentaire GEDCOM.
+
+## Import et export GEDCOM (Famille → Importer / GEDCOM / JSON)
+
+- **Import** GEDCOM 5.5 / 5.5.1 / 7 : personnes, noms alternatifs, naissance/décès, lieux (avec coordonnées), métier, notes, événements (baptême, résidence, inhumation…), familles, unions (mariage, divorce), filiation adoptive/accueil. Encodages UTF-8, UTF-16 et Windows-1252 ; ANSEL signalé par un avertissement.
+  Les données sont **ajoutées**, jamais fusionnées ni écrasées ; le même fichier n'est pas importé deux fois. Les dates lisibles sont converties en français (« 12 JUN 1950 » → « 12 juin 1950 »), les autres conservées telles quelles. Les références cassées et les filiations impossibles (cycle) sont ignorées et signalées.
+- **Export GEDCOM 5.5.1** : individus, noms alternatifs, naissance/décès avec lieux et coordonnées, métier, événements (étiquettes natives BAPM, BURI, RESI…), familles, mariage (date, lieu) et divorce. Un export se réimporte à l'identique (testé).
+- **Export JSON** (`photowave-genealogy` v1) : toutes les tables ; liens photo référencés par chemin et empreinte du fichier.
+
+## Sidecars XMP (Préférences → Sauvegarde dans les fichiers)
+
+Pour chaque photo, un fichier `.xmp` est écrit **à côté** (jamais dans l'image) : mots-clés (`dc:subject`), note (`xmp:Rating`), légende (`dc:description`), personnes (`Iptc4xmpExt:PersonInImage`), zones de visages (`mwg-rs:Regions`, standard MWG) et les identifiants des personnes (`photowave:PersonIds`).
+
+- Nom : `photo.xmp` (Lightroom, Bridge) ou `photo.jpg.xmp` (digiKam, darktable), au choix.
+- **Garde-fous** : un sidecar créé par un autre logiciel n'est jamais modifié (signalé) ; un sidecar d'une autre photo de même nom n'est pas écrasé ; l'écriture est atomique.
+- **Reconstruction** : « Relire les fichiers » complète la base à partir des sidecars **sans jamais écraser** ce qui existe déjà (un lien rejeté reste rejeté).
+- Les sidecars suivent les photos renommées ou copiées par PhotoWave. Mode automatique facultatif (mise à jour à chaque modification).
+
+## Doublons
+
+L'empreinte SHA-256 de chaque photo est calculée en arrière-plan (après un scan, et au démarrage pour les photos déjà connues). Préférences → « Doublons exacts » liste les copies identiques ; rien n'est supprimé automatiquement.
+
+## Limites connues
+
+Le sidecar d'une photo n'est pas mis à jour quand on renomme une personne (« Écrire pour toute la bibliothèque » le fait) ; l'empreinte n'est pas encore utilisée pour retrouver une photo déplacée ; GEDCOM ANSEL non décodé ; pas de fusion de personnes en double.

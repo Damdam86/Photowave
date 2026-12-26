@@ -1,0 +1,32 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+      - name: python-docx (validation du livre Word)
+        run: python3 -m pip install python-docx
+      - name: Tests (unitaires + base SQLite)
+        run: npm test
+        env:
+          CI: "true"
+      - name: Build
+        run: npm run build
+      - name: Prérequis de l'installeur (icône, configuration)
+        run: npm run release:check -- --allow-missing-models
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Lint (les avertissements `any` sont une dette suivie, les erreurs bloquent)
+        run: npm run lint

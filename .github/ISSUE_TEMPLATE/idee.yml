@@ -1,0 +1,14 @@
+name: Proposer une idée
+description: Une fonction ou une amélioration
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: "⚠️ Ce ticket est public. Ne joignez ni vraies photos, ni fichier GEDCOM, ni base de données."
+  - type: textarea
+    id: idee
+    attributes:
+      label: Votre idée
+      description: Quel besoin, et comment vous l'imaginez.
+    validations:
+      required: true

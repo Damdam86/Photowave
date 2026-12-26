@@ -1,0 +1,121 @@
+/* PhotoWave — Family page scoped tokens mapped to the global dark-premium design system.
+   All --pw-* variables keep the same names so no component code changes are needed;
+   their values now inherit from the global :root / .light tokens defined in index.css. */
+
+.pw-family {
+  /* Canvas — mapped to global background tokens */
+  --pw-bg:        hsl(var(--background));
+  --pw-bg-2:      hsl(var(--card));
+  --pw-surface:   hsl(var(--card));
+  --pw-surface-2: hsl(var(--muted));
+  --pw-elev:      hsl(var(--accent));
+
+  /* Lines */
+  --pw-line:      hsl(var(--border));
+  --pw-line-2:    hsl(var(--input));
+  --pw-line-soft: hsl(var(--border) / 0.6);
+
+  /* Text */
+  --pw-text:      hsl(var(--foreground));
+  --pw-text-2:    hsl(var(--foreground) / 0.72);
+  --pw-text-3:    hsl(var(--muted-foreground));
+  --pw-text-4:    hsl(var(--muted-foreground) / 0.8);
+
+  /* Accents — brand-accent (amber) as warm accent, same as rest of app */
+  --pw-accent:     hsl(var(--brand-accent));
+  --pw-accent-2:   hsl(38 85% 42%);
+  --pw-accent-ink: hsl(38 60% 12%);
+
+  --pw-ok:     hsl(142 60% 50%);
+  --pw-warn:   hsl(45 90% 52%);
+  --pw-bad:    hsl(0 70% 55%);
+  --pw-info:   hsl(var(--brand));
+  --pw-violet: hsl(var(--brand-boost));
+
+  background: var(--pw-bg);
+  color: var(--pw-text);
+  font-family: var(--font-sans);
+  min-height: 100vh;
+}
+
+.pw-family .mono { font-family: var(--font-mono); font-feature-settings: "tnum", "zero"; }
+.pw-family .tabular { font-variant-numeric: tabular-nums; }
+.pw-family .eyebrow {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 10.5px; letter-spacing: 0.16em;
+  text-transform: uppercase; color: var(--pw-text-4); font-weight: 500;
+}
+.pw-family h1, .pw-family h2, .pw-family h3 { font-weight: 500; letter-spacing: -0.01em; margin: 0; color: var(--pw-text); }
+.pw-family h1 { font-size: 26px; letter-spacing: -0.02em; }
+.pw-family h2 { font-size: 20px; }
+.pw-family h3 { font-size: 16px; }
+.pw-family hr.hairline { border: 0; border-top: 1px solid var(--pw-line-soft); margin: 0; }
+
+.pw-family .pw-btn {
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 30px; padding: 0 10px;
+  border-radius: 6px;
+  border: 1px solid var(--pw-line-2);
+  background: var(--pw-surface);
+  color: var(--pw-text);
+  font-size: 12.5px; font-weight: 500;
+  cursor: pointer; user-select: none;
+  transition: background .12s, border-color .12s;
+}
+.pw-family .pw-btn:hover { background: var(--pw-surface-2); border-color: var(--pw-line-2); }
+.pw-family .pw-btn.ghost { background: transparent; border-color: transparent; color: var(--pw-text-2); }
+.pw-family .pw-btn.ghost:hover { background: var(--pw-surface); color: var(--pw-text); }
+.pw-family .pw-btn.accent { background: var(--pw-accent); border-color: var(--pw-accent); color: var(--pw-accent-ink); }
+.pw-family .pw-btn.accent:hover { background: var(--pw-accent-2); border-color: var(--pw-accent-2); }
+.pw-family .pw-btn.icon-only { width: 30px; padding: 0; justify-content: center; }
+
+.pw-family .pw-input {
+  height: 30px; border-radius: 6px;
+  border: 1px solid var(--pw-line);
+  background: hsl(var(--muted));
+  color: var(--pw-text);
+  padding: 0 10px;
+  font-size: 12.5px; outline: none; width: 100%;
+}
+.pw-family .pw-input:focus { border-color: var(--pw-accent); }
+.pw-family .pw-input::placeholder { color: var(--pw-text-4); }
+
+.pw-family .pw-card {
+  background: var(--pw-surface);
+  border: 1px solid var(--pw-line-soft);
+  border-radius: 10px;
+  box-shadow: 0 1px 0 hsl(0 0% 100% / 0.02) inset, 0 1px 2px hsl(0 0% 0% / 0.4);
+}
+
+.pw-family .pw-chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 22px; padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid var(--pw-line);
+  background: hsl(var(--muted));
+  color: var(--pw-text-2);
+  font-size: 11px; font-weight: 500;
+}
+.pw-family .pw-chip.accent { color: var(--pw-accent); border-color: hsl(38 60% 40%); background: hsl(var(--brand-accent) / 0.12); }
+.pw-family .pw-chip.warn { color: var(--pw-warn); border-color: hsl(45 70% 40%); background: hsl(45 90% 52% / 0.12); }
+
+.pw-family .pw-bar { width: 100%; height: 4px; background: var(--pw-line-soft); border-radius: 999px; overflow: hidden; }
+.pw-family .pw-bar > i { display: block; height: 100%; background: var(--pw-accent); border-radius: 999px; transition: width .6s cubic-bezier(.2,.7,.2,1); }
+
+.pw-family .connector { stroke: var(--pw-line-2); stroke-width: 1; fill: none; }
+.pw-family .connector.active { stroke: var(--pw-accent); stroke-width: 1.3; }
+
+.pw-family .pw-photo {
+  border-radius: 6px;
+  border: 1px solid hsl(var(--border));
+  position: relative; overflow: hidden;
+}
+.pw-family .pw-photo::before {
+  content: ""; position: absolute; inset: 0;
+  background-image:
+    linear-gradient(135deg, hsl(0 0% 100% / 0.05) 0%, transparent 40%),
+    linear-gradient(45deg, hsl(0 0% 0% / 0.25) 0%, transparent 50%);
+}
+
+@keyframes pw-fade-up { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.pw-family .pw-anim-in { animation: pw-fade-up .4s ease both; }

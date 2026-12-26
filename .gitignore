@@ -1,0 +1,50 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+
+# Dépendances et builds
+node_modules
+dist
+dist-ssr
+release/
+/build/*
+!/build/icon.png
+photowave-build/*
+!photowave-build/.gitkeep
+*.local
+
+# Binaires volumineux
+*.exe
+*.asar
+*.node
+*.dll
+*.dylib
+*.so
+*.pdb
+*.lib
+
+# Données utilisateur : ne jamais versionner une base ou des photos
+.photobridge/
+*.db
+*.db-wal
+*.db-shm
+
+# Éditeurs / système
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+Thumbs.db
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# Exports d'historique d'assistants IA
+cursor_*.md
+
+# Modèles ONNX (téléchargés par npm run models:fetch)
+models/*.onnx
+models/*.part

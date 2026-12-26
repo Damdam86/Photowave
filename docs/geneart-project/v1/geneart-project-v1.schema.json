@@ -1,0 +1,88 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://geneart.example/schemas/geneart-project-v1.schema.json",
+  "title": "geneart-project v1",
+  "description": "Projet d'impression généalogique envoyé par un logiciel (ex. PhotoWave Nexus) à GeneArt. Données minimales : aucune note, aucun chemin de fichier, aucune photo hors portraits explicitement joints.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "version", "title", "root", "people"],
+  "properties": {
+    "format": { "const": "geneart-project" },
+    "version": { "const": 1 },
+    "source": {
+      "type": "object", "additionalProperties": false,
+      "properties": { "app": { "type": "string", "maxLength": 60 }, "version": { "type": "string", "maxLength": 30 } }
+    },
+    "title": { "type": "string", "minLength": 1, "maxLength": 80 },
+    "root": { "$ref": "#/$defs/id", "description": "Personne de départ (l'affiche remonte ses ancêtres)." },
+    "options": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "product": { "enum": ["poster-tree"] },
+        "model": { "type": "string", "pattern": "^[a-z0-9-]{1,40}$", "description": "Suggestion de modèle ; GeneArt l'ignore s'il est inconnu." },
+        "generations": { "type": "integer", "minimum": 2, "maximum": 7 },
+        "paper": { "enum": ["A4", "A3", "A2"] }
+      }
+    },
+    "people": { "type": "array", "minItems": 1, "maxItems": 5000, "items": { "$ref": "#/$defs/person" } },
+    "parents": { "type": "array", "maxItems": 10000, "items": { "$ref": "#/$defs/parentLink" } },
+    "unions": { "type": "array", "maxItems": 5000, "items": { "$ref": "#/$defs/union" } },
+    "media": { "type": "array", "maxItems": 300, "items": { "$ref": "#/$defs/media" } }
+  },
+  "$defs": {
+    "id": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$" },
+    "year": { "type": "integer", "minimum": 1, "maximum": 2999 },
+    "event": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "year": { "$ref": "#/$defs/year" },
+        "text": { "type": "string", "maxLength": 64, "description": "Date telle que saisie (« vers 1950 »)." },
+        "place": { "type": "string", "maxLength": 120 }
+      }
+    },
+    "person": {
+      "type": "object", "additionalProperties": false, "required": ["id"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "given": { "type": "string", "maxLength": 80 },
+        "surname": { "type": "string", "maxLength": 80 },
+        "sex": { "enum": ["M", "F", "U"] },
+        "birth": { "$ref": "#/$defs/event" },
+        "death": { "$ref": "#/$defs/event" },
+        "living": { "type": "boolean" },
+        "portrait": { "$ref": "#/$defs/id", "description": "Identifiant d'un média de type portrait." }
+      }
+    },
+    "parentLink": {
+      "type": "object", "additionalProperties": false, "required": ["child", "parent"],
+      "properties": {
+        "child": { "$ref": "#/$defs/id" },
+        "parent": { "$ref": "#/$defs/id" },
+        "kind": { "enum": ["biological", "adoptive", "foster", "other"] }
+      }
+    },
+    "union": {
+      "type": "object", "additionalProperties": false, "required": ["a", "b"],
+      "properties": {
+        "a": { "$ref": "#/$defs/id" },
+        "b": { "$ref": "#/$defs/id" },
+        "kind": { "enum": ["marriage", "partnership", "pacs", "other"] },
+        "year": { "$ref": "#/$defs/year" }
+      }
+    },
+    "media": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "kind", "person", "mime", "bytes", "sha256"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "kind": { "enum": ["portrait"] },
+        "person": { "$ref": "#/$defs/id" },
+        "mime": { "enum": ["image/jpeg", "image/png", "image/webp"] },
+        "bytes": { "type": "integer", "minimum": 1, "maximum": 8388608 },
+        "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+        "width": { "type": "integer", "minimum": 1, "maximum": 20000 },
+        "height": { "type": "integer", "minimum": 1, "maximum": 20000 }
+      }
+    }
+  }
+}

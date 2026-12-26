@@ -1,0 +1,32 @@
+{
+  "format": "geneart-project",
+  "version": 1,
+  "source": { "app": "PhotoWave Nexus", "version": "0.3.0" },
+  "title": "Famille Martin",
+  "root": "camille",
+  "options": { "product": "poster-tree", "model": "circle", "generations": 4, "paper": "A3" },
+  "people": [
+    { "id": "camille", "given": "Camille", "surname": "Martin", "sex": "F", "birth": { "year": 1992, "text": "12 juin 1992", "place": "Lyon" }, "living": true, "portrait": "m-camille" },
+    { "id": "thomas", "given": "Thomas", "surname": "Martin", "sex": "M", "birth": { "year": 1964, "text": "vers 1964" }, "living": true },
+    { "id": "claire", "given": "Claire", "surname": "Dubois", "sex": "F", "birth": { "year": 1967 }, "living": true },
+    { "id": "louis", "given": "Louis", "surname": "Martin", "sex": "M", "birth": { "year": 1937 }, "death": { "year": 2015 } },
+    { "id": "jeanne", "given": "Jeanne", "surname": "Petit", "sex": "F", "birth": { "year": 1940 } },
+    { "id": "pierre", "given": "Pierre", "surname": "Dubois", "sex": "M", "birth": { "year": 1939 }, "death": { "year": 2001 } },
+    { "id": "inconnue", "given": "Louise", "sex": "F" }
+  ],
+  "parents": [
+    { "child": "camille", "parent": "claire", "kind": "biological" },
+    { "child": "camille", "parent": "thomas", "kind": "biological" },
+    { "child": "thomas", "parent": "jeanne" },
+    { "child": "thomas", "parent": "louis" },
+    { "child": "claire", "parent": "pierre" },
+    { "child": "claire", "parent": "inconnue" }
+  ],
+  "unions": [
+    { "a": "louis", "b": "jeanne", "kind": "marriage", "year": 1960 },
+    { "a": "thomas", "b": "claire", "kind": "marriage", "year": 1990 }
+  ],
+  "media": [
+    { "id": "m-camille", "kind": "portrait", "person": "camille", "mime": "image/jpeg", "bytes": 41230, "sha256": "0000000000000000000000000000000000000000000000000000000000000000", "width": 512, "height": 512 }
+  ]
+}

@@ -1,0 +1,134 @@
+import { NavLink } from "react-router-dom";
+import {
+  LayoutDashboard,
+  Images,
+  FolderOpen,
+  TreePine,
+  Clock,
+  Map,
+  Tags,
+  Wrench,
+  Settings,
+  Camera,
+  Link,
+  Users,
+  ScanFace,
+  Printer,
+} from "lucide-react";
+
+const navGroups = [
+  {
+    label: "Accueil",
+    items: [
+      { title: "Accueil", url: "/", icon: LayoutDashboard, end: true },
+    ],
+  },
+  {
+    label: "Photos · ranger",
+    items: [
+      { title: "Bibliothèque", url: "/library", icon: Images },
+      { title: "Albums", url: "/collections", icon: FolderOpen },
+      { title: "Mots-clés", url: "/tags", icon: Tags },
+      { title: "Qui est-ce ?", url: "/faces", icon: ScanFace },
+      { title: "Chronologie", url: "/timeline", icon: Clock },
+      { title: "Carte GPS", url: "/map", icon: Map },
+    ],
+  },
+  {
+    label: "Famille · comprendre",
+    items: [
+      { title: "Arbre et personnes", url: "/family", icon: TreePine },
+    ],
+  },
+  {
+    label: "Créer · transmettre",
+    items: [
+      { title: "Affiches (GeneArt)", url: "/geneart", icon: Printer },
+    ],
+  },
+  {
+    label: "Outils",
+    items: [
+      { title: "Outils", url: "/tools", icon: Wrench },
+    ],
+  },
+  {
+    label: "Réglages",
+    items: [
+      { title: "Préférences", url: "/preferences", icon: Settings },
+    ],
+  },
+];
+
+export function AppSidebar() {
+  return (
+    <aside
+      className="fixed left-0 top-0 h-screen flex flex-col z-40"
+      style={{
+        width: 220,
+        background: "hsl(var(--sidebar-background))",
+        borderRight: "1px solid hsl(var(--sidebar-border))",
+      }}
+    >
+      {/* Logo */}
+      <div className="flex items-center gap-3 px-4 py-5 border-b border-sidebar-border">
+        <div
+          className="flex items-center justify-center flex-shrink-0"
+          style={{ width: 30, height: 30, background: "hsl(var(--sidebar-primary))", borderRadius: 2 }}
+        >
+          <Camera className="h-4 w-4" style={{ color: "hsl(var(--sidebar-primary-foreground))" }} />
+        </div>
+        <div className="min-w-0">
+          <p className="text-sm font-bold leading-none" style={{ color: "hsl(var(--sidebar-accent-foreground))" }}>PhotoWave</p>
+          <p className="text-xs leading-none mt-0.5" style={{ color: "hsl(var(--sidebar-foreground))" }}>Nexus</p>
+        </div>
+      </div>
+
+      {/* Nav */}
+      <nav className="flex-1 overflow-y-auto py-3 px-2 space-y-4">
+        {navGroups.map((group) => (
+          <div key={group.label}>
+            <p className="px-2 mb-1 text-[10px] font-semibold uppercase tracking-widest" style={{ color: "hsl(var(--sidebar-foreground) / 0.7)" }}>
+              {group.label}
+            </p>
+            <ul className="space-y-0.5">
+              {group.items.map((item) => (
+                <li key={item.url}>
+                  <NavLink
+                    to={item.url}
+                    end={item.end}
+                    className={({ isActive }) =>
+                      [
+                        "flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors duration-150 group relative",
+                        isActive
+                          ? ""
+                          : "text-sidebar-foreground hover:text-sidebar-accent-foreground hover:bg-sidebar-accent",
+                      ].join(" ")
+                    }
+                    style={({ isActive }) =>
+                      isActive
+                        ? {
+                            background: "hsl(var(--sidebar-accent))",
+                            color: "hsl(var(--sidebar-accent-foreground))",
+                            boxShadow: "inset 3px 0 0 hsl(var(--sidebar-primary))",
+                          }
+                        : {}
+                    }
+                  >
+                    <item.icon className="h-4 w-4 flex-shrink-0" />
+                    <span>{item.title}</span>
+                  </NavLink>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </nav>
+
+      {/* Footer */}
+      <div className="px-4 py-3 border-t border-sidebar-border">
+        <p className="text-[10px] text-center" style={{ color: "hsl(var(--sidebar-foreground) / 0.6)" }}>PhotoWave Nexus v{__APP_VERSION__}</p>
+      </div>
+    </aside>
+  );
+}

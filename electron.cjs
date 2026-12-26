@@ -1,0 +1,1578 @@
+const { app, BrowserWindow, Menu, ipcMain, dialog, nativeImage, protocol, shell, safeStorage } = require('electron');
+const path = require('path');
+const fs = require('fs');
+const xmp = require('./xmp.cjs');
+const { rotateOrientation } = require('./orientation.cjs');
+const { selectFrames } = require('./faces/evolution.cjs');
+const fuzzyDate = require('./fuzzyDate.cjs');
+const { createReports, renderHtml: renderReportHtml } = require('./reports.cjs');
+const { createBook, renderBookHtml } = require('./book.cjs');
+const { searchLinks, isAllowedSearchUrl } = require('./searchLinks.cjs');
+const fm = require('./faces/faceMath.cjs');
+const faceModels = require('./faces/faceModels.cjs');
+const createFaceScanner = require('./faces/faceScanner.cjs');
+const { createUpdater } = require('./updater.cjs');
+const geneartClient = require('./geneart/geneartClient.cjs');
+const createGeneArtService = require('./geneart/service.cjs');
+const { sanitizeBaseName, applyRenamePattern, uniquePathInDir, toIdList } = require('./fsSafe.cjs');
+const isDev = process.env.NODE_ENV === 'development';
+const SMOKE = process.argv.includes('--smoke-test');   // vérification automatique d'un installeur (CI)
+const ISSUES_URL = 'https://github.com/Damdam86/photowave/issues/new';
+
+process.env.PHOTOBRIDGE_USER_DATA = app.getPath('userData');
+
+const IMAGE_EXTS = new Set(['jpg','jpeg','png','gif','webp','tif','tiff','bmp','avif','heic','heif']);
+
+let db;
+function initDatabase() {
+  try {
+    db = require('./db.cjs');
+    console.log('✅ Database loaded');
+  } catch (err) {
+    console.error('❌ Database load failed:', err);
+    if (!SMOKE) {
+      dialog.showErrorBox('PhotoWave Nexus ne peut pas ouvrir sa bibliothèque',
+        `${err.message}\n\nVos photos ne sont pas touchées. Vos données se trouvent dans :\n${app.getPath('userData')}\n(une copie « .bak » est faite avant chaque mise à niveau de la base).\n\nSi le problème persiste, signalez-le : ${ISSUES_URL}`);
+      app.quit();
+    }
+  }
+}
+
+let mainWindow;
+
+function createWindow() {
+  mainWindow = new BrowserWindow({
+    width: 1200,
+    height: 800,
+    minWidth: 800,
+    minHeight: 600,
+    webPreferences: {
+      nodeIntegration: false,
+      contextIsolation: true,
+      sandbox: true,
+      preload: path.join(__dirname, 'preload.cjs'),
+    },
+    show: false,
+  });
+
+  if (isDev) {
+    mainWindow.loadURL('http://localhost:8080');
+    mainWindow.webContents.openDevTools();
+  } else {
+    mainWindow.loadFile(path.join(__dirname, 'dist/index.html'));
+  }
+
+  // The app never needs to open or navigate to remote pages inside its window.
+  mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  mainWindow.webContents.on('will-navigate', (event, url) => {
+    const allowed = isDev ? url.startsWith('http://localhost:8080') : url.startsWith('file://');
+    if (!allowed) event.preventDefault();
+  });
+
+  mainWindow.once('ready-to-show', () => mainWindow.show());
+  mainWindow.on('closed', () => { mainWindow = null; });
+}
+
+// ─── Folder scanning ──────────────────────────────────────────────────────────
+
+/**
+ * Liste les images d'un dossier et de ses sous-dossiers. `complete` vaut false si un dossier n'a pas pu être lu (droits, disque réseau,
+ * synchronisation en cours…) : dans ce cas on ne retire RIEN de la base d'après cette liste.
+ */
+function walkDir(dir, exts, state = { complete: true, rootError: null }, isRoot = true) {
+  const results = [];
+  try {
+    const entries = fs.readdirSync(dir, { withFileTypes: true });
+    for (const entry of entries) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        results.push(...walkDir(full, exts, state, false));
+      } else if (entry.isFile()) {
+        const ext = path.extname(entry.name).slice(1).toLowerCase();
+        if (exts.has(ext)) results.push(full);
+      }
+    }
+  } catch (err) {
+    state.complete = false;
+    if (isRoot) state.rootError = err.message;
+  }
+  results.state = state;
+  return results;
+}
+
+/** Orientation EXIF (1 à 8) ; 1 si absente. */
+async function readOrientation(filePath) {
+  try { const { default: exifr } = await import('exifr'); return (await exifr.orientation(filePath)) || 1; }
+  catch (_) { return 1; }
+}
+
+/**
+ * Image redimensionnée À L'ENDROIT : nativeImage ignore l'orientation EXIF, donc une photo de téléphone en mode portrait
+ * s'afficherait couchée. On redimensionne puis on redresse.
+ * @returns { jpeg, width, height } (dimensions telles qu'on voit la photo) ou null
+ */
+function orientedJpeg(filePath, orientation, maxDim, quality) {
+  try {
+    const img = nativeImage.createFromPath(filePath);
+    if (img.isEmpty()) return null;
+    const { width, height } = img.getSize();
+    const swap = orientation >= 5;
+    const seenW = swap ? height : width, seenH = swap ? width : height;
+    const scale = Math.min(maxDim / seenW, maxDim / seenH, 1);
+    const rw = Math.max(1, Math.round(width * scale)), rh = Math.max(1, Math.round(height * scale));
+    const resized = scale < 1 ? img.resize({ width: rw, height: rh, quality: 'good' }) : img;
+    if (!orientation || orientation === 1) return { jpeg: resized.toJPEG(quality), width: seenW, height: seenH };
+    const size = resized.getSize();
+    const turned = fm.applyOrientation({ data: resized.toBitmap(), width: size.width, height: size.height, order: 'BGRA' }, orientation);
+    return { jpeg: nativeImage.createFromBitmap(turned.data, { width: turned.width, height: turned.height }).toJPEG(quality), width: seenW, height: seenH };
+  } catch (_) {
+    return null;
+  }
+}
+
+const generateThumbnail = (filePath, orientation = 1) => orientedJpeg(filePath, orientation, 400, 75)?.jpeg ?? null;
+
+// Photos déjà dans la bibliothèque avant la prise en charge de l'orientation : miniatures et dimensions refaites en arrière-plan.
+let fixingOrientation = false;
+async function fixOrientations() {
+  if (!db || fixingOrientation) return;
+  fixingOrientation = true;
+  try {
+    for (;;) {
+      const rows = db.pendingOrientation(25);
+      if (!rows.length) break;
+      for (const f of rows) {
+        const o = await readOrientation(f.path);
+        if (o > 1) {
+          const t = orientedJpeg(f.path, o, 400, 75);
+          if (t) { db.storeThumbnail(f.id, t.jpeg); db.setOrientation(f.id, o, t.width, t.height); continue; }
+        }
+        db.setOrientation(f.id, o, null, null);
+      }
+      await new Promise((r) => setImmediate(r));
+    }
+  } catch (err) { console.error('Orientation:', err.message); }
+  finally { fixingOrientation = false; }
+}
+
+async function extractExif(filePath) {
+  try {
+    const { default: exifr } = await import('exifr');
+    const data = await exifr.parse(filePath, {
+      gps: true,
+      pick: ['DateTimeOriginal','CreateDate','Make','Model','LensModel','GPSLatitude','GPSLongitude','GPSLatitudeRef','GPSLongitudeRef'],
+    }).catch(() => null);
+    if (!data) return {};
+
+    let takenDate;
+    const dt = data.DateTimeOriginal || data.CreateDate;
+    if (dt instanceof Date) takenDate = dt.getTime();
+    else if (typeof dt === 'string') takenDate = Date.parse(dt);
+
+    let gpsLat, gpsLon;
+    if (data.GPSLatitude && data.GPSLongitude) {
+      gpsLat = data.GPSLatitude * (data.GPSLatitudeRef === 'S' ? -1 : 1);
+      gpsLon = data.GPSLongitude * (data.GPSLongitudeRef === 'W' ? -1 : 1);
+    }
+
+    return {
+      taken_date: takenDate,
+      e_make: data.Make,
+      e_model: data.Model,
+      e_lens: data.LensModel,
+      gps_lat: gpsLat,
+      gps_lon: gpsLon,
+    };
+  } catch (_) {
+    return {};
+  }
+}
+
+async function scanAlbum(albumId, folderPath, sender) {
+  const found = walkDir(folderPath, IMAGE_EXTS);
+  const walkState = found.state;
+  if (walkState.rootError) {                                  // dossier introuvable ou illisible : on n'y touche pas
+    sender.send('scan:progress', { albumId, processed: 0, total: 0, status: 'done', error: `Dossier illisible : ${walkState.rootError}` });
+    return;
+  }
+  // Une photo n'est scannée que par le dossier le plus précis qui la contient (les sous-dossiers de la bibliothèque s'occupent des leurs).
+  const files = found.filter((f) => db.albumOfPath(f) === albumId);
+  const total = files.length;
+  let processed = 0;
+
+  sender.send('scan:progress', { albumId, processed: 0, total, status: 'scanning' });
+
+  for (const filePath of files) {
+    try {
+      const stat = fs.statSync(filePath);
+      const existing = db.getFileByPath(filePath);
+
+      // Skip if unchanged
+      if (existing && existing.modified_at === Math.floor(stat.mtimeMs)) {
+        processed++;
+        continue;
+      }
+
+      const name = path.basename(filePath);
+      const ext = path.extname(name).slice(1).toLowerCase();
+
+      let width, height;
+      const img = nativeImage.createFromPath(filePath);
+      const orientation = await readOrientation(filePath);
+      if (!img.isEmpty()) {
+        const size = img.getSize();
+        const swap = orientation >= 5;   // photo prise « debout » : largeur et hauteur sont échangées à l'affichage
+        width = swap ? size.height : size.width;
+        height = swap ? size.width : size.height;
+      }
+
+      const exif = await extractExif(filePath);
+
+      const fileId = db.upsertFile({
+        album_id: albumId,
+        name,
+        path: filePath,
+        size: stat.size,
+        file_type: ext,
+        width,
+        height,
+        modified_at: Math.floor(stat.mtimeMs),
+        taken_date: exif.taken_date || Math.floor(stat.mtimeMs),
+        date_source: exif.taken_date ? 'exif' : 'file',
+        e_make: exif.e_make || null,
+        e_model: exif.e_model || null,
+        e_lens: exif.e_lens || null,
+        location: null,
+        gps_lat: exif.gps_lat || null,
+        gps_lon: exif.gps_lon || null,
+      });
+
+      db.setOrientation(fileId, orientation, width ?? null, height ?? null);
+
+      // Miniature (à l'endroit), refaite si la photo a changé
+      if (!db.hasThumbnail(fileId) || existing) {
+        const thumb = generateThumbnail(filePath, orientation);
+        if (thumb) db.storeThumbnail(fileId, thumb);
+      }
+    } catch (err) {
+      console.error('Scan error for', filePath, err.message);
+    }
+
+    processed++;
+    if (processed % 10 === 0 || processed === total) {
+      sender.send('scan:progress', { albumId, processed, total, status: 'scanning' });
+    }
+  }
+
+  // Remove DB entries for files that no longer exist on disk
+  if (walkState.complete) {
+    const removed = db.removeDeletedFiles(albumId, files);
+    if (removed > 0) console.log(`🗑️ ${removed} fichier(s) supprimé(s) de la base`);
+  } else console.warn('Un sous-dossier n\'a pas pu être lu : aucune photo retirée de la base pour ce scan.');
+
+  db.updateAlbumStats(albumId);
+  sender.send('scan:progress', { albumId, processed: total, total, status: 'done' });
+  startHashing(sender);
+}
+
+// Empreintes des photos (doublons, identité stable) : en arrière-plan, après le scan.
+function startHashing(sender) {
+  if (!db) return;
+  db.hasher.hashPending({
+    onProgress: (p) => { if (sender && !sender.isDestroyed()) sender.send('hash:progress', p); },
+  }).catch((err) => console.error('Hash error:', err.message));
+}
+
+// Sidecars XMP : si l'écriture automatique est activée, on les met à jour après chaque modification.
+function autoWriteSidecars(fileIds) {
+  try {
+    if (!db || !db.sidecars.getSettings().autoWrite) return;
+    db.sidecars.writeAll({ fileIds }).then((r) => {
+      if (r.conflicts || r.errors) console.warn('XMP:', r.conflicts, 'conflit(s),', r.errors, 'erreur(s)');
+    }).catch((err) => console.error('XMP error:', err.message));
+  } catch (err) { console.error('XMP error:', err.message); }
+}
+
+// ─── IPC Handlers ─────────────────────────────────────────────────────────────
+
+// Libraries
+// Chaque appel de l'interface ouvre un « lot » dans l'historique des modifications (annulable d'un bloc, voir history.cjs).
+{
+  const rawHandle = ipcMain.handle.bind(ipcMain);
+  ipcMain.handle = (channel, fn) => rawHandle(channel, (e, ...args) => {
+    try { if (db && db.history && !channel.startsWith('history:')) db.history.beginBatch(channel); } catch (err) { console.warn('Historique :', err.message); }
+    return fn(e, ...args);
+  });
+}
+ipcMain.handle('library:list', () => {
+  if (!db) return [];
+  return db.listAlbums();
+});
+
+ipcMain.handle('library:add', async (event) => {
+  const result = await dialog.showOpenDialog(mainWindow, {
+    title: 'Sélectionner un dossier de photos',
+    properties: ['openDirectory'],
+  });
+  if (result.canceled || !result.filePaths.length) return null;
+
+  const folderPath = result.filePaths[0];
+  const albumId = db.addAlbum(folderPath);
+  db.rehomeNestedAlbums();            // un dossier déjà couvert par un dossier plus large reçoit ses photos au lieu de rester vide
+
+  // Start scan in background
+  scanAlbum(albumId, folderPath, event.sender).catch(console.error);
+
+  return { id: albumId, path: folderPath, name: path.basename(folderPath) };
+});
+
+ipcMain.handle('library:remove', (event, albumId) => {
+  try { db.removeAlbum(albumId); return { success: true }; }
+  catch (err) { return { success: false, error: err.message }; }
+});
+
+ipcMain.handle('library:rescan', async (event, albumId) => {
+  const albums = db.listAlbums();
+  const album = albums.find(a => a.id === albumId);
+  if (!album) return { success: false, error: 'Album not found' };
+  scanAlbum(albumId, album.path, event.sender).catch(console.error);
+  return { success: true };
+});
+
+// Files
+ipcMain.handle('files:list', (event, { albumId, offset, limit, sort, filter }) => {
+  if (!db) return [];
+  return db.listFiles(albumId, { offset, limit, sort, filter });
+});
+
+ipcMain.handle('files:count', (event, { albumId, filter }) => (db ? db.countFilesMatching(albumId ?? null, filter || {}) : 0));
+ipcMain.handle('files:facets', (event, albumId) => (db ? db.filterFacets(albumId ?? null) : { cameras: [], locations: [], years: [], people: [] }));
+
+// Dater des photos (scans, photos sans date fiable) : la date saisie n'est plus écrasée par un nouveau scan.
+ipcMain.handle('files:set-date', (event, { fileIds, date }) => {
+  try {
+    if (!Array.isArray(fileIds) || !fileIds.length || fileIds.length > 20000 || !fileIds.every(Number.isInteger)) throw new Error('Liste de photos invalide');
+    const ms = typeof date === 'number' ? date : Date.parse(String(date));
+    if (!Number.isFinite(ms) || ms < Date.UTC(1800, 0, 1) || ms > Date.now() + 86400000) throw new Error('Date invalide');
+    return { success: true, count: db.setTakenDate(fileIds, ms) };
+  } catch (err) { return { success: false, error: err.message }; }
+});
+
+// Rotation manuelle (quarts de tour, + = sens horaire) : miniature, dimensions et orientation mises à jour.
+ipcMain.handle('files:rotate', async (event, { fileIds, turns }) => {
+  try {
+    const n = Math.trunc(Number(turns));
+    if (![1, 2, 3, -1, -2, -3].includes(n)) throw new Error('Rotation invalide');
+    if (!Array.isArray(fileIds) || !fileIds.length || fileIds.length > 2000 || !fileIds.every(Number.isInteger)) throw new Error('Liste de photos invalide');
+    let done = 0;
+    for (const id of fileIds) {
+      const f = db.getFileById(Number(id));
+      if (!f) continue;
+      const o = rotateOrientation(f.orientation || await readOrientation(f.path), n);
+      const t = orientedJpeg(f.path, o, 400, 75);
+      if (!t) continue;
+      db.storeThumbnail(f.id, t.jpeg);
+      db.setOrientation(f.id, o, t.width, t.height);
+      done++;
+    }
+    return { success: true, count: done };
+  } catch (err) { return { success: false, error: err.message }; }
+});
+
+// Grande image pour la visionneuse (2400 px au plus, à l'endroit) : la miniature de 400 px est trop floue pour regarder une photo.
+ipcMain.handle('files:get-preview', async (event, fileId) => {
+  if (!db) return null;
+  const f = db.getFileById(Number(fileId));
+  if (!f) return null;
+  const t = orientedJpeg(f.path, f.orientation || await readOrientation(f.path), 2400, 85);
+  return t ? t.jpeg.toString('base64') : null;
+});
+
+ipcMain.handle('files:get-thumbnail', (event, fileId) => {
+  if (!db) return null;
+  const buf = db.getThumbnail(fileId);
+  if (!buf) return null;
+  return buf.toString('base64');
+});
+
+ipcMain.handle('files:update-metadata', (event, { fileId, metadata }) => {
+  try {
+    db.updateMetadata(fileId, metadata);
+    autoWriteSidecars([fileId]);
+    return { success: true };
+  } catch (err) {
+    return { success: false, error: err.message };
+  }
+});
+
+// Persons
+ipcMain.handle('persons:list', () => {
+  if (!db) return [];
+  return db.listPersons();
+});
+
+ipcMain.handle('persons:create', (event, name) => {
+  return db.addPerson(name);
+});
+
+ipcMain.handle('persons:rename', (event, { oldName, newName }) => {
+  try { db.renamePerson(oldName, newName); return { success: true }; }
+  catch (err) { return { success: false, error: err.message }; }
+});
+
+ipcMain.handle('persons:delete', (event, name) => {
+  try { db.deletePerson(name); return { success: true }; }
+  catch (err) { return { success: false, error: err.message }; }
+});
+
+ipcMain.handle('persons:update-gender', (event, { name, gender }) => {
+  try { db.updatePersonGender(name, gender); return { success: true }; }
+  catch (err) { return { success: false, error: err.message }; }
+});
+
+// Bulk operations
+ipcMain.handle('files:bulk-update', (event, { fileIds, metadata }) => {
+  try { db.bulkUpdateMetadata(fileIds, metadata); autoWriteSidecars(fileIds); return { success: true }; }
+  catch (err) { return { success: false, error: err.message }; }
+});
+
+ipcMain.handle('files:export', async () => {
+  const result = await dialog.showOpenDialog(mainWindow, {
+    title: 'Choisir un dossier de destination',
+    properties: ['openDirectory'],
+  });
+  if (result.canceled) return { success: false, error: 'Annulé' };
+  return { success: true, destDir: result.filePaths[0] };
+});
+
+ipcMain.handle('files:copy-to', (event, { fileIds, destDir } = {}) => {
+  if (!db) return { success: false };
+  try {
+    const ids = toIdList(fileIds);
+    if (typeof destDir !== 'string' || !path.isAbsolute(destDir)) throw new Error('Dossier de destination invalide');
+    const files = db.getFilesByIds(ids);
+    let copied = 0;
+    const errors = [];
+    for (const f of files) {
+      try {
+        const ext = path.extname(f.name);
+        const dest = uniquePathInDir(destDir, sanitizeBaseName(path.basename(f.name, ext)), ext);
+        fs.copyFileSync(f.path, dest, fs.constants.COPYFILE_EXCL);
+        try { xmp.copySidecar(f.path, dest, db.sidecars.getSettings().style); } catch (_) { /* le sidecar est facultatif */ }
+        copied++;
+      } catch (err) { errors.push(f.name); }
+    }
+    return { success: true, copied, errors };
+  } catch (err) {
+    return { success: false, error: err.message };
+  }
+});
+
+// Renaming touches the user's originals: names are sanitised, nothing is overwritten.
+ipcMain.handle('files:rename-batch', (event, { fileIds, pattern } = {}) => {
+  if (!db) return { success: false };
+  try {
+    const ids = toIdList(fileIds);
+    if (typeof pattern !== 'string' || !pattern.trim()) throw new Error('Motif de renommage invalide');
+    const files = db.getFilesByIds(ids);
+    let renamed = 0;
+    const errors = [];
+    let counter = 1;
+    for (const f of files) {
+      try {
+        const dir = path.dirname(f.path);
+        const ext = path.extname(f.name);
+        const base = path.basename(f.name, ext);
+        const dateStr = f.taken_date ? new Date(f.taken_date).toISOString().split('T')[0] : 'unknown';
+        const newBase = applyRenamePattern(pattern, {
+          date: dateStr, name: base, counter: String(counter).padStart(4, '0'),
+        });
+        const newPath = uniquePathInDir(dir, newBase, ext, fs.existsSync, f.path);
+        if (newPath !== f.path) {
+          fs.renameSync(f.path, newPath);
+          try { xmp.moveSidecar(f.path, newPath, db.sidecars.getSettings().style); } catch (_) { /* le sidecar est facultatif */ }
+          db.updateFilePath(f.id, path.basename(newPath), newPath);
+        }
+        renamed++;
+        counter++;
+      } catch (err) { errors.push(f.name); }
+    }
+    return { success: true, renamed, errors };
+  } catch (err) {
+    return { success: false, error: err.message };
+  }
+});
+
+ipcMain.handle('valbums:list', () => { if (!db) return []; return db.listValbums(); });
+ipcMain.handle('valbums:create', (e, input) => { try { const i = typeof input === 'string' ? { name: input } : obj(input); return db.createValb(String(i.name || ''), i.rule || null); } catch (err) { return { error: err.message }; } });
+ipcMain.handle('valbums:rename', (e, { id, name }) => { try { db.renameValb(id, name); return { success: true }; } catch (err) { return { success: false, error: err.message }; } });
+ipcMain.handle('valbums:delete', (e, id) => { try { db.deleteValb(id); return { success: true }; } catch (err) { return { success: false, error: err.message }; } });
+ipcMain.handle('valbums:add-files', (e, { albumId, fileIds }) => { try { db.addFilesToValb(albumId, fileIds); return { success: true }; } catch (err) { return { success: false, error: err.message }; } });
+ipcMain.handle('valbums:remove-files', (e, { albumId, fileIds }) => { try { db.removeFilesFromValb(albumId, fileIds); return { success: true }; } catch (err) { return { success: false, error: err.message }; } });
+ipcMain.handle('valbums:get-files', (e, albumId) => { if (!db) return []; return db.listValbFiles(albumId); });
+
+// Stats
+ipcMain.handle('db:stats', () => {
+  if (!db) return null;
+  return db.getStats();
+});
+
+// Tags
+ipcMain.handle('tags:list', () => {
+  if (!db) return [];
+  return db.listTags();
+});
+
+ipcMain.handle('tags:rename', (event, { oldName, newName }) => {
+  try { db.renameTag(oldName, newName); return { success: true }; }
+  catch (err) { return { success: false, error: err.message }; }
+});
+
+ipcMain.handle('tags:delete', (event, name) => {
+  try { db.deleteTag(name); return { success: true }; }
+  catch (err) { return { success: false, error: err.message }; }
+});
+
+// File selection (kept for compatibility)
+ipcMain.handle('select-files-for-import', async () => {
+  const result = await dialog.showOpenDialog(mainWindow, {
+    title: 'Sélectionner des images',
+    properties: ['openFile', 'multiSelections'],
+    filters: [{ name: 'Images', extensions: ['jpg','jpeg','png','gif','bmp','webp','tiff','tif','avif'] }],
+  });
+  if (!result.canceled && result.filePaths.length > 0) {
+    return { success: true, filePaths: result.filePaths };
+  }
+  return { success: false, error: 'Aucun fichier sélectionné' };
+});
+
+// ─── Généalogie Photo × Personnes ─────────────────────────────────────────────
+
+const safe = (fn, empty) => (e, ...args) => {
+  if (!db) return empty;
+  try { return fn(...args); }
+  catch (err) { console.error('IPC error:', err.message); return { success: false, error: err.message }; }
+};
+const isId = (v) => typeof v === 'string' && v.length > 0 && v.length <= 64;
+const needId = (v) => { if (!isId(v)) throw new Error('Identifiant invalide'); return v; };
+const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
+const NO_DB = { success: false, error: 'Base de données indisponible' };
+
+ipcMain.handle('history:list', safe(() => ({ success: true, items: db.history.list({ limit: 100 }), canUndo: db.history.canUndo() }), NO_DB));
+ipcMain.handle('history:undo', safe(() => ({ success: true, ...db.history.undoLast(), canUndo: db.history.canUndo() }), NO_DB));
+ipcMain.handle('history:undo-from', safe((b) => { if (!Number.isInteger(b) || b < 1) throw new Error('Lot invalide'); return { success: true, ...db.history.undoFrom(b), canUndo: db.history.canUndo() }; }, NO_DB));
+
+
+// Ecrans « Photos · Bibliothèque » et « Généalogie · Personnes » (identifiants = UUID)
+ipcMain.handle('pg:persons:list', safe(() => db.gen.listPeople().map((p) => ({
+  id: p.id, first_name: p.first_name || p.name, last_name: p.last_name || '', birth_date: p.birth_date,
+  death_date: p.death_date, notes: p.notes, photo_count: p.photo_count,
+})), []));
+ipcMain.handle('pg:persons:create', safe((input) => db.gen.createPerson(obj(input)), NO_DB));
+ipcMain.handle('pg:life-events:list', safe((personId) => db.gen.listEvents(needId(personId)), []));
+ipcMain.handle('pg:life-events:create', safe((input) => db.gen.createEvent(obj(input)), NO_DB));
+ipcMain.handle('pg:media:list-with-links', safe((opts) => db.gen.listFilesWithLinks(obj(opts)), []));
+ipcMain.handle('pg:media:link-person', safe((input) => {
+  const i = obj(input);
+  db.gen.linkFile({ file_id: Number(i.file_id), person_id: needId(i.person_id), status: i.link_type === 'suggested' ? 'suggested' : 'confirmed', confidence: i.confidence ?? 100 });
+  return { success: true };
+}, NO_DB));
+ipcMain.handle('pg:suggestions:list-pending', safe(() => db.gen.listSuggestions(), []));
+ipcMain.handle('pg:suggestions:create', safe((input) => {
+  const i = obj(input);
+  db.gen.suggest({ file_id: Number(i.file_id), person_id: needId(i.person_id), reason: i.reason, score: i.score });
+  return { success: true };
+}, NO_DB));
+ipcMain.handle('pg:suggestions:accept', safe((id) => { db.gen.reviewSuggestion(id, 'accepted'); return { success: true }; }, NO_DB));
+ipcMain.handle('pg:suggestions:reject', safe((id) => { db.gen.reviewSuggestion(id, 'rejected'); return { success: true }; }, NO_DB));
+
+// ─── Arbre généalogique (source de vérité : SQLite) ─────────────────────────
+const treeModel = () => ({ success: true, model: db.gen.loadTreeModel() });
+ipcMain.handle('genealogy:status', safe(() => db.gen.legacyStatus(), { imported: true }));
+ipcMain.handle('genealogy:import-legacy', safe((settings) => ({ success: true, report: db.gen.importLegacyTree(obj(settings)) }), NO_DB));
+ipcMain.handle('genealogy:load', safe(treeModel, NO_DB));
+ipcMain.handle('genealogy:add-relationship', safe((input) => {
+  const i = obj(input);
+  db.gen.addRelationship({ a: obj(i.a), b: obj(i.b), type: i.type });
+  return treeModel();
+}, NO_DB));
+ipcMain.handle('genealogy:remove-relationship', safe((input) => {
+  const i = obj(input);
+  db.gen.removeRelationship({ a: { id: needId(obj(i.a).id) }, b: { id: needId(obj(i.b).id) }, type: String(i.type) });
+  return treeModel();
+}, NO_DB));
+ipcMain.handle('genealogy:reverse-relationship', safe((input) => {
+  const i = obj(input);
+  db.gen.reverseRelationship({ a: { id: needId(obj(i.a).id) }, b: { id: needId(obj(i.b).id) }, type: String(i.type) });
+  return treeModel();
+}, NO_DB));
+ipcMain.handle('genealogy:sibling-candidates', safe((input) => { const i = obj(input); return { success: true, candidates: db.gen.siblingCandidates(needId(i.childId), needId(i.parentId)) }; }, NO_DB));
+ipcMain.handle('genealogy:apply-parent', safe((input) => {
+  const i = obj(input);
+  const ids = Array.isArray(i.childIds) ? i.childIds.slice(0, 200).map(needId) : [];
+  db.gen.applyParent(needId(i.parentId), ids);
+  return treeModel();
+}, NO_DB));
+ipcMain.handle('genealogy:rename-person', safe((input) => {
+  const i = obj(input);
+  db.renamePersonById(needId(i.id), i.name);
+  return treeModel();
+}, NO_DB));
+ipcMain.handle('genealogy:update-person', safe((input) => {
+  const i = obj(input);
+  db.gen.updatePerson(needId(i.id), obj(i.patch));
+  return { success: true };
+}, NO_DB));
+ipcMain.handle('genealogy:delete-person', safe((id) => { db.deletePersonById(needId(id)); return treeModel(); }, NO_DB));
+ipcMain.handle('genealogy:detach-person', safe((id) => { db.gen.detachFromTree(needId(id)); return treeModel(); }, NO_DB));
+ipcMain.handle('genealogy:set-root', safe((id) => { db.gen.setRoot(id ? needId(id) : null); return { success: true }; }, NO_DB));
+
+ipcMain.handle('genealogy:export', async (e, input) => {
+  if (!db) return NO_DB;
+  try {
+    // `input` : « gedcom » / « json » (ancien appel) ou { format, version, branch:{rootId, mode, generations}, living }
+    const o = typeof input === 'string' ? { format: input } : obj(input);
+    const isGed = o.format === 'gedcom';
+    const version = o.version === 7 ? 7 : 5;
+    const living = ['keep', 'mask', 'hide'].includes(o.living) ? o.living : 'keep';
+    let branch = null;
+    if (o.branch) {
+      const b = obj(o.branch);
+      if (!['ancestors', 'descendants', 'both'].includes(b.mode)) throw new Error('Portée de la branche inconnue');
+      const generations = b.generations == null ? null : Math.trunc(Number(b.generations));
+      if (generations !== null && !(generations >= 1 && generations <= 30)) throw new Error('Nombre de générations invalide');
+      branch = { rootId: needId(b.rootId), mode: b.mode, generations };
+    }
+    const result = await dialog.showSaveDialog(mainWindow, {
+      title: isGed ? 'Exporter au format GEDCOM' : 'Exporter la généalogie (JSON)',
+      defaultPath: isGed ? (branch ? 'branche.ged' : 'famille.ged') : 'famille.json',
+      filters: isGed ? [{ name: 'GEDCOM', extensions: ['ged'] }] : [{ name: 'JSON', extensions: ['json'] }],
+    });
+    if (result.canceled || !result.filePath) return { success: false, error: 'Annulé' };
+    let stats = null, content;
+    if (isGed) { const r = db.gen.exportGedcomReport({ version, branch, living }); content = r.text; stats = r.stats; }
+    else content = JSON.stringify(db.gen.exportJson(), null, 2);
+    fs.writeFileSync(result.filePath, content, 'utf8');
+    return { success: true, filePath: result.filePath, stats };
+  } catch (err) {
+    return { success: false, error: err.message };
+  }
+});
+
+// ─── Rapports imprimables (PDF) ───────────────────────────────────────────────
+// Le rapport est construit en HTML sans aucun script (reports.cjs), chargé dans une fenêtre cachée sans accès au réseau,
+// puis imprimé en PDF par Electron : accents, tableaux et coupures de page sont gérés par le moteur du navigateur.
+async function htmlToPdf(html, { outline = false, landscape = false } = {}) {
+  const dir = fs.mkdtempSync(path.join(app.getPath('temp'), 'pw-report-'));
+  const file = path.join(dir, 'rapport.html');
+  fs.writeFileSync(file, html, 'utf8');
+  const win = new BrowserWindow({ show: false, webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, javascript: false } });
+  try {
+    win.webContents.on('will-navigate', (ev) => ev.preventDefault());
+    win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    await win.loadFile(file);
+    return await win.webContents.printToPDF({
+      pageSize: 'A4', landscape, printBackground: true, margins: { top: 0.7, bottom: 0.8, left: 0.7, right: 0.7 },
+      ...(outline ? { generateDocumentOutline: true, generateTaggedPDF: true } : {}),   // signets (un par titre) et PDF balisé pour les livres
+      displayHeaderFooter: true, headerTemplate: '<span></span>',
+      footerTemplate: '<div style="font-size:8px;width:100%;text-align:center;color:#888;font-family:sans-serif"><span class="pageNumber"></span> / <span class="totalPages"></span></div>',
+    });
+  } finally { win.destroy(); fs.rmSync(dir, { recursive: true, force: true }); }
+}
+
+ipcMain.handle('reports:generate', async (e, input) => {
+  if (!db) return NO_DB;
+  try {
+    const o = obj(input);
+    const reports = createReports(db.gen, db.sqlite);
+    const personId = needId(o.personId);
+    const hideLiving = o.hideLiving === true;
+    const generations = Math.min(12, Math.max(1, Math.trunc(Number(o.generations)) || 5));
+    let doc, base;
+    switch (o.type) {
+      case 'person': doc = reports.personSheet(personId, { hideLiving }); base = 'fiche'; break;
+      case 'biography': doc = reports.biography(personId, { hideLiving }); base = 'biographie'; break;
+      case 'pedigree': doc = reports.pedigree(personId, { generations, hideLiving }); base = 'arbre-ascendance'; break;
+      case 'family': doc = reports.familySheet(personId, typeof o.partnerId === 'string' ? needId(o.partnerId) : null, { hideLiving }); base = 'fiche-famille'; break;
+      case 'ascendants': doc = reports.ascendants(personId, { generations, hideLiving }); base = 'ascendance'; break;
+      case 'descendants': doc = reports.descendants(personId, { generations, hideLiving, numbering: o.numbering === 'henry' ? 'henry' : 'aboville' }); base = 'descendance'; break;
+      default: throw new Error('Type de rapport inconnu');
+    }
+    const safeName = doc.title.replace(/[^\p{L}\p{N} _.-]/gu, '').trim().slice(0, 60) || base;
+    const result = await dialog.showSaveDialog(mainWindow, { title: 'Enregistrer le rapport', defaultPath: path.join(app.getPath('documents'), `${base} - ${safeName}.pdf`), filters: [{ name: 'PDF', extensions: ['pdf'] }] });
+    if (result.canceled || !result.filePath) return { success: false, error: 'Annulé' };
+    const pdf = await htmlToPdf(renderReportHtml(doc), { landscape: doc.landscape === true });
+    const target = result.filePath.toLowerCase().endsWith('.pdf') ? result.filePath : `${result.filePath}.pdf`;
+    fs.writeFileSync(target, pdf);
+    return { success: true, filePath: target, title: doc.title, bytes: pdf.length };
+  } catch (err) { return { success: false, error: err.message }; }
+});
+
+// ─── Livre de famille (PDF) ─────────────────────────────────────────────────
+// Portrait = le meilleur visage confirmé de la personne ; galerie = ses photos confirmées (réduites à 800 px, à l'endroit).
+const bookPortrait = (personId) => {
+  const r = db.sqlite.prepare("SELECT thumb FROM faces WHERE person_id = ? AND status = 'confirmed' AND thumb IS NOT NULL ORDER BY quality DESC, score DESC LIMIT 1").get(personId);
+  return r && r.thumb ? `data:image/jpeg;base64,${Buffer.from(r.thumb).toString('base64')}` : null;
+};
+const bookPhotos = (personId, n) => {
+  const rows = db.sqlite.prepare(`SELECT f.path, COALESCE(f.orientation, 1) AS o FROM media_people mp JOIN afiles f ON f.id = mp.file_id
+                                  WHERE mp.person_id = ? AND mp.status = 'confirmed' ORDER BY (f.date_source IN ('exif', 'user')) DESC, f.taken_date LIMIT 12`).all(personId);
+  const out = [];
+  for (const r of rows) {
+    if (out.length >= n) break;
+    if (!fs.existsSync(r.path)) continue;
+    const j = orientedJpeg(r.path, r.o, 800, 78);
+    if (j) out.push(`data:image/jpeg;base64,${j.jpeg.toString('base64')}`);
+  }
+  return out;
+};
+ipcMain.handle('book:generate', async (e, input) => {
+  if (!db) return NO_DB;
+  try {
+    const o = obj(input);
+    const personId = needId(o.personId);
+    const reports = createReports(db.gen, db.sqlite);
+    const book = createBook(db.gen, db.sqlite, reports, { portraitOf: bookPortrait, photosOf: bookPhotos }).buildBook(personId, {
+      mode: o.mode === 'descendants' ? 'descendants' : 'ascendants', generations: Math.min(12, Math.max(1, Math.trunc(Number(o.generations)) || 5)),
+      hideLiving: o.hideLiving === true, title: String(o.title ?? '').slice(0, 120), author: String(o.author ?? '').slice(0, 120), photos: o.photos !== false,
+    });
+    const safeName = book.title.replace(/[^\p{L}\p{N} _.-]/gu, '').trim().slice(0, 60) || 'livre-de-famille';
+    const word = o.format === 'docx', ext = word ? 'docx' : 'pdf';
+    const result = await dialog.showSaveDialog(mainWindow, { title: 'Enregistrer le livre de famille', defaultPath: path.join(app.getPath('documents'), `${safeName}.${ext}`), filters: [word ? { name: 'Document Word', extensions: ['docx'] } : { name: 'PDF', extensions: ['pdf'] }] });
+    if (result.canceled || !result.filePath) return { success: false, error: 'Annulé' };
+    const pdf = word ? require('./docx.cjs').renderBookDocx(book) : await htmlToPdf(renderBookHtml(book), { outline: true });
+    const target = result.filePath.toLowerCase().endsWith(`.${ext}`) ? result.filePath : `${result.filePath}.${ext}`;
+    fs.writeFileSync(target, pdf);
+    return { success: true, filePath: target, title: book.title, bytes: pdf.length, stats: book.stats };
+  } catch (err) { return { success: false, error: err.message }; }
+});
+
+// ─── Liens de recherche vers les grandes bases généalogiques ──────────────────
+ipcMain.handle('search:links', safe((id) => {
+  const p = db.gen.getPerson(needId(id));
+  if (!p) throw new Error('Personne introuvable');
+  const birthYear = p.birth_from != null || p.birth_to != null ? Math.floor((p.birth_from ?? p.birth_to) / 10000) : null;
+  return { success: true, living: db.gen.livingStatus(p, new Date().getFullYear()) !== 'dead', links: searchLinks({ given: p.given || p.name.split(/\s+/)[0], surname: p.surname || '', birthYear }) };
+}, NO_DB));
+ipcMain.handle('search:open', async (e, url) => {
+  if (typeof url !== 'string' || !isAllowedSearchUrl(url)) return { success: false, error: 'Adresse non autorisée' };
+  await shell.openExternal(url);
+  return { success: true };
+});
+
+// ─── Reconnaissance faciale locale ──────────────────────────────────────────
+// Tout se passe sur cet ordinateur. Aucun réseau : les modèles sont fournis (npm run models:fetch / installeur).
+function modelDirs() {
+  return [
+    db && db.faces.getSettings().modelsDir,
+    process.env.PHOTOWAVE_MODELS_DIR,
+    process.resourcesPath && path.join(process.resourcesPath, 'models'),
+    path.join(__dirname, 'models'),
+    path.join(app.getPath('userData'), 'models'),
+  ];
+}
+
+let enginePromise = null;
+function getFaceEngine() {
+  if (!enginePromise) {
+    const info = faceModels.findModels(modelDirs());
+    if (!info.ready) {
+      return Promise.reject(new Error("Modèles de reconnaissance introuvables. Lancez « npm run models:fetch » ou indiquez leur dossier dans la page Visages."));
+    }
+    const { createEngine } = require('./faces/faceEngine.cjs');
+    enginePromise = createEngine({
+      detectorPath: info.files.find((f) => f.id === 'detector').path,
+      embedderPath: info.files.find((f) => f.id === 'embedder').path,
+    }).catch((err) => { enginePromise = null; throw err; });
+  }
+  return enginePromise;
+}
+
+const FACE_MAX_SIDE = 2560;
+/** Charge une photo à la taille d'analyse, dans le bon sens (orientation EXIF appliquée). */
+async function loadImageForFaces(file) {
+  const img = nativeImage.createFromPath(file.path);
+  if (img.isEmpty()) return null;
+  const { width, height } = img.getSize();
+  const k = Math.min(1, FACE_MAX_SIDE / Math.max(width, height));
+  const small = k < 1 ? img.resize({ width: Math.max(1, Math.round(width * k)), height: Math.max(1, Math.round(height * k)), quality: 'good' }) : img;
+  const size = small.getSize();
+  let orientation = 1;
+  try { const { default: exifr } = await import('exifr'); orientation = (await exifr.orientation(file.path)) || 1; } catch (_) { /* pas d'EXIF */ }
+  return fm.applyOrientation({ data: small.toBitmap(), width: size.width, height: size.height, order: 'BGRA' }, orientation);
+}
+
+function encodeFaceThumb(img, box) {
+  const bgra = fm.cropSquareBgra(img, box, 96, 1.5);
+  return nativeImage.createFromBitmap(bgra, { width: 96, height: 96 }).toJPEG(80);
+}
+
+let faceScanner = null;
+function scanner(sender) {
+  if (!faceScanner) {
+    faceScanner = createFaceScanner({
+      store: db.faces, getEngine: getFaceEngine, loadImage: loadImageForFaces, encodeThumb: encodeFaceThumb,
+      onProgress: (p) => { const s = faceScanner && faceScanner.sender; if (s && !s.isDestroyed()) s.send('faces:progress', p); },
+    });
+  }
+  faceScanner.sender = sender;
+  return faceScanner;
+}
+
+const faceState = () => {
+  const settings = db.faces.getSettings();
+  const info = faceModels.findModels(modelDirs());
+  return {
+    success: true, settings, stats: db.faces.stats(),
+    models: { ready: info.ready, dir: info.dir, files: info.files.map(({ id, file, label, present }) => ({ id, file, label, present })) },
+    scanning: faceScanner ? faceScanner.status() : { running: false },
+  };
+};
+/** Après une modification : propositions et groupes à jour, sidecars XMP mis à jour. */
+async function refreshFaces(fileIds = []) {
+  await db.faces.recomputeSuggestions();
+  db.faces.rebuildClusters();
+  if (fileIds.length) autoWriteSidecars(fileIds);
+}
+const facePaging = (v) => {
+  const o = obj(v);
+  return { offset: Math.max(0, Number(o.offset) || 0), limit: Math.min(200, Math.max(1, Number(o.limit) || 30)) };
+};
+const idList = (v) => { if (!Array.isArray(v) || v.length > 5000 || !v.every(isId)) throw new Error('Liste de visages invalide'); return v; };
+
+ipcMain.handle('faces:state', safe(faceState, NO_DB));
+ipcMain.handle('faces:set-settings', safe((input) => { db.faces.setSettings(obj(input)); return faceState(); }, NO_DB));
+ipcMain.handle('faces:choose-models-dir', async () => {
+  if (!db) return NO_DB;
+  try {
+    const pick = await dialog.showOpenDialog(mainWindow, { title: 'Dossier contenant les modèles de reconnaissance (.onnx)', properties: ['openDirectory'] });
+    if (pick.canceled || !pick.filePaths.length) return { success: false, error: 'Annulé' };
+    if (!faceModels.inspect(pick.filePaths[0]).ready) return { success: false, error: `Ce dossier ne contient pas les deux modèles attendus : ${faceModels.REQUIRED.map((m) => m.file).join(', ')}` };
+    db.faces.setSettings({ modelsDir: pick.filePaths[0] });
+    enginePromise = null;
+    return faceState();
+  } catch (err) { return { success: false, error: err.message }; }
+});
+ipcMain.handle('faces:scan-start', async (event) => {
+  if (!db) return NO_DB;
+  if (!db.faces.getSettings().enabled) return { success: false, error: "La reconnaissance faciale n'est pas activée" };
+  scanner(event.sender).run().catch((err) => console.error('Faces error:', err.message));
+  return { success: true };
+});
+ipcMain.handle('faces:scan-stop', () => { if (faceScanner) faceScanner.stop(); return { success: true }; });
+ipcMain.handle('faces:retry-errors', safe(() => ({ success: true, count: db.faces.resetErrors() }), NO_DB));
+ipcMain.handle('faces:clusters', safe((input) => ({ success: true, clusters: db.faces.listClusters({ ...facePaging(input), minSize: Number(obj(input).minSize) || 1 }) }), NO_DB));
+ipcMain.handle('faces:cluster-faces', safe((input) => ({ success: true, faces: db.faces.clusterFaces(Number(obj(input).clusterId), facePaging(input)) }), NO_DB));
+ipcMain.handle('faces:name-cluster', async (e, input) => {
+  if (!db) return NO_DB;
+  try {
+    const i = obj(input);
+    const r = db.faces.assignCluster(Number(i.clusterId), i.personId ? { personId: needId(i.personId) } : { newName: String(i.newName || '') });
+    await refreshFaces(r.fileIds);
+    return { success: true, ...r };
+  } catch (err) { return { success: false, error: err.message }; }
+});
+ipcMain.handle('faces:assign', async (e, input) => {
+  if (!db) return NO_DB;
+  try {
+    const i = obj(input), ids = idList(i.faceIds);
+    const count = db.faces.assign(ids, needId(i.personId));
+    await refreshFaces(db.faces.fileIdsOf(ids));
+    return { success: true, count };
+  } catch (err) { return { success: false, error: err.message }; }
+});
+ipcMain.handle('faces:unassign', async (e, faceId) => {
+  if (!db) return NO_DB;
+  try { const files = db.faces.fileIdsOf([needId(faceId)]); db.faces.unassign(faceId); await refreshFaces(files); return { success: true }; }
+  catch (err) { return { success: false, error: err.message }; }
+});
+ipcMain.handle('faces:ignore', async (e, faceIds) => {
+  if (!db) return NO_DB;
+  try { const ids = idList(faceIds), files = db.faces.fileIdsOf(ids); db.faces.ignore(ids); await refreshFaces(files); return { success: true }; }
+  catch (err) { return { success: false, error: err.message }; }
+});
+ipcMain.handle('faces:suggestions', safe((input) => ({ success: true, suggestions: db.faces.listSuggestions(facePaging(input)) }), NO_DB));
+ipcMain.handle('faces:review', async (e, input) => {
+  if (!db) return NO_DB;
+  try {
+    const i = obj(input), id = needId(i.faceId), files = db.faces.fileIdsOf([id]);
+    if (i.decision === 'accept') db.faces.acceptSuggestion(id); else if (i.decision === 'reject') db.faces.rejectSuggestion(id); else throw new Error('Décision inconnue');
+    await refreshFaces(i.decision === 'accept' ? files : []);
+    return { success: true };
+  } catch (err) { return { success: false, error: err.message }; }
+});
+ipcMain.handle('faces:accept-above', async (e, minPercent) => {
+  if (!db) return NO_DB;
+  try {
+    const pct = Math.min(100, Math.max(1, Number(minPercent) || 100));
+    const count = db.faces.acceptAbove(pct);
+    await refreshFaces([]);
+    return { success: true, count };
+  } catch (err) { return { success: false, error: err.message }; }
+});
+ipcMain.handle('faces:people', safe(() => ({ success: true, people: db.faces.peopleSummary() }), NO_DB));
+ipcMain.handle('faces:person-faces', safe((input) => ({ success: true, faces: db.faces.personFaces(needId(obj(input).personId), facePaging(input)) }), NO_DB));
+// Évolution d'un visage : candidats, sélection automatique, portraits alignés (tout reste sur l'ordinateur).
+ipcMain.handle('faces:evolution', safe((input) => {
+  const o = obj(input);
+  const { person, candidates } = db.faces.evolutionCandidates(needId(o.personId));
+  const sel = selectFrames(candidates, { includeUncertain: o.includeUncertain === true });
+  return { success: true, person, candidates, selected: sel.frames, gaps: sel.gaps };
+}, NO_DB));
+ipcMain.handle('faces:evolution-frame', safe(async (input) => {
+  const o = obj(input);
+  const face = db.faces.faceForPortrait(needId(o.faceId));
+  if (!face) throw new Error('Visage introuvable');
+  const size = Math.min(1024, Math.max(128, Math.trunc(Number(o.size)) || 480));
+  const img = await loadImageForFaces({ path: face.path });
+  if (!img) throw new Error('Photo illisible');
+  const pts = face.landmarks.map(([x, y]) => [x * img.width, y * img.height]);
+  const bgra = fm.alignPortrait(img, pts, size);
+  const jpeg = nativeImage.createFromBitmap(bgra, { width: size, height: size }).toJPEG(90);
+  return { success: true, jpeg: jpeg.toString('base64') };
+}, NO_DB));
+ipcMain.handle('files:save-blob', async (event, input) => {
+  try {
+    const o = obj(input);
+    const ext = String(o.ext || '').toLowerCase();
+    if (!['webm', 'gif', 'mp4'].includes(ext)) throw new Error('Format non pris en charge');
+    const bytes = o.data instanceof Uint8Array ? o.data : Buffer.from(o.data || []);
+    if (!bytes.length || bytes.length > 300 * 1024 * 1024) throw new Error('Fichier vide ou trop gros');
+    const base = String(o.name || 'evolution').replace(/[^\p{L}\p{N} _.-]/gu, '').slice(0, 80) || 'evolution';
+    const res = await dialog.showSaveDialog(mainWindow, { title: 'Enregistrer', defaultPath: path.join(app.getPath('videos'), `${base}.${ext}`), filters: [{ name: ext.toUpperCase(), extensions: [ext] }] });
+    if (res.canceled || !res.filePath) return { success: false, canceled: true };
+    const target = res.filePath.toLowerCase().endsWith(`.${ext}`) ? res.filePath : `${res.filePath}.${ext}`;
+    fs.writeFileSync(target, Buffer.from(bytes));
+    return { success: true, path: target };
+  } catch (err) { return { success: false, error: err.message }; }
+});
+ipcMain.handle('faces:for-file', safe((fileId) => ({ success: true, faces: db.faces.facesForFile(Number(fileId)) }), NO_DB));
+ipcMain.handle('faces:delete-all', async () => {
+  if (!db) return NO_DB;
+  try { if (faceScanner) faceScanner.stop(); const r = db.faces.deleteAll(); return { success: true, ...r }; }
+  catch (err) { return { success: false, error: err.message }; }
+});
+
+// ─── GeneArt : envoyer une affiche (le jeton ne quitte jamais ce processus) ──
+const GENEART_TOKEN_FILE = () => path.join(app.getPath('userData'), 'geneart-token.bin');
+let geneartStore = null, geneart = null, pairing = null;
+
+function geneartBaseUrl() {
+  return (db && db.gen.meta.get('geneart_base_url')) || process.env.GENEART_BASE_URL || geneartClient.DEFAULT_BASE_URL;
+}
+function geneartApi() {
+  if (!geneartStore) geneartStore = geneartClient.createTokenStore({ file: GENEART_TOKEN_FILE(), safeStorage });
+  const base = geneartClient.normalizeBaseUrl(geneartBaseUrl());
+  if (!geneart || geneart.client.origin !== base) {
+    const client = geneartClient.createClient({ baseUrl: base, tokenStore: geneartStore, appVersion: app.getVersion() });
+    const service = createGeneArtService({ db: db.sqlite, gen: db.gen, client, makePortrait: makePortraitJpeg, appVersion: app.getVersion() });
+    geneart = { client, service };
+  }
+  return geneart;
+}
+
+/** Portrait carré 512 px d'un visage confirmé, découpé dans la photo d'origine (orientation EXIF appliquée). */
+async function makePortraitJpeg(face) {
+  const img = nativeImage.createFromPath(face.path);
+  if (img.isEmpty()) throw new Error('Photo illisible');
+  const { width, height } = img.getSize();
+  const k = Math.min(1, 6000 / Math.max(width, height));
+  const base = k < 1 ? img.resize({ width: Math.round(width * k), height: Math.round(height * k), quality: 'best' }) : img;
+  const size = base.getSize();
+  let orientation = 1;
+  try { const { default: exifr } = await import('exifr'); orientation = (await exifr.orientation(face.path)) || 1; } catch (_) { /* pas d'EXIF */ }
+  const oriented = fm.applyOrientation({ data: base.toBitmap(), width: size.width, height: size.height, order: 'BGRA' }, orientation);
+  const box = { x: face.x * oriented.width, y: face.y * oriented.height, w: face.w * oriented.width, h: face.h * oriented.height };
+  const bytes = nativeImage.createFromBitmap(fm.cropSquareBgra(oriented, box, 512, 1.7), { width: 512, height: 512 }).toJPEG(88);
+  return { bytes, mime: 'image/jpeg', width: 512, height: 512 };
+}
+
+const geneartStatus = () => {
+  const { client } = geneartApi();
+  return {
+    success: true, baseUrl: client.origin, host: new URL(client.origin).host, connected: client.isConnected(),
+    persistent: geneartStore.persistent(), pairing: pairing ? { userCode: pairing.userCode, expiresAt: pairing.expiresAt } : null,
+  };
+};
+const geneartSafe = (fn) => async (e, ...args) => {
+  if (!db) return NO_DB;
+  try { return await fn(e, ...args); }
+  catch (err) { return { success: false, error: err.message, code: err.code, status: err.status }; }
+};
+const geneartOptions = (v) => {
+  const o = obj(v);
+  return {
+    rootId: needId(o.rootId), generations: Math.min(7, Math.max(2, Math.trunc(Number(o.generations)) || 4)),
+    livingNames: o.livingNames === 'initials' ? 'initials' : 'full', livingDates: o.livingDates !== false,
+    includePlaces: o.includePlaces === true, withPortraits: o.withPortraits === true,
+  };
+};
+
+ipcMain.handle('geneart:status', geneartSafe(() => geneartStatus()));
+ipcMain.handle('geneart:set-base-url', geneartSafe((e, url) => {
+  const next = geneartClient.normalizeBaseUrl(url);
+  if (next !== geneartApi().client.origin) {
+    geneartStore.clear(); pairing = null;   // un jeton n'est jamais envoyé à une autre adresse
+    db.gen.meta.set('geneart_base_url', next);
+  }
+  return geneartStatus();
+}));
+ipcMain.handle('geneart:pair-start', geneartSafe(async () => {
+  const { client } = geneartApi();
+  const p = await client.startPairing();
+  pairing = { deviceCode: p.deviceCode, userCode: p.userCode, expiresAt: Date.now() + p.expiresIn * 1000 };
+  shell.openExternal(p.verificationUrl).catch(() => {});
+  return { success: true, userCode: p.userCode, verificationUrl: p.verificationUrl, expiresIn: p.expiresIn, interval: Math.max(3, p.interval || 3) };
+}));
+ipcMain.handle('geneart:pair-poll', geneartSafe(async () => {
+  if (!pairing) return { success: true, status: 'idle' };
+  if (Date.now() > pairing.expiresAt) { pairing = null; return { success: true, status: 'expired' }; }
+  const r = await geneartApi().client.pollPairing(pairing.deviceCode);
+  if (['approved', 'denied', 'expired'].includes(r.status)) pairing = null;
+  return { success: true, status: r.status };
+}));
+ipcMain.handle('geneart:disconnect', geneartSafe(async () => { pairing = null; await geneartApi().client.disconnect(); return geneartStatus(); }));
+ipcMain.handle('geneart:preview', geneartSafe((e, opts) => ({ success: true, ...geneartApi().service.preview(geneartOptions(opts)) })));
+ipcMain.handle('geneart:send', geneartSafe(async (e, opts) => {
+  const result = await geneartApi().service.send(geneartOptions(opts), { onProgress: (p) => { if (!e.sender.isDestroyed()) e.sender.send('geneart:progress', p); } });
+  return { success: true, ...result };
+}));
+ipcMain.handle('geneart:open', geneartSafe(async (e, url) => {
+  if (!geneartClient.isTrustedUrl(url, geneartApi().client.origin)) throw new Error('Adresse non autorisée');
+  await shell.openExternal(url);
+  return { success: true };
+}));
+ipcMain.handle('geneart:models', geneartSafe(async () => ({ success: true, ...(await geneartApi().client.listModels()) })));
+// Aperçu protégé : GeneArt renvoie une image basse résolution filigranée ; on la transmet à l'interface en base64.
+ipcMain.handle('geneart:shop-preview', geneartSafe(async (e, input) => {
+  const o = obj(input);
+  const bytes = await geneartApi().client.fetchPreview(o.projectId, { model: o.model, ...(o.paper ? { paper: o.paper } : {}) });
+  return { success: true, png: Buffer.from(bytes).toString('base64') };
+}));
+ipcMain.handle('geneart:shop-url', geneartSafe((e, input) => {
+  const o = obj(input);
+  return { success: true, url: geneartClient.editUrlForModel(typeof o.editUrl === 'string' ? o.editUrl : '', o.model, geneartApi().client.origin) };
+}));
+ipcMain.handle('geneart:projects', geneartSafe(async () => ({ success: true, ...(await geneartApi().client.listProjects()) })));
+ipcMain.handle('geneart:delete-project', geneartSafe(async (e, id) => { await geneartApi().client.deleteProject(needId(id)); return { success: true }; }));
+ipcMain.handle('geneart:orders', geneartSafe(async () => ({ success: true, ...(await geneartApi().client.listOrders()) })));
+
+// ─── Import GEDCOM, noms, événements, unions ────────────────────────────────
+const MAX_GEDCOM_BYTES = 100 * 1024 * 1024;
+let pendingGedcom = null;   // fichier choisi à l'étape « aperçu », importé seulement si l'utilisateur confirme
+ipcMain.handle('genealogy:gedcom-preview', async () => {
+  if (!db) return NO_DB;
+  try {
+    const pick = await dialog.showOpenDialog(mainWindow, {
+      title: 'Importer un fichier GEDCOM',
+      properties: ['openFile'],
+      filters: [{ name: 'GEDCOM', extensions: ['ged', 'gedcom'] }, { name: 'Tous les fichiers', extensions: ['*'] }],
+    });
+    if (pick.canceled || !pick.filePaths.length) return { success: false, error: 'Annulé' };
+    const file = pick.filePaths[0];
+    if (fs.statSync(file).size > MAX_GEDCOM_BYTES) throw new Error('Fichier trop volumineux (100 Mo maximum)');
+    const preview = db.gen.previewGedcom(fs.readFileSync(file));
+    if (!preview.individuals) throw new Error('Aucune personne trouvée : ce fichier ne ressemble pas à un GEDCOM.');
+    pendingGedcom = file;
+    return { success: true, preview: { ...preview, fileName: path.basename(file) } };
+  } catch (err) { pendingGedcom = null; return { success: false, error: err.message }; }
+});
+ipcMain.handle('genealogy:import-gedcom', async (e, input) => {
+  if (!db) return NO_DB;
+  try {
+    let file;
+    if (obj(input).confirmPreview === true && pendingGedcom) { file = pendingGedcom; }
+    else {
+      const pick = await dialog.showOpenDialog(mainWindow, {
+        title: 'Importer un fichier GEDCOM',
+        properties: ['openFile'],
+        filters: [{ name: 'GEDCOM', extensions: ['ged', 'gedcom'] }, { name: 'Tous les fichiers', extensions: ['*'] }],
+      });
+      if (pick.canceled || !pick.filePaths.length) return { success: false, error: 'Annulé' };
+      file = pick.filePaths[0];
+    }
+    pendingGedcom = null;
+    if (fs.statSync(file).size > MAX_GEDCOM_BYTES) throw new Error('Fichier trop volumineux (100 Mo maximum)');
+    const report = db.gen.importGedcom(fs.readFileSync(file));
+    return { success: true, report, ...(report.skipped === 'already-imported' ? {} : treeModel()) };
+  } catch (err) {
+    return { success: false, error: err.message };
+  }
+});
+
+ipcMain.handle('genealogy:life-timeline', safe((id) => ({ success: true, ...db.gen.lifeTimeline(needId(id)) }), NO_DB));
+ipcMain.handle('genealogy:folder-counts', safe(() => ({ success: true, counts: db.gen.folderCounts() }), NO_DB));
+ipcMain.handle('genealogy:kinship', safe((input) => { const i = obj(input); return { success: true, ...db.gen.kinship(needId(i.a), needId(i.b)) }; }, NO_DB));
+ipcMain.handle('genealogy:hidden-links', safe(() => ({ success: true, links: db.gen.hiddenLinks() }), NO_DB));
+ipcMain.handle('genealogy:implexe', safe((id) => ({ success: true, ...db.gen.implexe(needId(id), 12) }), NO_DB));
+ipcMain.handle('genealogy:life-map', safe(() => ({ success: true, ...db.gen.lifeMap() }), NO_DB));
+// Coordonnées des lieux : recherche en ligne (OpenStreetMap) sur demande, puis enregistrement des seules propositions validées.
+ipcMain.handle('places:geocode', async (e, ids) => {
+  if (!db) return NO_DB;
+  try {
+    const wanted = new Set((Array.isArray(ids) ? ids : []).filter(isId).slice(0, 60));
+    const missing = db.gen.lifeMap().missingPlaces.filter((p) => wanted.has(p.id));
+    const g = require('./geocode.cjs').createGeocoder({ userAgent: `PhotoWave-Nexus/${app.getVersion()} (https://github.com/Damdam86/photowave)` });
+    const results = await g.lookup(missing, { onProgress: (done, total) => { try { e.sender.send('places:geocode-progress', { done, total }); } catch (_) { /* fenêtre fermée */ } } });
+    return { success: true, results };
+  } catch (err) { return { success: false, error: err.message }; }
+});
+ipcMain.handle('places:set-coords', safe((input) => {
+  const list = (Array.isArray(obj(input).items) ? obj(input).items : []).slice(0, 60);
+  let n = 0;
+  for (const it of list) { db.gen.setPlaceCoords(needId(obj(it).id), Number(obj(it).lat), Number(obj(it).lon)); n++; }
+  return { success: true, saved: n };
+}, NO_DB));
+ipcMain.handle('genealogy:relatives', safe((id) => ({ success: true, ...db.gen.relatives(needId(id)) }), NO_DB));
+ipcMain.handle('genealogy:import-matches', safe(() => ({ success: true, ...db.gen.importMatches() }), NO_DB));
+ipcMain.handle('genealogy:merge-many', safe((input) => {
+  const pairs = (Array.isArray(obj(input).pairs) ? obj(input).pairs : []).slice(0, 2000).map((p) => ({ keepId: needId(obj(p).keepId), dropId: needId(obj(p).dropId) }));
+  if (!pairs.length) return { success: true, merged: 0, errors: [] };
+  // Filet de sécurité : une fusion est définitive, on garde une copie de la bibliothèque juste avant (les trois dernières sont conservées).
+  const dir = app.getPath('userData');
+  const backup = path.join(dir, `photobridge.db.avant-fusion-${Date.now()}.bak`);
+  db.backupTo(backup);
+  const old = fs.readdirSync(dir).filter((f) => /^photobridge\.db\.avant-fusion-\d+\.bak$/.test(f)).sort().slice(0, -3);
+  for (const f of old) { try { fs.unlinkSync(path.join(dir, f)); } catch (_) { /* déjà supprimée */ } }
+  const r = db.gen.mergeMany(pairs);
+  return { success: true, ...r, backup: path.basename(backup), ...treeModel() };
+}, NO_DB));
+ipcMain.handle('genealogy:names-list', safe((id) => db.gen.listNames(needId(id)), []));
+ipcMain.handle('genealogy:name-add', safe((input) => { const i = obj(input); db.gen.addName(needId(i.personId), obj(i.name)); return { success: true }; }, NO_DB));
+ipcMain.handle('genealogy:name-remove', safe((id) => { db.gen.removeName(needId(id)); return { success: true }; }, NO_DB));
+ipcMain.handle('genealogy:events-list', safe((id) => db.gen.listEvents(needId(id)), []));
+ipcMain.handle('genealogy:event-save', safe((input) => {
+  const i = obj(input);
+  const event = i.id ? db.gen.updateEvent(needId(i.id), obj(i.patch)) : db.gen.createEvent({ ...obj(i.patch), person_id: needId(i.personId) });
+  return { success: true, event };
+}, NO_DB));
+ipcMain.handle('genealogy:event-delete', safe((id) => { db.gen.deleteEvent(needId(id)); return { success: true }; }, NO_DB));
+ipcMain.handle('genealogy:unions-list', safe((id) => db.gen.listUnionsFor(needId(id)), []));
+// Dates : équivalent grégorien d'une date saisie dans un autre calendrier, et convertisseur entre calendriers.
+ipcMain.handle('dates:describe', (event, text) => { try { return { success: true, info: fuzzyDate.describeDate(String(text ?? '').slice(0, 200)) }; } catch (err) { return { success: false, error: err.message }; } });
+ipcMain.handle('dates:convert', (event, input) => {
+  const o = obj(input);
+  if (!['gregorien', 'julien', 'republicain', 'hebreu'].includes(o.cal) || ![o.y, o.m, o.d].every(Number.isInteger)) return { success: false, error: 'Date invalide' };
+  return { success: true, ...fuzzyDate.convertDate({ cal: o.cal, y: o.y, m: o.m, d: o.d }) };
+});
+// Événements partagés, rubriques personnelles, journal des recherches, branches mortes, rechercher / remplacer.
+ipcMain.handle('genealogy:event-people', safe((id) => ({ success: true, people: db.gen.listEventPeople(needId(id)) }), NO_DB));
+ipcMain.handle('genealogy:event-person-add', safe((input) => { const i = obj(input); return { success: true, people: db.gen.addEventPerson(needId(i.eventId), needId(i.personId), i.role) }; }, NO_DB));
+ipcMain.handle('genealogy:event-person-remove', safe((input) => { const i = obj(input); return { success: db.gen.removeEventPerson(needId(i.eventId), needId(i.personId)) }; }, NO_DB));
+ipcMain.handle('genealogy:custom-list', safe((id) => ({ success: true, fields: db.gen.listCustomFields(needId(id)) }), NO_DB));
+ipcMain.handle('genealogy:custom-save', safe((input) => { const i = obj(input), f = obj(i.field); return { success: true, id: db.gen.saveCustomField(needId(i.personId), { id: typeof f.id === 'string' ? f.id : undefined, label: f.label, value: f.value }) }; }, NO_DB));
+ipcMain.handle('genealogy:custom-delete', safe((id) => ({ success: db.gen.deleteCustomField(needId(id)) }), NO_DB));
+ipcMain.handle('research:list', safe((input) => { const i = obj(input); return { success: true, items: db.gen.listResearch({ personId: i.personId ? needId(i.personId) : null, status: i.status === 'todo' || i.status === 'done' ? i.status : null }) }; }, NO_DB));
+ipcMain.handle('research:add', safe((input) => { const i = obj(input); return { success: true, item: db.gen.addResearch({ person_id: i.personId ? needId(i.personId) : null, text: i.text }) }; }, NO_DB));
+ipcMain.handle('research:update', safe((input) => { const i = obj(input); return { success: true, item: db.gen.updateResearch(needId(i.id), obj(i.patch)) }; }, NO_DB));
+ipcMain.handle('research:delete', safe((id) => ({ success: db.gen.deleteResearch(needId(id)) }), NO_DB));
+ipcMain.handle('genealogy:research-targets', safe(() => ({ success: true, targets: db.gen.researchTargets() }), NO_DB));
+ipcMain.handle('genealogy:find-replace', safe((input) => {
+  const i = obj(input);
+  return { success: true, ...db.gen.findReplace({ field: String(i.field), find: i.find, replace: i.replace ?? '', matchCase: i.matchCase === true, wholeWord: i.wholeWord === true, dryRun: i.dryRun !== false }) };
+}, NO_DB));
+// Saisie à partir d'un acte, saisie de groupe, recherche avancée.
+ipcMain.handle('genealogy:record-census', safe((input) => ({ success: true, ...db.gen.recordCensus(obj(input)) }), NO_DB));
+ipcMain.handle('genealogy:record-act', safe((input) => ({ success: true, ...db.gen.recordAct(obj(input)) }), NO_DB));
+ipcMain.handle('genealogy:bulk-add', safe((input) => { const i = obj(input); return { success: true, people: db.gen.bulkAddRelatives(needId(i.personId), String(i.kind), String(i.text ?? '').slice(0, 20000)) }; }, NO_DB));
+ipcMain.handle('genealogy:search-people', safe((input) => ({ success: true, ...db.gen.searchPeople(obj(input)) }), NO_DB));
+// ─── Intelligence artificielle « apportez votre clé » (facultative, désactivée par défaut) ──────────────────
+// L'application appelle directement le fournisseur choisi avec la clé de l'utilisateur, conservée chiffrée sur cet ordinateur.
+// La clé ne revient jamais à l'interface. Rien n'est envoyé sans une action explicite de l'utilisateur sur un document précis.
+const aiProviders = require('./ai/providers.cjs');
+const { createAiClient, DEFAULT_CAP } = require('./ai/client.cjs');
+const aiActReader = require('./ai/actReader.cjs');
+const aiKeyStores = {};
+const aiKeys = (provider) => {
+  if (!aiProviders.PROVIDERS[provider]) throw new Error('Fournisseur inconnu');
+  if (!aiKeyStores[provider]) aiKeyStores[provider] = geneartClient.createTokenStore({ file: path.join(app.getPath('userData'), `ai-key-${provider}.bin`), safeStorage });
+  return aiKeyStores[provider];
+};
+const aiConfig = () => {
+  const m = db.gen.meta;
+  const provider = m.get('ai_provider');
+  const cap = Number(m.get('ai_cap'));
+  return { provider: aiProviders.PROVIDERS[provider] ? provider : null, model: m.get('ai_model') || null, cap: Number.isInteger(cap) && cap > 0 ? cap : DEFAULT_CAP };
+};
+const aiClient = createAiClient({ getConfig: () => aiConfig(), getKey: (p) => aiKeys(p).get() });
+const aiStatus = () => {
+  const cfg = aiConfig();
+  return {
+    success: true, provider: cfg.provider, model: cfg.model, cap: cfg.cap, usage: aiClient.usage(),
+    encrypted: aiKeys('openai').persistent(),
+    providers: Object.entries(aiProviders.PROVIDERS).map(([id, p]) => ({ id, label: p.label, defaultModel: p.defaultModel, keyPage: p.keyPage, privacyPage: p.privacyPage, hasKey: !!aiKeys(id).get(), consent: db.gen.meta.get(`ai_consent_${id}`) === '1' })),
+  };
+};
+ipcMain.handle('ai:status', safe(aiStatus, NO_DB));
+ipcMain.handle('ai:configure', safe((input) => {
+  const i = obj(input);
+  const m = db.gen.meta;
+  if (i.provider === null || i.provider === '') m.del('ai_provider');
+  else if (aiProviders.PROVIDERS[i.provider]) m.set('ai_provider', i.provider);
+  else throw new Error('Fournisseur inconnu');
+  const model = typeof i.model === 'string' ? i.model.trim() : '';
+  if (!model) m.del('ai_model'); else if (aiProviders.MODEL_RE.test(model)) m.set('ai_model', model); else throw new Error('Nom de modèle invalide');
+  const cap = Math.trunc(Number(i.cap));
+  if (Number.isFinite(cap) && cap >= 1 && cap <= 500) m.set('ai_cap', String(cap));
+  return aiStatus();
+}, NO_DB));
+ipcMain.handle('ai:set-key', safe((input) => {
+  const i = obj(input);
+  const key = typeof i.key === 'string' ? i.key.trim() : '';
+  if (key.length < 12 || key.length > 400 || /\s/.test(key)) throw new Error('Cette clé semble invalide (12 à 400 caractères, sans espace).');
+  aiKeys(i.provider).set(key);
+  return aiStatus();
+}, NO_DB));
+ipcMain.handle('ai:clear-key', safe((input) => { aiKeys(obj(input).provider).clear(); db.gen.meta.del(`ai_consent_${obj(input).provider}`); return aiStatus(); }, NO_DB));
+ipcMain.handle('ai:consent', safe((input) => {
+  const i = obj(input);
+  if (!aiProviders.PROVIDERS[i.provider]) throw new Error('Fournisseur inconnu');
+  if (i.remember) db.gen.meta.set(`ai_consent_${i.provider}`, '1'); else db.gen.meta.del(`ai_consent_${i.provider}`);
+  return aiStatus();
+}, NO_DB));
+ipcMain.handle('ai:open-page', async (ev, input) => {
+  // Seules les pages d'aide des quatre fournisseurs (création de clé, confidentialité) peuvent être ouvertes.
+  const i = obj(input);
+  const p = aiProviders.PROVIDERS[i.provider];
+  const url = p && (i.page === 'privacy' ? p.privacyPage : p.keyPage);
+  if (!url) return { success: false, error: 'Adresse non autorisée' };
+  await shell.openExternal(url);
+  return { success: true };
+});
+ipcMain.handle('ai:reset-usage', safe(() => { aiClient.resetUsage(); return aiStatus(); }, NO_DB));
+ipcMain.handle('ai:test', async () => {
+  if (!db) return NO_DB;
+  try {
+    const r = await aiClient.complete({ system: 'Tu réponds en un seul mot.', user: 'Réponds uniquement par le mot OK.', json: false, maxTokens: 20 });
+    return { success: true, usage: r.usage };
+  } catch (err) { return { success: false, error: err.message, code: err.code }; }
+});
+/** Image d'un document joint, en JPEG à l'endroit et ≤ 2000 px : c'est CETTE image qui est envoyée, et affichée à côté du résultat. */
+function aiImageOf(filePath) {
+  const ext = path.extname(filePath).slice(1).toLowerCase();
+  if (!['jpg', 'jpeg', 'png'].includes(ext)) throw new Error('Seules les images JPG et PNG peuvent être lues (pas les PDF pour le moment).');
+  const img = nativeImage.createFromPath(filePath);
+  if (img.isEmpty()) throw new Error("Image illisible");
+  const { width, height } = img.getSize();
+  const k = Math.min(1, 2000 / Math.max(width, height));
+  const out = (k < 1 ? img.resize({ width: Math.round(width * k), height: Math.round(height * k), quality: 'best' }) : img).toJPEG(85);
+  return { mime: 'image/jpeg', data: out.toString('base64') };
+}
+ipcMain.handle('ai:read-act', async (e, input) => {
+  if (!db) return NO_DB;
+  try {
+    const i = obj(input);
+    const cfg = aiConfig();
+    if (!cfg.provider) throw new Error("Choisissez d'abord un fournisseur d'IA dans les Préférences.");
+    // Rien ne part sans accord : soit l'utilisateur vient de confirmer cet envoi, soit il a choisi de ne plus être interrogé pour ce fournisseur.
+    if (i.confirmed !== true && db.gen.meta.get(`ai_consent_${cfg.provider}`) !== '1') return { success: false, code: 'consent_required', error: 'Confirmation requise avant tout envoi.' };
+    const image = aiImageOf(db.gen.openablePath(needId(i.documentId)));
+    const r = await aiActReader.readAct(aiClient, image);
+    return { success: true, result: r.result, draft: aiActReader.toActDraft(r.result), usage: r.usage, truncated: r.truncated, image: `data:${image.mime};base64,${image.data}`, provider: cfg.provider, model: cfg.model || aiProviders.PROVIDERS[cfg.provider].defaultModel };
+  } catch (err) { return { success: false, error: err.message, code: err.code }; }
+});
+
+ipcMain.handle('ai:tree-chat', async (e, input) => {
+  if (!db) return NO_DB;
+  try {
+    const i = obj(input);
+    const chat = require('./ai/treeChat.cjs').createTreeChat(db.sqlite, db.gen);
+    const opts = { focusId: typeof i.focusId === 'string' && isId(i.focusId) ? i.focusId : null, includeLiving: i.includeLiving === true };
+    if (i.dryRun === true) { const c = chat.buildContext(String(i.question ?? ''), opts); return { success: true, preview: c.text, people: c.people, total: c.total, chars: c.chars }; }
+    const cfg = aiConfig();
+    if (!cfg.provider) throw new Error("Choisissez d'abord un fournisseur d'IA dans les Préférences.");
+    if (i.confirmed !== true && db.gen.meta.get(`ai_consent_${cfg.provider}`) !== '1') return { success: false, code: 'consent_required', error: 'Confirmation requise avant tout envoi.' };
+    const r = await chat.ask(aiClient, String(i.question ?? ''), { ...opts, history: Array.isArray(i.history) ? i.history.slice(-6) : [] });
+    return { success: true, ...r, provider: cfg.provider, model: cfg.model || aiProviders.PROVIDERS[cfg.provider].defaultModel };
+  } catch (err) { return { success: false, error: err.message, code: err.code }; }
+});
+
+// Suggestions de lieux : liste officielle des communes embarquée + lieux déjà saisis. Tout est local, rien n'est envoyé.
+const gazetteer = require('./gazetteer.cjs').createGazetteer();
+ipcMain.handle('places:suggest', safe((q) => ({ success: true, suggestions: gazetteer.suggest(String(q ?? '').slice(0, 120), { known: db.gen.placeNames() }) }), NO_DB));
+// Index des lieux et documents joints.
+ipcMain.handle('places:index', safe(() => ({ success: true, places: db.gen.placeIndex() }), NO_DB));
+ipcMain.handle('places:people', safe((id) => ({ success: true, ...db.gen.placePeople(needId(id)) }), NO_DB));
+const DOC_TARGETS = ['person', 'event', 'union', 'source'];
+ipcMain.handle('documents:list', safe((input) => { const i = obj(input); if (!DOC_TARGETS.includes(i.type)) throw new Error('Type de cible inconnu'); return { success: true, documents: db.gen.listDocuments(i.type, needId(i.id)) }; }, NO_DB));
+ipcMain.handle('documents:counts', safe((id) => ({ success: true, counts: db.gen.documentCounts(needId(id)) }), NO_DB));
+ipcMain.handle('documents:add', async (e, input) => {
+  if (!db) return NO_DB;
+  try {
+    const i = obj(input);
+    if (!DOC_TARGETS.includes(i.type)) throw new Error('Type de cible inconnu');
+    const targetId = needId(i.id);
+    const exts = [...db.gen.ALLOWED_EXT];
+    const res = await dialog.showOpenDialog(mainWindow, { title: 'Joindre des documents', properties: ['openFile', 'multiSelections'], filters: [{ name: 'Documents, images, sons', extensions: exts }] });
+    if (res.canceled || !res.filePaths.length) return { success: false, error: 'Annulé' };
+    return { success: true, ...db.gen.addDocuments(i.type, targetId, res.filePaths) };
+  } catch (err) { return { success: false, error: err.message }; }
+});
+ipcMain.handle('documents:open', async (e, id) => {
+  if (!db) return NO_DB;
+  try {
+    const p = db.gen.openablePath(needId(id));
+    const err = await shell.openPath(p);
+    return err ? { success: false, error: err } : { success: true };
+  } catch (err) { return { success: false, error: err.message }; }
+});
+ipcMain.handle('documents:thumb', safe((id) => {
+  const p = db.gen.openablePath(needId(id));
+  const img = nativeImage.createFromPath(p);
+  if (img.isEmpty()) return { success: false };
+  const { width, height } = img.getSize();
+  const k = Math.min(1, 160 / Math.max(width, height));
+  return { success: true, png: img.resize({ width: Math.max(1, Math.round(width * k)), height: Math.max(1, Math.round(height * k)) }).toPNG().toString('base64') };
+}, NO_DB));
+ipcMain.handle('documents:remove', safe((id) => ({ success: db.gen.removeDocument(needId(id)) }), NO_DB));
+ipcMain.handle('genealogy:check', safe(() => ({ success: true, issues: db.gen.checkConsistency() }), NO_DB));
+ipcMain.handle('genealogy:duplicates', safe(() => ({ success: true, duplicates: db.gen.findDuplicates() }), NO_DB));
+ipcMain.handle('genealogy:merge', safe((input) => { const i = obj(input); db.gen.mergePeople(needId(i.keepId), needId(i.dropId)); return { success: true }; }, NO_DB));
+ipcMain.handle('genealogy:birthdays', safe((days) => ({ success: true, birthdays: db.gen.upcomingBirthdays({ days: Math.min(366, Math.max(1, Number(days) || 30)) }) }), NO_DB));
+ipcMain.handle('genealogy:lookalikes', safe((input) => { const i = obj(input); return { success: true, candidates: db.gen.lookalikes(needId(i.personId), String(i.kind), { name: String(i.name || ''), birth_date: typeof i.birth_date === 'string' ? i.birth_date : '' }) }; }, NO_DB));
+ipcMain.handle('genealogy:add-relative', safe((input) => {
+  const i = obj(input), r = obj(i.person);
+  const p = db.gen.addRelative(needId(i.personId), String(i.kind), {
+    name: r.name, given: r.given, surname: r.surname, gender: r.gender, birth_date: r.birth_date, death_date: r.death_date,
+    otherParentId: typeof r.otherParentId === 'string' ? r.otherParentId : undefined,
+    existingId: typeof r.existingId === 'string' ? r.existingId : undefined,
+  });
+  return { success: true, personId: p.id, name: p.name };
+}, NO_DB));
+ipcMain.handle('files:people-info', safe((fileId) => ({ success: true, people: db.gen.peopleOnFile(Number(fileId)) }), NO_DB));
+ipcMain.handle('genealogy:person-timeline', safe((id) => ({ success: true, ...db.gen.personPhotoTimeline(needId(id)) }), NO_DB));
+ipcMain.handle('genealogy:event-info', safe((id) => ({ success: true, event: db.gen.eventInfo(needId(id)) }), NO_DB));
+ipcMain.handle('genealogy:event-counts', safe((id) => ({ success: true, counts: db.gen.eventPhotoCounts(needId(id)) }), NO_DB));
+ipcMain.handle('genealogy:event-link-files', safe((input) => {
+  const i = obj(input);
+  if (!Array.isArray(i.fileIds) || !i.fileIds.length || i.fileIds.length > 5000 || !i.fileIds.every(Number.isInteger)) throw new Error('Liste de photos invalide');
+  return { success: true, linked: db.gen.linkEventFiles(needId(i.eventId), i.fileIds) };
+}, NO_DB));
+ipcMain.handle('genealogy:event-unlink-file', safe((input) => { const i = obj(input); return { success: db.gen.unlinkEventFile(needId(i.eventId), Number(i.fileId)) }; }, NO_DB));
+ipcMain.handle('home:todo', safe(() => ({ success: true, todo: db.homeTodo() }), NO_DB));
+ipcMain.handle('genealogy:family-sheets', safe((id) => ({ success: true, ...db.gen.familySheets(needId(id)) }), NO_DB));
+ipcMain.handle('sources:list', safe(() => ({ success: true, sources: db.gen.listSources() }), NO_DB));
+ipcMain.handle('sources:save', safe((input) => {
+  const i = obj(input), p = obj(i.patch);
+  const source = i.id ? db.gen.updateSource(needId(i.id), p) : db.gen.createSource(p);
+  return { success: true, source };
+}, NO_DB));
+ipcMain.handle('sources:delete', safe((id) => ({ success: db.gen.deleteSource(needId(id)) }), NO_DB));
+ipcMain.handle('citations:list', safe((input) => { const i = obj(input); return { success: true, citations: db.gen.listCitations(String(i.type), needId(i.id)) }; }, NO_DB));
+ipcMain.handle('citations:counts', safe((id) => ({ success: true, counts: db.gen.citationCounts(needId(id)) }), NO_DB));
+ipcMain.handle('citations:add', safe((input) => {
+  const i = obj(input);
+  return { success: true, citation: db.gen.addCitation({ source_id: needId(i.sourceId), target_type: String(i.type), target_id: needId(i.targetId), page: i.page, quality: i.quality, note: i.note }) };
+}, NO_DB));
+ipcMain.handle('citations:update', safe((input) => { const i = obj(input); return { success: true, citation: db.gen.updateCitation(needId(i.id), obj(i.patch)) }; }, NO_DB));
+ipcMain.handle('citations:delete', safe((id) => ({ success: db.gen.deleteCitation(needId(id)) }), NO_DB));
+ipcMain.handle('genealogy:union-update', safe((input) => { const i = obj(input); db.gen.updateUnion(needId(i.id), obj(i.patch)); return { success: true }; }, NO_DB));
+
+// ─── Sidecars XMP et doublons ───────────────────────────────────────────────
+ipcMain.handle('xmp:get-settings', safe(() => db.sidecars.getSettings(), { autoWrite: false, style: 'adobe' }));
+ipcMain.handle('xmp:set-settings', safe((input) => ({ success: true, settings: db.sidecars.setSettings(obj(input)) }), NO_DB));
+const scopeOf = (v) => {
+  const s = obj(v);
+  return { albumId: Number.isSafeInteger(s.albumId) ? s.albumId : undefined };
+};
+ipcMain.handle('xmp:write-all', async (event, scope) => {
+  if (!db) return NO_DB;
+  try {
+    const summary = await db.sidecars.writeAll(scopeOf(scope), { onProgress: (p) => event.sender.send('xmp:progress', { op: 'write', ...p }) });
+    return { success: true, summary };
+  } catch (err) { return { success: false, error: err.message }; }
+});
+ipcMain.handle('xmp:read-all', async (event, scope) => {
+  if (!db) return NO_DB;
+  try {
+    const summary = await db.sidecars.readAll(scopeOf(scope), { onProgress: (p) => event.sender.send('xmp:progress', { op: 'read', ...p }) });
+    return { success: true, summary };
+  } catch (err) { return { success: false, error: err.message }; }
+});
+ipcMain.handle('files:hash-status', safe(() => ({ ...db.hasher.progress(), running: db.hasher.isRunning() }), { total: 0, hashed: 0, running: false }));
+ipcMain.handle('files:hash-start', (event) => { startHashing(event.sender); return { success: true }; });
+ipcMain.handle('files:duplicates', safe(() => ({ success: true, groups: db.hasher.duplicateGroups() }), NO_DB));
+
+// ─── App lifecycle ────────────────────────────────────────────────────────────
+
+// Une seule fenêtre à la fois : relancer l'application ramène la fenêtre existante au premier plan.
+if (!SMOKE && !app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (mainWindow) { if (mainWindow.isMinimized()) mainWindow.restore(); mainWindow.focus(); }
+  });
+}
+
+app.whenReady().then(() => {
+  initDatabase();
+  if (SMOKE) { runSmokeTest(); return; }
+  // Fond de carte OpenStreetMap : sa politique d'usage demande de s'identifier (User-Agent et Referer). Seules les tuiles de cette adresse sont concernées.
+  require('electron').session.defaultSession.webRequest.onBeforeSendHeaders({ urls: ['https://tile.openstreetmap.org/*'] }, (details, cb) => {
+    cb({ requestHeaders: { ...details.requestHeaders, 'User-Agent': `PhotoWave-Nexus/${app.getVersion()} (https://github.com/Damdam86/photowave)`, Referer: 'https://github.com/Damdam86/photowave' } });
+  });
+  createWindow();
+  updater().startAutomatic();
+  try { autoBackupService().start(); } catch (err) { console.warn('Sauvegarde automatique non démarrée :', err.message); }
+  // Empreintes manquantes (bibliothèque existante) : un peu après le démarrage, sans gêner l'affichage.
+  setTimeout(() => startHashing(mainWindow && mainWindow.webContents), 5000);
+  setTimeout(() => fixOrientations(), 3000);
+
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+  });
+});
+
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') app.quit();
+});
+
+app.on('web-contents-created', (event, contents) => {
+  contents.on('new-window', (event) => event.preventDefault());
+});
+
+// ─── Mises à jour ───────────────────────────────────────────────────────────
+let updaterInstance = null;
+const updatesEnabled = () => !db || db.gen.meta.get('auto_update') !== '0';   // activées par défaut
+function updater() {
+  if (!updaterInstance) {
+    updaterInstance = createUpdater({
+      autoUpdater: { // électron-updater n'est chargé que lorsqu'on en a besoin
+        on: (...a) => require('electron-updater').autoUpdater.on(...a),
+        checkForUpdates: () => require('electron-updater').autoUpdater.checkForUpdates(),
+        quitAndInstall: () => require('electron-updater').autoUpdater.quitAndInstall(),
+        set autoDownload(v) { require('electron-updater').autoUpdater.autoDownload = v; },
+        set autoInstallOnAppQuit(v) { require('electron-updater').autoUpdater.autoInstallOnAppQuit = v; },
+        set allowPrerelease(v) { require('electron-updater').autoUpdater.allowPrerelease = v; },
+      },
+      dialog, getWindow: () => mainWindow, isPackaged: app.isPackaged, isEnabled: updatesEnabled,
+    });
+  }
+  return updaterInstance;
+}
+ipcMain.handle('app:get-update-settings', () => ({ success: true, enabled: updatesEnabled(), supported: updater().supported(), version: app.getVersion() }));
+ipcMain.handle('app:set-update-settings', (e, input) => {
+  if (!db) return NO_DB;
+  db.gen.meta.set('auto_update', obj(input).enabled === false ? '0' : '1');
+  return { success: true, enabled: updatesEnabled() };
+});
+ipcMain.handle('app:check-update', async () => ({ success: true, ...(await updater().check({ manual: true })) }));
+
+// ─── Sauvegarde automatique (quotidienne + dossier secondaire, ex. clé USB) ─────────────────────────────
+let autoBackupInstance = null;
+function autoBackupService() {
+  if (!autoBackupInstance) autoBackupInstance = require('./autoBackup.cjs').createAutoBackup({ db, dataDir: app.getPath('userData') });
+  return autoBackupInstance;
+}
+ipcMain.handle('backup:status', safe(() => ({ success: true, ...autoBackupService().status() }), NO_DB));
+ipcMain.handle('backup:set-enabled', safe((on) => { autoBackupService().setEnabled(on !== false); return { success: true, ...autoBackupService().status() }; }, NO_DB));
+ipcMain.handle('backup:run', safe(() => { const r = autoBackupService().run({ force: true }); return { success: !r.error, error: r.error || undefined, ...r, status: autoBackupService().status() }; }, NO_DB));
+ipcMain.handle('backup:choose-folder', async () => {
+  if (!db) return NO_DB;
+  const pick = await dialog.showOpenDialog(mainWindow, { title: 'Dossier de sauvegarde secondaire (clé USB, disque externe…)', properties: ['openDirectory', 'createDirectory'] });
+  if (pick.canceled || !pick.filePaths[0]) return { success: true, canceled: true, ...autoBackupService().status() };
+  try { autoBackupService().setExternalDir(pick.filePaths[0]); autoBackupService().run(); return { success: true, ...autoBackupService().status() }; }
+  catch (err) { return { success: false, error: err.message }; }
+});
+ipcMain.handle('backup:clear-folder', safe(() => { autoBackupService().setExternalDir(null); return { success: true, ...autoBackupService().status() }; }, NO_DB));
+
+// ─── Sauvegarde de la bibliothèque ──────────────────────────────────────────
+async function backupLibrary() {
+  if (!db) return;
+  const stamp = new Date().toISOString().slice(0, 10);
+  const pick = await dialog.showSaveDialog(mainWindow, {
+    title: 'Sauvegarder la bibliothèque', defaultPath: `PhotoWave-sauvegarde-${stamp}.db`, filters: [{ name: 'Base PhotoWave', extensions: ['db'] }],
+  });
+  if (pick.canceled || !pick.filePath) return;
+  try {
+    db.backupTo(pick.filePath);
+    dialog.showMessageBox(mainWindow, { type: 'info', message: 'Sauvegarde terminée.', detail: `${pick.filePath}\n\nElle contient vos personnes, relations, tags et liens (pas vos photos, qui restent dans leurs dossiers). Pour restaurer : fermez PhotoWave puis remplacez photobridge.db (menu Aide › Ouvrir le dossier de données) par cette copie.` });
+  } catch (err) {
+    dialog.showErrorBox('Sauvegarde impossible', err.message);
+  }
+}
+
+// ─── Vérification d'un installeur (CI) : `--smoke-test` ─────────────────────
+// Démarre l'application empaquetée, charge ses modules natifs et l'interface, affiche un rapport et quitte.
+async function runSmokeTest() {
+  const report = { ok: true, version: app.getVersion(), platform: process.platform, arch: process.arch, packaged: app.isPackaged, checks: {} };
+  const step = async (name, fn) => {
+    try { report.checks[name] = (await fn()) ?? true; }
+    catch (err) { report.ok = false; report.checks[name] = `ÉCHEC : ${err.message}`; }
+  };
+  await step('base de données (migrations)', () => { if (!db) throw new Error('db.cjs non chargé'); return `${db.getStats().photos} photo(s), schéma v${require('./migrations.cjs').LATEST}`; });
+  await step('SQLite natif', () => new (require('better-sqlite3'))(':memory:').prepare('select sqlite_version() as v').get().v);
+  await step('ONNX Runtime natif', () => { const ort = require('onnxruntime-node'); if (typeof ort.InferenceSession?.create !== 'function') throw new Error('InferenceSession absent'); return 'chargé'; });
+  await step('modèles de visages', async () => {
+    const info = faceModels.findModels(modelDirs());
+    if (!info.ready) { if (process.env.PHOTOWAVE_SMOKE_REQUIRE_MODELS === '1') throw new Error(`absents (${info.dir})`); return 'absents (facultatif)'; }
+    const engine = await getFaceEngine();
+    await engine.dispose();
+    return `chargés depuis ${info.dir}`;
+  });
+  await step('interface', async () => {
+    const win = new BrowserWindow({ show: false, width: 1200, height: 800, webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true, preload: path.join(__dirname, 'preload.cjs') } });
+    await win.loadFile(path.join(__dirname, 'dist/index.html'));
+    for (let i = 0; i < 50; i++) {
+      const state = await win.webContents.executeJavaScript("({ api: typeof window.electronAPI?.invoke, mounted: (document.getElementById('root')?.children.length ?? 0) > 0 })");
+      if (state.api === 'function' && state.mounted) { win.destroy(); return 'affichée'; }
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    win.destroy();
+    throw new Error("l'interface ne s'est pas affichée");
+  });
+  console.log('SMOKE_TEST ' + JSON.stringify(report));
+  // Sous Windows, une application graphique n'écrit pas dans la console : le rapport peut aussi être déposé dans un fichier.
+  if (process.env.PHOTOWAVE_SMOKE_REPORT) { try { fs.writeFileSync(process.env.PHOTOWAVE_SMOKE_REPORT, JSON.stringify(report, null, 2)); } catch (_) { /* facultatif */ } }
+  app.exit(report.ok ? 0 : 1);
+}
+
+// ─── Menu ─────────────────────────────────────────────────────────────────────
+
+const menuTemplate = [
+  {
+    label: 'Fichier',
+    submenu: [
+      {
+        label: 'Ajouter une bibliothèque…',
+        accelerator: 'CmdOrCtrl+O',
+        click: () => mainWindow?.webContents.send('menu:add-library'),
+      },
+      {
+        label: 'Sauvegarder la bibliothèque…',
+        click: () => backupLibrary(),
+      },
+      { type: 'separator' },
+      {
+        label: 'Quitter',
+        accelerator: process.platform === 'darwin' ? 'Cmd+Q' : 'Ctrl+Q',
+        click: () => app.quit(),
+      },
+    ],
+  },
+  {
+    label: 'Affichage',
+    submenu: [
+      { role: 'reload' },
+      { role: 'toggleDevTools' },
+      { type: 'separator' },
+      { role: 'resetZoom' },
+      { role: 'zoomIn' },
+      { role: 'zoomOut' },
+      { type: 'separator' },
+      { role: 'togglefullscreen' },
+    ],
+  },
+  {
+    label: 'Aide',
+    submenu: [
+      { label: `PhotoWave Nexus ${app.getVersion()}`, enabled: false },
+      { label: 'Rechercher une mise à jour…', click: () => updater().check({ manual: true }) },
+      { label: 'Ouvrir le dossier de données', click: () => shell.openPath(app.getPath('userData')) },
+      { type: 'separator' },
+      { label: 'Signaler un problème…', click: () => shell.openExternal(ISSUES_URL) },
+    ],
+  },
+];
+
+Menu.setApplicationMenu(Menu.buildFromTemplate(menuTemplate));

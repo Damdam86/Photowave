@@ -1,0 +1,7 @@
+{
+  "format": "geneart-project",
+  "version": 1,
+  "title": "Camille",
+  "root": "p1",
+  "people": [{ "id": "p1", "given": "Camille", "surname": "Martin", "birth": { "year": 1992 } }]
+}

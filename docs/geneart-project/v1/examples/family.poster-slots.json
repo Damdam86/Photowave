@@ -1,0 +1,12 @@
+{
+  "generations": 4,
+  "people": [
+    { "first": "Camille", "last": "Martin", "birth": "1992", "death": "" },
+    { "first": "Thomas", "last": "Martin", "birth": "1964", "death": "" },
+    { "first": "Claire", "last": "Dubois", "birth": "1967", "death": "" },
+    { "first": "Louis", "last": "Martin", "birth": "1937", "death": "2015" },
+    { "first": "Jeanne", "last": "Petit", "birth": "1940", "death": "" },
+    { "first": "Pierre", "last": "Dubois", "birth": "1939", "death": "2001" },
+    { "first": "Louise", "last": "", "birth": "", "death": "" }
+  ]
+}

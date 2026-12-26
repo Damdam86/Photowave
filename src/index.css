@@ -1,0 +1,218 @@
+@import "@fontsource/libre-franklin/latin-400.css";
+@import "@fontsource/libre-franklin/latin-500.css";
+@import "@fontsource/libre-franklin/latin-600.css";
+@import "@fontsource/libre-franklin/latin-700.css";
+@import "@fontsource/jetbrains-mono/latin-600.css";
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    /* « Tirages » (sombre) : la page noire d'un album photo. Neutres bruns-gris, un seul accent : le rouge de chambre noire. */
+    --background: 40 9% 8%;
+    --foreground: 43 20% 91%;
+
+    --card: 40 6% 12%;
+    --card-foreground: 43 20% 91%;
+
+    --popover: 38 8% 14%;
+    --popover-foreground: 43 20% 91%;
+
+    --primary: 9 100% 65%;
+    --primary-foreground: 14 47% 7%;
+
+    --secondary: 40 6% 16%;
+    --secondary-foreground: 43 20% 91%;
+
+    --muted: 40 6% 15%;
+    --muted-foreground: 40 6% 62%;
+
+    --accent: 40 6% 18%;
+    --accent-foreground: 43 20% 91%;
+
+    --destructive: 352 78% 60%;
+    --destructive-foreground: 0 0% 100%;
+
+    --border: 40 6% 21%;
+    --input: 40 6% 24%;
+    --ring: 9 100% 65%;
+
+    --radius: 0.25rem;
+
+    /* Le rail de gauche reste noir, en clair comme en sombre, comme la page d'un album. */
+    --sidebar-background: 30 9% 5%;
+    --sidebar-foreground: 40 6% 64%;
+    --sidebar-primary: 9 100% 65%;
+    --sidebar-primary-foreground: 14 47% 7%;
+    --sidebar-accent: 40 8% 13%;
+    --sidebar-accent-foreground: 43 20% 91%;
+    --sidebar-border: 30 8% 12%;
+    --sidebar-ring: 9 100% 65%;
+
+    --brand: 9 100% 65%;
+    --brand-boost: 40 8% 66%;       /* ancien violet : devient un gris argent (liens de couple, mentions secondaires) */
+    --brand-accent: 9 100% 65%;
+    --brand-contrast: 14 47% 7%;
+    --brand-success: 150 38% 52%;
+
+    --glass: 40 6% 14% / 0.92;
+    --glass-dark: 30 9% 5% / 0.92;
+    --glass-border: 40 6% 30% / 0.5;
+
+    /* Plus de dégradés ni de lueurs : des aplats. Les noms restent pour les composants existants. */
+    --gradient-primary: linear-gradient(hsl(var(--brand)), hsl(var(--brand)));
+    --gradient-accent: linear-gradient(hsl(var(--brand)), hsl(var(--brand)));
+    --gradient-glass: linear-gradient(hsl(var(--glass-dark)), hsl(var(--glass-dark)));
+    --gradient-subtle: linear-gradient(hsl(var(--background)), hsl(var(--background)));
+
+    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);          /* entrées et sorties : démarre vite */
+    --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);      /* déplacement à l'écran */
+    --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);       /* tiroirs */
+
+    --transition-smooth: all 0.16s cubic-bezier(0.23, 1, 0.32, 1);
+    --transition-spring: all 0.2s cubic-bezier(0.23, 1, 0.32, 1);
+
+    --shadow-elegant: 0 1px 2px hsl(0 0% 0% / 0.35);
+    --shadow-glow: 0 0 0 1px hsl(var(--brand) / 0.5);
+    --shadow-glass: 0 6px 20px hsl(0 0% 0% / 0.35);
+    --shadow-float: 0 12px 28px -8px hsl(0 0% 0% / 0.5);
+
+    --font-sans: 'Libre Franklin', system-ui, -apple-system, 'Segoe UI', sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  }
+
+  /* « Tirages » (clair) : papier baryté. Le rail reste noir. */
+  .light {
+    --background: 43 17% 92%;
+    --foreground: 40 9% 11%;
+    --card: 43 33% 98%;
+    --card-foreground: 40 9% 11%;
+    --popover: 43 33% 98%;
+    --popover-foreground: 40 9% 11%;
+    --primary: 9 70% 45%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 43 14% 88%;
+    --secondary-foreground: 40 9% 11%;
+    --muted: 43 14% 88%;
+    --muted-foreground: 43 6% 38%;
+    --accent: 43 14% 86%;
+    --accent-foreground: 40 9% 11%;
+    --destructive: 352 72% 42%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 43 14% 82%;
+    --input: 43 10% 74%;
+    --ring: 9 70% 45%;
+    --sidebar-background: 40 7% 10%;
+    --sidebar-foreground: 43 8% 62%;
+    --sidebar-primary: 9 100% 65%;
+    --sidebar-primary-foreground: 14 47% 7%;
+    --sidebar-accent: 40 6% 17%;
+    --sidebar-accent-foreground: 43 20% 91%;
+    --sidebar-border: 40 6% 16%;
+    --sidebar-ring: 9 100% 65%;
+    --brand: 9 70% 45%;
+    --brand-boost: 43 6% 38%;
+    --brand-accent: 9 70% 45%;
+    --brand-contrast: 0 0% 100%;
+    --brand-success: 150 45% 30%;
+    --glass: 43 33% 98% / 0.92;
+    --glass-dark: 43 14% 82% / 0.4;
+    --glass-border: 43 14% 70% / 0.6;
+    --gradient-subtle: linear-gradient(hsl(var(--background)), hsl(var(--background)));
+    --shadow-elegant: 0 1px 2px hsl(40 9% 11% / 0.12);
+    --shadow-glow: 0 0 0 1px hsl(var(--brand) / 0.5);
+    --shadow-glass: 0 4px 16px hsl(40 9% 11% / 0.10);
+    --shadow-float: 0 10px 24px -8px hsl(40 9% 11% / 0.22);
+  }
+}
+
+@layer utilities {
+  .eyebrow {
+    font-size: 10px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: hsl(var(--muted-foreground));
+    font-weight: 500;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  html {
+    color-scheme: dark;
+  }
+
+  body {
+    @apply bg-background text-foreground;
+    font-family: var(--font-sans);
+    font-feature-settings: "rlig" 1, "calt" 1;
+  }
+  .tabular, table { font-variant-numeric: tabular-nums; }
+
+  /* Custom scrollbar */
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: hsl(var(--muted));
+  }
+  ::-webkit-scrollbar-thumb {
+    background: hsl(var(--border));
+    border-radius: 3px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: hsl(var(--muted-foreground));
+  }
+}
+
+
+/* Fond de carte OpenStreetMap assombri pour s'accorder au thème sombre de l'application. */
+.pw-dark-tiles { filter: invert(1) hue-rotate(180deg) sepia(0.4) brightness(0.9) contrast(0.88) saturate(0.6); }
+
+/* ── Palettes de couleurs (en plus de « Tirages sombre » = défaut et « Tirages clair ») ───────────────────────────── */
+html[data-palette="foret"] { --background: 150 22% 6%; --card: 150 20% 10%; --popover: 150 20% 12%; --secondary: 150 14% 15%; --muted: 150 14% 15%; --accent: 150 14% 17%; --border: 150 12% 17%; --input: 150 12% 17%;
+  --primary: 142 62% 50%; --ring: 142 62% 50%; --brand: 142 62% 50%; --brand-boost: 168 60% 48%; --sidebar-background: 150 24% 4%; --sidebar-accent: 150 14% 13%; --sidebar-primary: 142 62% 50%; --primary-foreground: 150 22% 6%; --brand-contrast: 150 22% 6%; }
+html[data-palette="canard"] { --background: 192 32% 7%; --card: 192 28% 11%; --popover: 192 28% 13%; --secondary: 192 20% 16%; --muted: 192 20% 16%; --accent: 192 20% 18%; --border: 192 18% 18%; --input: 192 18% 18%;
+  --primary: 186 78% 48%; --ring: 186 78% 48%; --brand: 186 78% 48%; --brand-boost: 210 80% 62%; --sidebar-background: 192 34% 5%; --sidebar-accent: 192 20% 14%; --sidebar-primary: 186 78% 48%; --primary-foreground: 192 32% 7%; --brand-contrast: 192 32% 7%; }
+html[data-palette="cafe"] { --background: 25 20% 7%; --card: 25 17% 11%; --popover: 25 17% 13%; --secondary: 25 12% 16%; --muted: 25 12% 16%; --accent: 25 12% 18%; --border: 25 12% 18%; --input: 25 12% 18%;
+  --primary: 32 80% 56%; --ring: 32 80% 56%; --brand: 32 80% 56%; --brand-boost: 12 75% 58%; --sidebar-background: 25 22% 5%; --sidebar-accent: 25 12% 14%; --sidebar-primary: 32 80% 56%; --primary-foreground: 25 20% 7%; --brand-contrast: 25 20% 7%; }
+html.light[data-palette="vert"] { --background: 140 20% 98%; --secondary: 140 20% 95%; --muted: 140 20% 95%; --accent: 140 20% 94%; --border: 140 16% 88%; --input: 140 16% 88%;
+  --primary: 148 62% 33%; --ring: 148 62% 33%; --brand: 148 62% 33%; --brand-boost: 170 60% 34%; --sidebar-background: 140 20% 96%; --sidebar-primary: 148 62% 33%; --primary-foreground: 0 0% 100%; }
+html.light[data-palette="lavande"] { --background: 262 45% 97%; --secondary: 262 40% 94%; --muted: 262 40% 94%; --accent: 262 40% 93%; --border: 262 30% 87%; --input: 262 30% 87%; --foreground: 262 35% 14%; --card-foreground: 262 35% 14%;
+  --primary: 262 68% 52%; --ring: 262 68% 52%; --brand: 262 68% 52%; --brand-boost: 300 60% 52%; --sidebar-background: 262 40% 95%; --sidebar-primary: 262 68% 52%; --primary-foreground: 0 0% 100%; }
+
+/* ── Contraste renforcé : texte secondaire plus lisible, bordures et focus bien visibles ─────────────────── */
+html[data-contrast="high"] { --muted-foreground: 0 0% 82%; --border: 0 0% 55%; --input: 0 0% 55%; --foreground: 0 0% 100%; --card-foreground: 0 0% 100%; }
+html.light[data-contrast="high"] { --muted-foreground: 0 0% 22%; --border: 0 0% 40%; --input: 0 0% 40%; --foreground: 0 0% 0%; --card-foreground: 0 0% 0%; }
+html[data-contrast="high"] :focus-visible { outline: 3px solid hsl(var(--brand-accent)); outline-offset: 2px; }
+
+/* ── Grandes zones à cliquer ──────────────────────────────────────────────────────────────────────────────── */
+html[data-targets="big"] button, html[data-targets="big"] [role="button"], html[data-targets="big"] [role="tab"], html[data-targets="big"] [role="menuitem"], html[data-targets="big"] select, html[data-targets="big"] input:not([type="checkbox"]):not([type="radio"]) { min-height: 44px; }
+html[data-targets="big"] input[type="checkbox"], html[data-targets="big"] input[type="radio"] { width: 22px; height: 22px; }
+
+/* Signature « tirages » : une photo de la bibliothèque est un tirage avec sa marge de papier. */
+.pw-print { --foreground: 40 9% 11%; --muted-foreground: 43 6% 38%; color: hsl(40 9% 11%); border: 4px solid hsl(43 18% 92%) !important; border-radius: 1px !important; background: hsl(43 18% 92%) !important; box-shadow: 0 1px 4px hsl(0 0% 0% / 0.35); }
+.light .pw-print { border-color: hsl(0 0% 100%) !important; background: hsl(0 0% 100%) !important; box-shadow: 0 1px 4px hsl(40 9% 11% / 0.22); }
+.pw-print:hover { box-shadow: 0 6px 16px -4px hsl(0 0% 0% / 0.5); transform: translateY(-1px); }
+@media (prefers-reduced-motion: reduce) { .pw-print:hover { transform: none; } }
+
+/* ── Mouvement ─────────────────────────────────────────────────────────────────────────────────────────────────
+   Rare, court, interruptible. Les menus et bulles partent de leur déclencheur, pas du centre. */
+[data-radix-popper-content-wrapper] > * { transform-origin: var(--radix-popper-transform-origin); }
+[data-state="open"], [data-state="closed"] { animation-timing-function: var(--ease-out); }
+
+/* Mouvement réduit : on garde les fondus (ils aident à comprendre), on retire les déplacements, zooms et boucles décoratives. */
+@media (prefers-reduced-motion: reduce) {
+  html [data-state="open"], html [data-state="closed"] {
+    --tw-enter-translate-x: 0 !important; --tw-enter-translate-y: 0 !important; --tw-enter-scale: 1 !important;
+    --tw-exit-translate-x: 0 !important; --tw-exit-translate-y: 0 !important; --tw-exit-scale: 1 !important;
+  }
+  .animate-float, .animate-pulse, .animate-bounce, .skeleton-shimmer { animation: none !important; }
+  button:active { transform: none !important; }
+  html { scroll-behavior: auto; }
+}

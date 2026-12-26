@@ -1,0 +1,64 @@
+import { HashRouter as Router, Routes, Route, Navigate } from "react-router-dom";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { Toaster } from "@/components/ui/sonner";
+import { AppSidebar } from "@/components/AppSidebar";
+import { ElectronProvider } from "@/components/ElectronProvider";
+import Dashboard from "@/pages/Dashboard";
+import Library from "@/pages/Library";
+import Collections from "@/pages/Collections";
+import Family from "@/pages/Family";
+import Timeline from "@/pages/Timeline";
+import MapPage from "@/pages/Map";
+import Tags from "@/pages/Tags";
+import Tools from "@/pages/Tools";
+import Preferences from "@/pages/Preferences";
+import NotFound from "@/pages/NotFound";
+import Faces from "@/pages/Faces";
+import GeneArt from "@/pages/GeneArt";
+import "./App.css";
+
+
+const queryClient = new QueryClient({
+  defaultOptions: { queries: { retry: false } },
+});
+
+function App() {
+  return (
+    <QueryClientProvider client={queryClient}>
+      <Router future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+        <ElectronProvider>
+          <div className="flex min-h-screen w-full">
+            <AppSidebar />
+            <main
+              className="flex-1 overflow-auto min-h-screen"
+              style={{ marginLeft: 220 }}
+            >
+              <Routes>
+                <Route path="/" element={<Dashboard />} />
+                <Route path="/library" element={<Library />} />
+                <Route path="/collections" element={<Collections />} />
+                <Route path="/family" element={<Family />} />
+                <Route path="/faces" element={<Faces />} />
+                <Route path="/geneart" element={<GeneArt />} />
+                <Route path="/timeline" element={<Timeline />} />
+                <Route path="/map" element={<MapPage />} />
+                <Route path="/tags" element={<Tags />} />
+                <Route path="/tools" element={<Tools />} />
+                <Route path="/preferences" element={<Preferences />} />
+                <Route path="/photos/bibliotheque" element={<Navigate to="/library" replace />} />
+                <Route path="/genealogie/personnes" element={<Navigate to="/family" replace />} />
+                {/* Legacy redirects */}
+                <Route path="/metadata" element={<Tools />} />
+                <Route path="/batch" element={<Tools />} />
+                <Route path="*" element={<NotFound />} />
+              </Routes>
+            </main>
+          </div>
+          <Toaster position="bottom-right" />
+        </ElectronProvider>
+      </Router>
+    </QueryClientProvider>
+  );
+}
+
+export default App;

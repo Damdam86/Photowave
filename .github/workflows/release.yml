@@ -1,0 +1,134 @@
+name: Release
+
+# Fabrique les installeurs Windows, macOS et Linux, les vérifie en les démarrant, puis les dépose dans une version
+# **en brouillon** (à relire et publier à la main). Aucun « artefact » GitHub n'est utilisé : leur quota est vite saturé.
+#   • Pour publier : changer "version" dans package.json, committer, puis `git tag vX.Y.Z && git push --tags`.
+#   • Pour un essai à blanc : onglet Actions › Release › Run workflow (brouillon « essai-N », jamais publié tout seul).
+#   • Dépôt de destination : ce dépôt par défaut. Pour garder le code privé et des téléchargements publics, créer la
+#     variable DEPOT_TELECHARGEMENTS (« proprietaire/depot ») et le secret TELECHARGEMENTS_TOKEN (voir docs/PUBLIER_UNE_VERSION.md).
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  DEPOT_TELECHARGEMENTS: ${{ vars.DEPOT_TELECHARGEMENTS || github.repository }}
+  VERSION_TAG: ${{ github.ref_type == 'tag' && github.ref_name || format('essai-{0}', github.run_number) }}
+
+jobs:
+  # Un seul job crée le brouillon : trois créations en parallèle donneraient trois brouillons du même nom.
+  prepare:
+    name: Brouillon
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Créer le brouillon s'il n'existe pas
+        env:
+          GH_TOKEN: ${{ secrets.TELECHARGEMENTS_TOKEN || github.token }}
+        run: |
+          gh release view "$VERSION_TAG" --repo "$DEPOT_TELECHARGEMENTS" >/dev/null 2>&1 && exit 0
+          OPTIONS=(--draft --title "PhotoWave Nexus $VERSION_TAG" --notes "Installeurs Windows, macOS et Linux.")
+          if [ "$GITHUB_REF_TYPE" != "tag" ]; then OPTIONS+=(--prerelease); fi
+          if [ "$DEPOT_TELECHARGEMENTS" = "$GITHUB_REPOSITORY" ]; then OPTIONS+=(--target "$GITHUB_SHA"); fi
+          gh release create "$VERSION_TAG" --repo "$DEPOT_TELECHARGEMENTS" "${OPTIONS[@]}"
+
+  build:
+    needs: prepare
+    name: Installeur ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Windows, os: windows-latest, builder: --win }
+          - { name: macOS, os: macos-latest, builder: --mac }
+          - { name: Linux, os: ubuntu-latest, builder: --linux }
+    permissions:
+      contents: write
+    env:
+      # Signature (facultative) : sans ces secrets, les installeurs ne sont pas signés (voir docs/PUBLIER_UNE_VERSION.md).
+      CSC_LINK: ${{ secrets.CSC_LINK }}
+      CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: "1"   # electron-builder télécharge lui-même la bonne version
+      - name: Modèles de reconnaissance de visages
+        # Vraie version (étiquette vX.Y.Z) : refuse tout modèle dont l'empreinte n'est pas déjà épinglée dans le dépôt.
+        # Essai à blanc (Run workflow) : télécharge les modèles sans exiger l'épinglage ; rien n'est publié.
+        run: npm run models:fetch ${{ github.ref_type == 'tag' && '-- --require-pinned' || '' }}
+      - name: Contrôles avant fabrication (icône, modèles épinglés, version = étiquette)
+        run: npm run release:check
+      - run: npm test
+        env:
+          CI: "true"
+      - run: npm run build
+      - name: Fabriquer l'installeur
+        shell: bash
+        run: |
+          # Sans certificat de signature, les secrets arrivent en variables VIDES : electron-builder les lirait comme un chemin de fichier.
+          if [ -z "$CSC_LINK" ]; then
+            unset CSC_LINK CSC_KEY_PASSWORD
+            export CSC_IDENTITY_AUTO_DISCOVERY=false
+            echo "Pas de certificat de signature : installeur non signé."
+          fi
+          npx electron-builder --config electron-builder.config.cjs ${{ matrix.builder }} --publish never
+
+      # Démarre VRAIMENT l'application empaquetée : base de données, SQLite et ONNX Runtime natifs, modèles, interface.
+      - name: Vérifier l'application empaquetée (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb libgbm1 libasound2t64 >/dev/null
+          PHOTOWAVE_SMOKE_REQUIRE_MODELS=1 PHOTOWAVE_SMOKE_REPORT="$RUNNER_TEMP/smoke.json" \
+            xvfb-run -a release/linux-unpacked/photowave-nexus --no-sandbox --smoke-test --user-data-dir="$RUNNER_TEMP/pw-data"
+          cat "$RUNNER_TEMP/smoke.json"
+      - name: Vérifier l'application empaquetée (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          APP="$(ls -d release/mac-arm64/*.app | head -1)"
+          PHOTOWAVE_SMOKE_REQUIRE_MODELS=1 PHOTOWAVE_SMOKE_REPORT="$RUNNER_TEMP/smoke.json" \
+            "$APP/Contents/MacOS/$(basename "$APP" .app)" --smoke-test --user-data-dir="$RUNNER_TEMP/pw-data"
+          cat "$RUNNER_TEMP/smoke.json"
+      - name: Vérifier l'application empaquetée (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $env:PHOTOWAVE_SMOKE_REQUIRE_MODELS = "1"
+          $env:PHOTOWAVE_SMOKE_REPORT = "$env:RUNNER_TEMP\smoke.json"
+          $p = Start-Process -FilePath "release\win-unpacked\PhotoWave Nexus.exe" -ArgumentList "--smoke-test","--user-data-dir=$env:RUNNER_TEMP\pw-data" -Wait -PassThru
+          if (Test-Path $env:PHOTOWAVE_SMOKE_REPORT) { Get-Content $env:PHOTOWAVE_SMOKE_REPORT }
+          if ($p.ExitCode -ne 0) { throw "Le test de démarrage a échoué (code $($p.ExitCode))" }
+
+      - name: Déposer les installeurs dans le brouillon
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.TELECHARGEMENTS_TOKEN || github.token }}
+        run: |
+          shopt -s nullglob
+          FICHIERS=(release/*.exe release/*.dmg release/*.zip release/*.AppImage release/*.deb release/*.blockmap release/latest*.yml)
+          if [ ${#FICHIERS[@]} -eq 0 ]; then echo "Aucun installeur trouvé"; exit 1; fi
+          gh release upload "$VERSION_TAG" "${FICHIERS[@]}" --repo "$DEPOT_TELECHARGEMENTS" --clobber
+
+  checksums:
+    name: Empreintes SHA-256
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ secrets.TELECHARGEMENTS_TOKEN || github.token }}
+        run: |
+          mkdir fichiers && cd fichiers
+          gh release download "$VERSION_TAG" --repo "$DEPOT_TELECHARGEMENTS"
+          rm -f SHA256SUMS.txt && sha256sum * > ../SHA256SUMS.txt && cat ../SHA256SUMS.txt
+          gh release upload "$VERSION_TAG" ../SHA256SUMS.txt --repo "$DEPOT_TELECHARGEMENTS" --clobber

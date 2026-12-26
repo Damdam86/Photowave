@@ -1,0 +1,1114 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Dialog, DialogContent, DialogTitle, DialogDescription, DialogFooter, DialogHeader } from "@/components/ui/dialog";
+import { Card } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Progress } from "@/components/ui/progress";
+import { QuickActions } from "@/components/QuickActions";
+import { AdvancedSearch, SearchFilters } from "@/components/AdvancedSearch";
+import { FaceTagging } from "@/components/FaceTagging";
+import { PhotoThumb, getThumb, forgetThumb } from "@/components/PhotoThumb";
+import { toast } from "sonner";
+import {
+  FolderOpen, RefreshCw, Star, Tag, Users, MapPin, X, Sparkles, Plus, Grid3X3, Grid2X2, Rows3,
+  ZoomIn, ZoomOut, Maximize, Play, Pause, RotateCcw, RotateCw, CalendarClock, ChevronLeft, ChevronRight, Wand2, AlertTriangle, PartyPopper, ScanFace,
+} from "lucide-react";
+import { api, Album, LibraryFile, FileMetadata, FaceTag, VirtualAlbum, SmartRule, Facets, PersonOnFile, LifeEventInfo, Person } from "@/lib/api";
+import { describeRule } from "@/lib/smartRule";
+
+const PAGE_SIZE = 120;
+const SLIDE_MS = 4000;
+const EMPTY_FILTERS: SearchFilters = {
+  query: '', dateRange: {}, camera: '', rating: [0],
+  people: [], tags: [], location: '', fileType: '', orientation: '', hasGPS: null,
+};
+
+interface ScanProgress {
+  albumId: number;
+  processed: number;
+  total: number;
+  status: 'scanning' | 'done';
+}
+
+/** Filtres de l'écran → filtres appliqués par la base (sur TOUTE la bibliothèque, pas seulement sur ce qui est affiché). */
+function toServerFilter(f: SearchFilters, extra: { undated?: boolean; noPeople?: boolean; eventId?: string | null }): Record<string, any> {
+  const s: Record<string, any> = {};
+  if (f.query.trim()) s.query = f.query.trim();
+  if (f.rating[0] > 0) s.rating = f.rating[0];
+  if (f.dateRange.from) s.dateFrom = f.dateRange.from.getTime();
+  if (f.dateRange.to) s.dateTo = f.dateRange.to.getTime();
+  if (f.camera) s.camera = f.camera;
+  if (f.location) s.location = f.location;
+  if (f.fileType) s.fileType = f.fileType;
+  if (f.orientation) s.orientation = f.orientation;
+  if (f.hasGPS !== null) s.hasGPS = f.hasGPS;
+  if (f.people.length) s.people = f.people;
+  if (f.tags?.length) s.tags = f.tags;
+  if (extra.undated) s.undated = true;
+  if (extra.noPeople) s.noPeople = true;
+  if (extra.eventId) s.eventId = extra.eventId;
+  return s;
+}
+
+/** Règle d'album intelligent correspondant aux filtres en cours (null s'il n'y a rien à enregistrer). */
+function filtersToRule(f: SearchFilters): SmartRule | null {
+  const r: SmartRule = {};
+  if (f.tags?.length) r.tags = f.tags;
+  if (f.people.length) r.people = f.people;
+  if (f.rating[0] > 0) r.minRating = f.rating[0];
+  if (f.dateRange.from) r.yearFrom = f.dateRange.from.getFullYear();
+  if (f.dateRange.to) r.yearTo = f.dateRange.to.getFullYear();
+  if (f.query.trim()) r.query = f.query.trim();
+  return Object.keys(r).length ? r : null;
+}
+
+const EVENT_LABELS: Record<string, string> = {
+  birth: 'Naissance', death: 'Décès', baptism: 'Baptême', marriage: 'Mariage', residence: 'Résidence', occupation: 'Profession',
+  military: 'Service militaire', migration: 'Migration', education: 'Études', burial: 'Inhumation', other: 'Événement',
+  'birth-registration': 'Déclaration de naissance', 'death-registration': 'Déclaration de décès',
+};
+const eventTitle = (e: LifeEventInfo) => `${EVENT_LABELS[e.event_type] ?? e.event_type} · ${e.person_name}${e.event_date ? ` · ${e.event_date}` : ''}`;
+
+const isTyping = (t: EventTarget | null) => {
+  const el = t as HTMLElement | null;
+  return !!el && (['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName) || el.isContentEditable);
+};
+
+export default function Library() {
+  const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
+
+  // Albums
+  const [albums, setAlbums] = useState<Album[]>([]);
+  const [currentAlbumId, setCurrentAlbumId] = useState<number | null>(null);
+  const [valbums, setValbums] = useState<VirtualAlbum[]>([]);
+  const [currentValbId, setCurrentValbId] = useState<number | null>(null);
+  const [albumsLoaded, setAlbumsLoaded] = useState(false);
+
+  // Photos affichées : chargées par pages depuis la base, selon les filtres.
+  const [files, setFiles] = useState<LibraryFile[]>([]);
+  const [total, setTotal] = useState<number | null>(null);
+  const [hasMore, setHasMore] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [crossAlbumMode, setCrossAlbumMode] = useState(false);
+  // « Toutes les photos » : vue de l'ensemble des bibliothèques, par défaut (mémorisée)
+  const [showAll, setShowAllState] = useState<boolean>(() => { try { return localStorage.getItem('pw.library.all') !== '0'; } catch { return true; } });
+  const setShowAll = (v: boolean) => { setShowAllState(v); try { localStorage.setItem('pw.library.all', v ? '1' : '0'); } catch { /* stockage indisponible */ } };
+  const [reloadTick, setReloadTick] = useState(0);
+  const reqRef = useRef(0);
+  const [valbShown, setValbShown] = useState(PAGE_SIZE);
+  const [thumbVersion, setThumbVersion] = useState<Record<number, number>>({});
+  const [facets, setFacets] = useState<Facets>({ cameras: [], locations: [], years: [], people: [] });
+  const [undatedCount, setUndatedCount] = useState(0);
+  const [undatedMode, setUndatedMode] = useState(false);
+  const [noPeopleMode, setNoPeopleMode] = useState(false);
+  const [eventId, setEventId] = useState<string | null>(null);
+  const [eventInfo, setEventInfo] = useState<LifeEventInfo | null>(null);
+  const [peopleInfo, setPeopleInfo] = useState<PersonOnFile[]>([]);
+
+  const [scanProgress, setScanProgress] = useState<ScanProgress | null>(null);
+
+  // UI state
+  const [sortBy, setSortBy] = useState('taken_date');
+  const [gridSize, setGridSize] = useState('medium');
+  const [filters, setFilters] = useState<SearchFilters>(EMPTY_FILTERS);
+  const urlDriven = useRef(false);
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+
+  // Visionneuse
+  const [previewItem, setPreviewItem] = useState<LibraryFile | null>(null);
+  const [previewImages, setPreviewImages] = useState<Record<number, string>>({});
+  const [previewThumb, setPreviewThumb] = useState<string | null>(null);
+  const [zoom, setZoom] = useState(1);
+  // Étiquetage des visages sur la grande photo : le calque suit exactement l'image (position, taille, zoom, déplacement).
+  const [tagMode, setTagMode] = useState(false);
+  const [showFaceBoxes, setShowFaceBoxes] = useState(false);
+  const [overlayHost, setOverlayHost] = useState<HTMLDivElement | null>(null);
+  const imgRef = useRef<HTMLImageElement>(null);
+  const [imgBox, setImgBox] = useState({ l: 0, t: 0, w: 0, h: 0 });
+  const measureImg = useCallback(() => { const i = imgRef.current; if (i) setImgBox({ l: i.offsetLeft, t: i.offsetTop, w: i.offsetWidth, h: i.offsetHeight }); }, []);
+  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const dragRef = useRef<{ x: number; y: number; px: number; py: number } | null>(null);
+  const viewerRef = useRef<HTMLDivElement>(null);
+  const [fullscreen, setFullscreen] = useState(false);
+  const [playing, setPlaying] = useState(false);
+
+  // Dialogues
+  const [smartOpen, setSmartOpen] = useState(false);
+  const [smartName, setSmartName] = useState('');
+  const [dateOpen, setDateOpen] = useState(false);
+  const [dateValue, setDateValue] = useState('');
+
+  const serverFilter = useMemo(() => toServerFilter(filters, { undated: undatedMode, noPeople: noPeopleMode, eventId }), [filters, undatedMode, noPeopleMode, eventId]);
+  const filterKey = JSON.stringify(serverFilter);
+  const allPhotosView = !crossAlbumMode && showAll && albums.length > 1;
+  const scopeAll = crossAlbumMode || allPhotosView;
+  const albumScope = scopeAll ? null : currentAlbumId;
+
+  // ─── Init ──────────────────────────────────────────────────────────────────
+
+  const refreshSideData = useCallback(() => {
+    api.getFacets(null).then(setFacets).catch(() => {});
+    api.countFiles(null, { undated: true }).then(setUndatedCount).catch(() => {});
+    api.listValbums().then(setValbums).catch(() => {});
+  }, []);
+
+  const loadAlbums = async () => {
+    const list = await api.listAlbums();
+    setAlbums(list);
+    setAlbumsLoaded(true);
+    setCurrentAlbumId(cur => (list.length > 0 && cur === null ? list[0].id : cur));
+    refreshSideData();
+  };
+
+  useEffect(() => {
+    document.title = 'PhotoWave — Photos';
+    loadAlbums();
+
+    window.electronAPI.on('scan:progress', (_event: any, progress: ScanProgress) => {
+      setScanProgress(progress);
+      if (progress.status === 'done') {
+        if ((progress as { error?: string }).error) toast.error((progress as { error?: string }).error as string);
+        setTimeout(() => setScanProgress(null), 2000);
+        loadAlbums();
+        setReloadTick(t => t + 1);
+      }
+    });
+    window.electronAPI.on('menu:add-library', () => handleAddLibrary());
+
+    return () => {
+      window.electronAPI.removeAllListeners('scan:progress');
+      window.electronAPI.removeAllListeners('menu:add-library');
+    };
+  }, []);
+
+  // Filtres venant de l'adresse (liens depuis Collections, Tags, Famille…)
+  useEffect(() => {
+    const year = searchParams.get('year');
+    const people = searchParams.get('people');
+    const location = searchParams.get('location');
+    const valb = searchParams.get('valb');
+    const tag = searchParams.get('tag');
+    const undated = searchParams.get('undated') === '1';
+    const noPeople = searchParams.get('noPeople') === '1';
+    const event = searchParams.get('event');
+
+    if (!year && !people && !location && !valb && !tag && !undated && !noPeople && !event) {
+      setCrossAlbumMode(false);
+      setCurrentValbId(null);
+      setUndatedMode(false); setNoPeopleMode(false); setEventId(null);
+      if (urlDriven.current) { setFilters(EMPTY_FILTERS); urlDriven.current = false; }
+      return;
+    }
+    urlDriven.current = true;
+    setUndatedMode(undated); setNoPeopleMode(noPeople); setEventId(event);
+    setSelectedIds(new Set());
+
+    if (valb) {
+      setCurrentValbId(parseInt(valb));
+      setCrossAlbumMode(true);
+      setFilters(EMPTY_FILTERS);
+      return;
+    }
+    setCurrentValbId(null);
+    setCrossAlbumMode(true);
+    setFilters({
+      ...EMPTY_FILTERS,
+      ...(year ? { dateRange: { from: new Date(parseInt(year), 0, 1), to: new Date(parseInt(year), 11, 31, 23, 59, 59) } } : {}),
+      ...(people ? { people: [people] } : {}),
+      ...(location ? { location } : {}),
+      ...(tag ? { tags: [tag] } : {}),
+    });
+  }, [searchParams]);
+
+  useEffect(() => {
+    if (!eventId) { setEventInfo(null); return; }
+    api.eventInfo(eventId).then(r => setEventInfo(r.event)).catch(() => setEventInfo(null));
+  }, [eventId, reloadTick]);
+
+  // Personnes de la photo ouverte, avec leur âge ce jour-là.
+  const peopleKey = previewItem ? `${previewItem.id}:${previewItem.people.join('|')}:${previewItem.taken_date ?? ''}` : '';
+  useEffect(() => {
+    if (!previewItem) { setPeopleInfo([]); return; }
+    let cancelled = false;
+    api.peopleOnFile(previewItem.id).then(r => { if (!cancelled && r.success) setPeopleInfo(r.people); }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [peopleKey]);
+
+  // ─── Chargement des photos ─────────────────────────────────────────────────
+
+  // Photos d'une bibliothèque ou résultat d'une recherche : la base filtre et pagine.
+  useEffect(() => {
+    if (currentValbId !== null) return;
+    if (!scopeAll && currentAlbumId === null) return;
+    const req = ++reqRef.current;
+    setLoading(true);
+    const timer = setTimeout(async () => {
+      try {
+        const [page, count] = await Promise.all([
+          api.listFiles(albumScope as number, { offset: 0, limit: PAGE_SIZE, sort: sortBy, filter: serverFilter }),
+          api.countFiles(albumScope, serverFilter),
+        ]);
+        if (req !== reqRef.current) return;
+        setFiles(page);
+        setTotal(count);
+        setHasMore(page.length === PAGE_SIZE);
+      } catch (err) {
+        console.error('loadFiles error:', err);
+        if (req === reqRef.current) toast.error('Erreur lors du chargement des photos');
+      } finally {
+        if (req === reqRef.current) setLoading(false);
+      }
+    }, filters.query ? 250 : 0);
+    return () => clearTimeout(timer);
+  }, [albumScope, scopeAll, currentAlbumId, currentValbId, sortBy, filterKey, reloadTick]);
+
+  // Album (manuel ou intelligent) : chargé en entier, puis affiché par tranches.
+  useEffect(() => {
+    if (currentValbId === null) return;
+    const req = ++reqRef.current;
+    setLoading(true);
+    setValbShown(PAGE_SIZE);
+    api.getValbFiles(currentValbId).then(list => {
+      if (req !== reqRef.current) return;
+      setFiles(list);
+      setTotal(list.length);
+      setHasMore(false);
+    }).catch(() => {}).finally(() => { if (req === reqRef.current) setLoading(false); });
+  }, [currentValbId, reloadTick]);
+
+  const loadMore = useCallback(async () => {
+    if (currentValbId !== null) { setValbShown(n => n + PAGE_SIZE); return; }
+    if (loading || !hasMore) return;
+    const req = reqRef.current;
+    setLoading(true);
+    try {
+      const page = await api.listFiles(albumScope as number, { offset: files.length, limit: PAGE_SIZE, sort: sortBy, filter: serverFilter });
+      if (req !== reqRef.current) return;
+      setFiles(prev => [...prev, ...page]);
+      setHasMore(page.length === PAGE_SIZE);
+    } catch { toast.error('Erreur lors du chargement des photos'); }
+    finally { if (req === reqRef.current) setLoading(false); }
+  }, [currentValbId, loading, hasMore, albumScope, files.length, sortBy, serverFilter]);
+
+  // Filtrage local, uniquement pour un album (déjà chargé en entier).
+  const valbFiltered = useMemo(() => {
+    if (currentValbId === null) return files;
+    let result = files;
+    if (filters.query.trim()) {
+      const q = filters.query.toLowerCase();
+      result = result.filter(f => f.name.toLowerCase().includes(q) || (f.tags || []).some(t => t.toLowerCase().includes(q))
+        || (f.people || []).some(p => p.toLowerCase().includes(q)) || (f.location || '').toLowerCase().includes(q));
+    }
+    if (filters.rating[0] > 0) result = result.filter(f => f.rating >= filters.rating[0]);
+    if (filters.people.length) result = result.filter(f => filters.people.some(p => f.people.includes(p)));
+    if (filters.tags?.length) result = result.filter(f => filters.tags.some(t => f.tags.includes(t)));
+    return result;
+  }, [files, filters, currentValbId]);
+
+  const displayed = useMemo(
+    () => (currentValbId !== null ? valbFiltered.slice(0, valbShown) : files),
+    [currentValbId, valbFiltered, valbShown, files],
+  );
+  const moreToShow = currentValbId !== null ? valbShown < valbFiltered.length : hasMore;
+  const shownTotal = currentValbId !== null ? valbFiltered.length : total;
+
+  // Défilement progressif : la suite se charge quand on approche du bas.
+  const sentinelRef = useRef<HTMLDivElement>(null);
+  const loadMoreRef = useRef(loadMore);
+  loadMoreRef.current = loadMore;
+  useEffect(() => {
+    const el = sentinelRef.current;
+    if (!el || !moreToShow || typeof IntersectionObserver === 'undefined') return;
+    const io = new IntersectionObserver(entries => { if (entries.some(e => e.isIntersecting)) loadMoreRef.current(); }, { rootMargin: '600px' });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [moreToShow, displayed.length]);
+
+  // ─── Actions ───────────────────────────────────────────────────────────────
+
+  const handleAddLibrary = async () => {
+    const result = await api.addAlbum();
+    if (result) {
+      toast.success(`Bibliothèque "${result.name}" ajoutée — scan en cours…`);
+      await loadAlbums();               // la liste des dossiers doit connaître le nouveau avant de le sélectionner
+      setCurrentAlbumId(result.id);
+      setReloadTick(t => t + 1);
+    }
+  };
+
+  const handleRescan = async () => {
+    if (currentAlbumId === null) return;
+    await api.rescanAlbum(currentAlbumId);
+    toast.success('Rescan lancé…');
+  };
+
+  const patchLocal = (fileId: number, patch: Partial<LibraryFile>) => {
+    setFiles(prev => prev.map(f => (f.id === fileId ? { ...f, ...patch } : f)));
+    setPreviewItem(prev => (prev && prev.id === fileId ? { ...prev, ...patch } : prev));
+  };
+
+  const handleMetadataUpdate = async (fileId: number, metadata: Partial<FileMetadata>) => {
+    await api.updateMetadata(fileId, metadata);
+    const f = files.find(x => x.id === fileId) ?? (previewItem?.id === fileId ? previewItem : undefined);
+    if (!f) return;
+    patchLocal(fileId, {
+      rating: metadata.rating ?? f.rating,
+      comments: metadata.comments ?? f.comments,
+      is_favorite: metadata.isFavorite !== undefined ? (metadata.isFavorite ? 1 : 0) : f.is_favorite,
+      tags: metadata.tags ?? f.tags,
+      people: metadata.people ?? f.people,
+      location: metadata.location ?? f.location,
+      ...(metadata.faceTags !== undefined ? { face_tags: metadata.faceTags as LibraryFile['face_tags'] } : {}),
+    });
+    if (metadata.tags || metadata.people) refreshSideData();
+  };
+
+  // Un cadre dessiné à la main a un identifiant « tag_… » ; un visage reconnu automatiquement, celui de la ligne de la table des visages (UUID).
+  const isRecognizedFace = (t: FaceTag) => !String(t.id).startsWith('tag_');
+  const unassignFaces = async (tags: FaceTag[]) => {
+    for (const t of tags) if (isRecognizedFace(t)) await window.electronAPI?.invoke('faces:unassign', String(t.id));
+  };
+
+  const handleFaceTagsChange = async (faceTags: FaceTag[]) => {
+    if (!previewItem) return;
+    const before: FaceTag[] = previewItem.face_tags || [];
+    const removed = before.filter(b => !faceTags.some(t => t.id === b.id));
+    await unassignFaces(removed);                      // défait aussi l'attribution côté reconnaissance de visages
+    const peopleFromFaces = [...new Set(faceTags.map(t => t.person).filter(Boolean))];
+    // Une personne dont on vient de retirer le dernier cadre n'est plus sur la photo ; les autres personnes de la photo sont conservées.
+    const gone = new Set(removed.map(t => t.person).filter(p => p && !peopleFromFaces.includes(p)));
+    const merged = [...new Set([...(previewItem.people || []).filter(p => !gone.has(p)), ...peopleFromFaces])];
+    await handleMetadataUpdate(previewItem.id, { faceTags, people: merged });
+  };
+
+  /** Retire une personne de la photo ouverte (étiquette, cadres dessinés, attribution des visages reconnus). Le fichier n'est pas touché. */
+  const removePersonFromPhoto = async (name: string) => {
+    if (!previewItem) return;
+    const tags: FaceTag[] = previewItem.face_tags || [];
+    await unassignFaces(tags.filter(t => t.person === name));
+    await handleMetadataUpdate(previewItem.id, { faceTags: tags.filter(t => t.person !== name), people: (previewItem.people || []).filter(p => p !== name) });
+    toast.success(`${name} retiré(e) de cette photo`);
+  };
+
+  const updatePreviewItem = (updates: any) => {
+    if (!previewItem) return;
+    const meta: FileMetadata = {};
+    if (updates.rating !== undefined) meta.rating = updates.rating;
+    if (updates.keywords !== undefined) meta.tags = updates.keywords;
+    if (updates.people !== undefined) meta.people = updates.people;
+    if (updates.location !== undefined) meta.location = updates.location;
+    if (updates.gps_lat !== undefined) meta.gps_lat = updates.gps_lat;
+    if (updates.gps_lon !== undefined) meta.gps_lon = updates.gps_lon;
+    if (updates.comments !== undefined) meta.comments = updates.comments;
+    handleMetadataUpdate(previewItem.id, meta);
+  };
+
+  const rotate = async (ids: number[], turns: number) => {
+    const res = await api.rotateFiles(ids, turns);
+    if (!res.success) { toast.error(res.error || 'Rotation impossible'); return; }
+    ids.forEach(forgetThumb);
+    setThumbVersion(prev => { const n = { ...prev }; ids.forEach(i => { n[i] = (n[i] || 0) + 1; }); return n; });
+    setPreviewImages(prev => { const n = { ...prev }; ids.forEach(i => { delete n[i]; }); return n; });
+    if (Math.abs(turns) % 2 === 1) {
+      setFiles(prev => prev.map(f => (ids.includes(f.id) ? { ...f, width: f.height, height: f.width } : f)));
+      setPreviewItem(prev => (prev && ids.includes(prev.id) ? { ...prev, width: prev.height, height: prev.width } : prev));
+    }
+  };
+
+  const applyDate = async () => {
+    const ids = previewItem && selectedIds.size === 0 ? [previewItem.id] : Array.from(selectedIds);
+    if (!dateValue || !ids.length) return;
+    const res = await api.setFilesDate(ids, new Date(`${dateValue}T12:00:00`).getTime());
+    if (!res.success) { toast.error(res.error || 'Date invalide'); return; }
+    toast.success(`${res.count} photo${(res.count ?? 0) > 1 ? 's' : ''} datée${(res.count ?? 0) > 1 ? 's' : ''} du ${new Date(`${dateValue}T12:00:00`).toLocaleDateString('fr-FR')}`);
+    setDateOpen(false);
+    setSelectedIds(new Set());
+    setReloadTick(t => t + 1);
+    refreshSideData();
+  };
+
+  const smartRule = useMemo(() => filtersToRule(filters), [filters]);
+  const openSmartDialog = () => {
+    setSmartName(smartRule?.tags?.length === 1 ? smartRule.tags[0][0].toUpperCase() + smartRule.tags[0].slice(1)
+      : smartRule?.people?.length === 1 ? smartRule.people[0] : '');
+    setSmartOpen(true);
+  };
+  const createSmartAlbum = async () => {
+    if (!smartRule || !smartName.trim()) return;
+    const res: any = await api.createValb(smartName.trim(), smartRule);
+    if (res?.error) { toast.error(res.error); return; }
+    toast.success(`Album « ${smartName.trim()} » créé — il se remplit tout seul (${res.file_count} photo${res.file_count > 1 ? 's' : ''} pour l'instant)`);
+    setSmartOpen(false);
+    refreshSideData();
+  };
+
+  // ─── Rattacher des photos à un événement de vie ────────────────────────────
+  const [eventOpen, setEventOpen] = useState(false);
+  const [evPeople, setEvPeople] = useState<Person[]>([]);
+  const [evPerson, setEvPerson] = useState('');
+  const [evExisting, setEvExisting] = useState<{ id: string; event_type: string; event_date: string | null; place_label: string | null }[]>([]);
+  const [evChoice, setEvChoice] = useState('_new');
+  const [evType, setEvType] = useState('marriage');
+  const [evDate, setEvDate] = useState('');
+  const [evPlace, setEvPlace] = useState('');
+
+  const openEventDialog = () => {
+    setEvPerson(''); setEvExisting([]); setEvChoice('_new'); setEvDate(''); setEvPlace(''); setEvType('marriage');
+    api.listPersons().then(setEvPeople).catch(() => setEvPeople([]));
+    setEventOpen(true);
+  };
+  useEffect(() => {
+    if (!evPerson) { setEvExisting([]); return; }
+    window.electronAPI.invoke('genealogy:events-list', evPerson).then((l: any) => { setEvExisting(Array.isArray(l) ? l : []); setEvChoice('_new'); }).catch(() => {});
+  }, [evPerson]);
+  const attachToEvent = async () => {
+    const ids = Array.from(selectedIds);
+    if (!evPerson || !ids.length) return;
+    let id = evChoice;
+    if (id === '_new') {
+      const created = await window.electronAPI.invoke('genealogy:event-save', { personId: evPerson, patch: { event_type: evType, event_date: evDate || undefined, place_label: evPlace || undefined } });
+      if (!created?.success) { toast.error(created?.error || 'Événement non créé'); return; }
+      id = created.event.id;
+    }
+    const res = await api.linkEventFiles(id, ids);
+    if (!res.success) { toast.error(res.error || 'Rattachement impossible'); return; }
+    toast.success(`${ids.length} photo${ids.length > 1 ? 's' : ''} rattachée${ids.length > 1 ? 's' : ''} à l'événement`);
+    setEventOpen(false); setSelectedIds(new Set());
+    navigate(`/library?event=${id}`);
+  };
+
+  // ─── Visionneuse ───────────────────────────────────────────────────────────
+
+  const openViewer = (file: LibraryFile) => { setPreviewItem(file); };
+  const closeViewer = () => { setPreviewItem(null); setPlaying(false); setTagMode(false); setZoom(1); setPan({ x: 0, y: 0 }); if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {}); };
+
+  const stepViewer = useCallback((dir: 1 | -1) => {
+    if (!previewItem) return false;
+    const i = displayed.findIndex(f => f.id === previewItem.id);
+    const next = displayed[i + dir];
+    if (next) { setPreviewItem(next); return true; }
+    if (dir === 1 && moreToShow) loadMoreRef.current();
+    return false;
+  }, [previewItem, displayed, moreToShow]);
+
+  // Change de photo : zoom remis à zéro, miniature (affichée en attendant la grande image) et grande image chargées.
+  useEffect(() => {
+    setZoom(1); setPan({ x: 0, y: 0 });
+    if (!previewItem) { setPreviewThumb(null); return; }
+    let cancelled = false;
+    setPreviewThumb(null);
+    getThumb(previewItem.id).then(b => { if (!cancelled) setPreviewThumb(b); });
+    return () => { cancelled = true; };
+  }, [previewItem?.id]);
+
+  useEffect(() => {
+    if (!previewItem) return;
+    let cancelled = false;
+    const load = (id: number) => {
+      if (previewImages[id]) return;
+      api.getPreview(id).then(b64 => {
+        if (cancelled || !b64) return;
+        setPreviewImages(prev => ({ ...Object.fromEntries(Object.entries(prev).slice(-4)), [id]: b64 }));
+      }).catch(() => {});
+    };
+    load(previewItem.id);
+    const i = displayed.findIndex(f => f.id === previewItem.id);   // la suivante est préparée pour un passage instantané
+    if (displayed[i + 1]) load(displayed[i + 1].id);
+    return () => { cancelled = true; };
+  }, [previewItem?.id, previewImages[previewItem?.id ?? -1]]);
+
+  // Diaporama
+  useEffect(() => {
+    if (!playing || !previewItem) return;
+    const t = setTimeout(() => { if (!stepViewer(1)) setPlaying(false); }, SLIDE_MS);
+    return () => clearTimeout(t);
+  }, [playing, previewItem, stepViewer]);
+
+  useEffect(() => {
+    const onFs = () => setFullscreen(!!document.fullscreenElement);
+    document.addEventListener('fullscreenchange', onFs);
+    return () => document.removeEventListener('fullscreenchange', onFs);
+  }, []);
+
+  const toggleFullscreen = () => {
+    if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+    else viewerRef.current?.requestFullscreen?.().catch(() => toast.error('Plein écran indisponible'));
+  };
+  const zoomBy = (factor: number) => setZoom(z => { const n = Math.min(8, Math.max(1, z * factor)); if (n === 1) setPan({ x: 0, y: 0 }); return n; });
+
+  useEffect(() => {
+    if (!previewItem) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (isTyping(e.target)) return;
+      // Sur un bouton, Espace et Entrée gardent leur sens habituel (activer le bouton).
+      if ((e.target as HTMLElement | null)?.tagName === 'BUTTON' && (e.key === ' ' || e.key === 'Enter')) return;
+      switch (e.key) {
+        case 'ArrowRight': e.preventDefault(); stepViewer(1); break;
+        case 'ArrowLeft': e.preventDefault(); stepViewer(-1); break;
+        case ' ': e.preventDefault(); setPlaying(p => !p); break;
+        case 'r': e.preventDefault(); rotate([previewItem.id], 1); break;
+        case 'R': e.preventDefault(); rotate([previewItem.id], -1); break;
+        case 'f': e.preventDefault(); toggleFullscreen(); break;
+        case '+': case '=': e.preventDefault(); zoomBy(1.4); break;
+        case '-': e.preventDefault(); zoomBy(1 / 1.4); break;
+        case '0': e.preventDefault(); setZoom(1); setPan({ x: 0, y: 0 }); break;
+        case 't': case 'T': e.preventDefault(); setTagMode(t => !t); break;
+        case 'n': case 'N': e.preventDefault(); setShowFaceBoxes(v => !v); break;
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [previewItem, stepViewer]);
+
+  // ─── Rendu ─────────────────────────────────────────────────────────────────
+
+  const currentAlbum = albums.find(a => a.id === currentAlbumId);
+  const currentValb = valbums.find(v => v.id === currentValbId);
+  // Le calque d'étiquetage doit rester exactement sur la photo : on le remesure au chargement, au redimensionnement et au changement de photo.
+  useEffect(() => {
+    if (!previewItem) return;
+    measureImg();
+    const ro = new ResizeObserver(measureImg);
+    if (viewerRef.current) ro.observe(viewerRef.current);
+    if (imgRef.current) ro.observe(imgRef.current);
+    window.addEventListener('resize', measureImg);
+    return () => { ro.disconnect(); window.removeEventListener('resize', measureImg); };
+  }, [previewItem?.id, previewImages, previewThumb, measureImg]);
+  useEffect(() => { setTagMode(false); }, [previewItem?.id]);
+
+  const viewerSrc = previewItem ? (previewImages[previewItem.id] || previewThumb) : null;
+  const viewerIndex = previewItem ? displayed.findIndex(f => f.id === previewItem.id) : -1;
+  const toSavedItem = (f: LibraryFile) => ({
+    id: String(f.id), name: f.name, ext: f.file_type, kind: 'image' as const, width: f.width, height: f.height,
+    rating: f.rating, keywords: f.tags, people: f.people, location: f.location,
+    exif: f.e_make ? { Make: f.e_make, Model: f.e_model } : undefined,
+  });
+
+  if (albumsLoaded && albums.length === 0 && !loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-background">
+        <div className="text-center space-y-6 max-w-md">
+          <div className="w-24 h-24 bg-brand/10 rounded-3xl flex items-center justify-center mx-auto">
+            <FolderOpen className="w-12 h-12 text-brand" />
+          </div>
+          <h1 className="text-3xl font-bold">Bienvenue dans PhotoWave</h1>
+          <p className="text-muted-foreground">
+            Ajoutez un dossier de photos pour commencer. L'application scanera automatiquement toutes vos images.
+          </p>
+          <Button size="lg" onClick={handleAddLibrary} className="bg-gradient-primary text-brand-contrast">
+            <Plus className="w-5 h-5 mr-2" />
+            Ajouter une bibliothèque
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  const gridCols = gridSize === 'small' ? 'grid-cols-6' : gridSize === 'medium' ? 'grid-cols-4' : 'grid-cols-2';
+  const title = currentValbId
+    ? (currentValb?.name ?? 'Album')
+    : eventId ? (eventInfo ? `${eventTitle(eventInfo)}` : 'Événement')
+    : noPeopleMode ? 'Photos à identifier'
+    : undatedMode ? 'Photos à dater'
+    : crossAlbumMode ? 'Recherche' : allPhotosView ? 'Toutes les photos' : (currentAlbum?.name || 'Bibliothèque');
+  const hasActiveFilters = JSON.stringify(filters) !== JSON.stringify(EMPTY_FILTERS);
+
+  return (
+    <div className="min-h-screen bg-background">
+      <div className="container mx-auto p-6 space-y-6">
+
+        {/* En-tête */}
+        <div className="flex items-center justify-between gap-4 flex-wrap">
+          <div className="flex items-center gap-3">
+            {albums.length > 1 && !crossAlbumMode && (
+              <Select value={allPhotosView ? '_all' : String(currentAlbumId)} onValueChange={v => { if (v === '_all') setShowAll(true); else { setShowAll(false); setCurrentAlbumId(Number(v)); } }}>
+                <SelectTrigger className="w-56">
+                  <SelectValue placeholder="Bibliothèque" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="_all">Toutes les photos ({albums.reduce((n, a) => n + (a.total || 0), 0)})</SelectItem>
+                  {albums.map(a => (
+                    <SelectItem key={a.id} value={String(a.id)}>{a.name} ({a.total})</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+            <Button onClick={handleAddLibrary} variant="outline" size="sm">
+              <Plus className="w-4 h-4 mr-2" />
+              Ajouter un dossier
+            </Button>
+            {currentAlbumId && !scopeAll && (
+              <Button onClick={handleRescan} variant="ghost" size="sm">
+                <RefreshCw className="w-4 h-4 mr-2" />
+                Actualiser
+              </Button>
+            )}
+          </div>
+
+          <div className="text-center flex-1 min-w-[200px]">
+            <h1 className="text-3xl font-bold text-foreground flex items-center justify-center gap-2">
+              {currentValb?.rule && <Sparkles className="w-6 h-6 text-brand" aria-label="Album intelligent" />}
+              {title}
+            </h1>
+            <p className="text-sm text-muted-foreground">
+              {shownTotal ?? '…'} photo{(shownTotal ?? 0) !== 1 ? 's' : ''}
+              {currentValb?.rule && <> · album intelligent : {describeRule(currentValb.rule)}</>}
+              {selectedIds.size > 0 && ` • ${selectedIds.size} sélectionnée${selectedIds.size > 1 ? 's' : ''}`}
+            </p>
+            {(crossAlbumMode || undatedMode || noPeopleMode || eventId) && (
+              <button
+                className="text-xs text-brand underline mt-0.5"
+                onClick={() => {
+                  setCrossAlbumMode(false); setCurrentValbId(null); setUndatedMode(false); setNoPeopleMode(false); setEventId(null); setFilters(EMPTY_FILTERS);
+                  if (searchParams.toString()) window.history.replaceState(null, '', window.location.pathname + '#/library');
+                }}
+              >
+                Retour à la bibliothèque
+              </button>
+            )}
+          </div>
+
+          <div className="flex gap-2 flex-wrap justify-end">
+            {undatedCount > 0 && currentValbId === null && (
+              <Button
+                variant={undatedMode ? 'default' : 'outline'} size="sm" className="h-10 gap-1.5"
+                onClick={() => { setUndatedMode(m => !m); setCrossAlbumMode(true); }}
+                title="Photos dont la date n'est qu'une estimation (scans, photos sans date de prise de vue)"
+              >
+                <CalendarClock className="w-4 h-4" />À dater ({undatedCount})
+              </Button>
+            )}
+            {smartRule && currentValbId === null && (
+              <Button variant="outline" size="sm" className="h-10 gap-1.5" onClick={openSmartDialog}
+                title="Enregistre ces filtres : l'album se remplira tout seul avec les futures photos qui correspondent">
+                <Sparkles className="w-4 h-4" />Enregistrer en album
+              </Button>
+            )}
+            <Select
+              value={filters.dateRange.from ? String(filters.dateRange.from.getFullYear()) : '_all'}
+              onValueChange={v => {
+                if (v === '_all') setFilters(prev => ({ ...prev, dateRange: {} }));
+                else {
+                  const y = parseInt(v);
+                  setFilters(prev => ({ ...prev, dateRange: { from: new Date(y, 0, 1), to: new Date(y, 11, 31, 23, 59, 59) } }));
+                }
+              }}
+            >
+              <SelectTrigger className="w-28"><SelectValue placeholder="Année" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="_all">Toutes</SelectItem>
+                {facets.years.map(y => <SelectItem key={y} value={String(y)}>{y}</SelectItem>)}
+              </SelectContent>
+            </Select>
+
+            <Select value={gridSize} onValueChange={setGridSize}>
+              <SelectTrigger className="w-28"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="small"><Grid3X3 className="w-4 h-4 inline mr-1" />Petit</SelectItem>
+                <SelectItem value="medium"><Grid2X2 className="w-4 h-4 inline mr-1" />Moyen</SelectItem>
+                <SelectItem value="large"><Rows3 className="w-4 h-4 inline mr-1" />Grand</SelectItem>
+              </SelectContent>
+            </Select>
+
+            <Select value={sortBy} onValueChange={setSortBy}>
+              <SelectTrigger className="w-40"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="taken_date">Date de prise</SelectItem>
+                <SelectItem value="name">Nom</SelectItem>
+                <SelectItem value="rating">Note</SelectItem>
+                <SelectItem value="modified_at">Modifié</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+
+        {scanProgress && (
+          <div className="bg-brand/10 border border-brand/20 rounded-xl p-4 space-y-2">
+            <div className="flex items-center justify-between text-sm">
+              <span className="text-brand font-medium">
+                {scanProgress.status === 'done' ? '✓ Scan terminé' : `Scan en cours… ${scanProgress.processed} / ${scanProgress.total}`}
+              </span>
+            </div>
+            <Progress value={scanProgress.total ? (scanProgress.processed / scanProgress.total) * 100 : 0} className="h-1.5" />
+          </div>
+        )}
+
+        <AdvancedSearch
+          filters={filters}
+          onFiltersChange={setFilters}
+          availableCameras={facets.cameras}
+          availablePeople={facets.people}
+          availableLocations={facets.locations}
+        />
+
+        {/* Grille */}
+        {displayed.length === 0 && !loading && (
+          <div className="card-dark rounded-xl border border-dashed border-border p-12 text-center text-muted-foreground">
+            {undatedMode ? 'Toutes vos photos ont une date. Bravo !'
+              : noPeopleMode ? 'Toutes vos photos ont une personne identifiée. Bravo !'
+              : eventId ? 'Aucune photo n’est encore rattachée à cet événement.'
+              : hasActiveFilters ? 'Aucune photo ne correspond à ces filtres.'
+              : currentValb?.rule ? 'Aucune photo ne correspond (encore) à la règle de cet album.'
+              : 'Aucune photo ici pour l’instant.'}
+          </div>
+        )}
+        <div className={`grid gap-4 ${gridCols}`}>
+          {displayed.map(file => {
+            const isSelected = selectedIds.has(file.id);
+            const uncertainDate = file.date_source === 'file' || (file.date_source == null && file.taken_date != null && file.taken_date === file.modified_at);
+            return (
+              <Card
+                key={file.id}
+                className={`group relative overflow-hidden cursor-pointer transition-[box-shadow,transform] duration-150 card-dark pw-print ${isSelected ? 'ring-2 ring-brand' : ''}`}
+                style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 260px' }}
+                onClick={() => {
+                  if (selectedIds.size === 0) { openViewer(file); return; }
+                  setSelectedIds(prev => { const next = new Set(prev); if (next.has(file.id)) next.delete(file.id); else next.add(file.id); return next; });
+                }}
+              >
+                <div className="aspect-square relative overflow-hidden rounded-t-lg bg-muted">
+                  <PhotoThumb
+                    fileId={file.id}
+                    alt={file.name}
+                    version={thumbVersion[file.id] || 0}
+                    className="w-full h-full object-cover"
+                    fallback={<div className="w-full h-full flex items-center justify-center"><span className="text-xs text-muted-foreground uppercase font-bold">{file.file_type}</span></div>}
+                  />
+
+                  {/* Pastille de sélection */}
+                  <div
+                    role="checkbox"
+                    aria-checked={isSelected}
+                    aria-label={`Sélectionner ${file.name}`}
+                    className={`absolute top-2 left-2 w-6 h-6 rounded-full border-2 flex items-center justify-center z-10 transition-[color,background-color,border-color,box-shadow,opacity,transform] ${isSelected ? 'bg-brand border-brand' : 'border-white/80 bg-black/20 opacity-70 group-hover:opacity-100'}`}
+                    onClick={e => {
+                      e.stopPropagation();
+                      setSelectedIds(prev => { const next = new Set(prev); if (next.has(file.id)) next.delete(file.id); else next.add(file.id); return next; });
+                    }}
+                  >
+                    {isSelected && <div className="w-2.5 h-2.5 bg-white rounded-full" />}
+                  </div>
+
+                  {uncertainDate && (
+                    <div className="absolute top-2 right-2 rounded-full bg-black/55 p-1 text-white" title="Date incertaine : elle vient du fichier, pas de la prise de vue">
+                      <CalendarClock className="w-3.5 h-3.5" />
+                    </div>
+                  )}
+
+                  {/* Indicateurs toujours visibles : personnes, mots-clés, lieu, note */}
+                  {(file.tags.length > 0 || file.people.length > 0 || file.location || file.rating > 0) && (
+                    <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/70 to-transparent px-2 pt-6 pb-1.5 flex gap-1 flex-wrap text-white">
+                      {file.people.length > 0 && (
+                        <Badge className="text-[10px] px-1.5 h-5 bg-brand border-transparent text-brand-contrast" title={file.people.join(', ')}><Users className="w-2.5 h-2.5 mr-0.5" />{file.people.length}</Badge>
+                      )}
+                      {file.tags.length > 0 && (
+                        <Badge className="text-[10px] px-1.5 h-5 bg-black/55 border-white/20 text-white" title={file.tags.join(', ')}><Tag className="w-2.5 h-2.5 mr-0.5" />{file.tags.length}</Badge>
+                      )}
+                      {file.location && (
+                        <Badge className="text-[10px] px-1.5 h-5 bg-black/55 border-white/20 text-white" title={file.location}><MapPin className="w-2.5 h-2.5 mr-0.5" />{file.location.slice(0, 10)}</Badge>
+                      )}
+                      {file.rating > 0 && (
+                        <Badge className="text-[10px] px-1.5 h-5 bg-black/55 border-white/20 text-white"><Star className="w-2.5 h-2.5 mr-0.5" />{file.rating}</Badge>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                <div className="p-2">
+                  <p className="text-xs font-medium truncate">{file.name}</p>
+                  {file.taken_date && (
+                    <p className="text-xs text-muted-foreground">{new Date(file.taken_date).toLocaleDateString('fr-FR')}</p>
+                  )}
+                </div>
+              </Card>
+            );
+          })}
+        </div>
+
+        {moreToShow && (
+          <div ref={sentinelRef} className="flex justify-center py-6 text-sm text-muted-foreground" aria-live="polite">
+            {loading ? 'Chargement…' : <Button variant="ghost" size="sm" onClick={() => loadMore()}>Afficher la suite</Button>}
+          </div>
+        )}
+
+        {/* Barre de sélection */}
+        {selectedIds.size > 0 && (
+          <div className="fixed bottom-6 left-1/2 -translate-x-1/2 flex items-center gap-2 px-4 py-2.5 rounded-xl bg-card border border-border shadow-2xl z-50 whitespace-nowrap">
+            <span className="text-sm font-medium text-foreground">
+              {selectedIds.size} photo{selectedIds.size > 1 ? 's' : ''} sélectionnée{selectedIds.size > 1 ? 's' : ''}
+            </span>
+            <div className="w-px h-4 bg-border" />
+            <Select
+              value=""
+              onValueChange={async (v) => {
+                if (!v || v === '_empty') return;
+                const albumId = parseInt(v);
+                const ids = Array.from(selectedIds);
+                const res = await api.addFilesToValb(albumId, ids);
+                if (res.success) {
+                  const albumName = valbums.find(a => a.id === albumId)?.name ?? 'album';
+                  toast.success(`${ids.length} photo${ids.length > 1 ? 's' : ''} ajoutée${ids.length > 1 ? 's' : ''} à « ${albumName} »`);
+                  api.listValbums().then(setValbums).catch(() => {});
+                } else {
+                  toast.error(res.error || 'Erreur');
+                }
+              }}
+            >
+              <SelectTrigger className="h-8 w-48 text-sm border-brand/30 hover:border-brand">
+                <SelectValue placeholder="Ajouter à un album…" />
+              </SelectTrigger>
+              <SelectContent>
+                {valbums.filter(v => !v.rule).length === 0
+                  ? <SelectItem value="_empty" disabled>Aucun album manuel</SelectItem>
+                  : valbums.filter(v => !v.rule).map(v => (
+                      <SelectItem key={v.id} value={String(v.id)}>{v.name} ({v.file_count})</SelectItem>
+                    ))}
+              </SelectContent>
+            </Select>
+            <Button size="sm" variant="ghost" className="h-8 w-8 p-0" title="Tourner à gauche" aria-label="Tourner à gauche" onClick={() => rotate(Array.from(selectedIds), -1)}><RotateCcw className="w-4 h-4" /></Button>
+            <Button size="sm" variant="ghost" className="h-8 w-8 p-0" title="Tourner à droite" aria-label="Tourner à droite" onClick={() => rotate(Array.from(selectedIds), 1)}><RotateCw className="w-4 h-4" /></Button>
+            <Button size="sm" variant="ghost" className="h-8 gap-1" onClick={openEventDialog}>
+              <PartyPopper className="w-4 h-4" />Événement…
+            </Button>
+            <Button size="sm" variant="ghost" className="h-8 gap-1" onClick={() => { setDateValue(''); setDateOpen(true); }}>
+              <CalendarClock className="w-4 h-4" />Dater…
+            </Button>
+            <Button size="sm" variant="ghost" className="h-8 gap-1 text-muted-foreground" onClick={() => setSelectedIds(new Set())}>
+              <X className="w-3.5 h-3.5" />Désélectionner
+            </Button>
+          </div>
+        )}
+
+        {/* Dater */}
+        <Dialog open={dateOpen} onOpenChange={setDateOpen}>
+          <DialogContent>
+            <DialogHeader><DialogTitle>Dater {selectedIds.size > 1 ? `ces ${selectedIds.size} photos` : 'cette photo'}</DialogTitle></DialogHeader>
+            <DialogDescription>
+              Pour des photos scannées ou sans date de prise de vue. Un jour approximatif suffit (le 1ᵉʳ juillet pour « l'été 1962 »). Cette date ne sera pas écrasée par un nouveau scan.
+            </DialogDescription>
+            <Input type="date" value={dateValue} max={new Date().toISOString().slice(0, 10)} onChange={e => setDateValue(e.target.value)} autoFocus aria-label="Date de prise de vue" />
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setDateOpen(false)}>Annuler</Button>
+              <Button onClick={applyDate} disabled={!dateValue}>Appliquer</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        {/* Événement de vie */}
+        <Dialog open={eventOpen} onOpenChange={setEventOpen}>
+          <DialogContent>
+            <DialogHeader><DialogTitle>Rattacher {selectedIds.size > 1 ? `ces ${selectedIds.size} photos` : 'cette photo'} à un événement</DialogTitle></DialogHeader>
+            <DialogDescription>Un mariage, une naissance, des vacances… L'événement vit dans la fiche de la personne concernée, et ses photos s'y retrouvent.</DialogDescription>
+            <div className="space-y-3">
+              <Select value={evPerson} onValueChange={setEvPerson}>
+                <SelectTrigger aria-label="Personne concernée"><SelectValue placeholder="Personne concernée…" /></SelectTrigger>
+                <SelectContent>{evPeople.map(pp => <SelectItem key={pp.id} value={pp.id}>{pp.name}</SelectItem>)}</SelectContent>
+              </Select>
+              {evPerson && (
+                <Select value={evChoice} onValueChange={setEvChoice}>
+                  <SelectTrigger aria-label="Événement"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="_new">+ Nouvel événement</SelectItem>
+                    {evExisting.map(ev => <SelectItem key={ev.id} value={ev.id}>{EVENT_LABELS[ev.event_type] ?? ev.event_type}{ev.event_date ? ` · ${ev.event_date}` : ''}{ev.place_label ? ` · ${ev.place_label}` : ''}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              )}
+              {evPerson && evChoice === '_new' && (
+                <div className="space-y-2">
+                  <Select value={evType} onValueChange={setEvType}>
+                    <SelectTrigger aria-label="Type d'événement"><SelectValue /></SelectTrigger>
+                    <SelectContent>{Object.entries(EVENT_LABELS).filter(([k]) => !['birth', 'death'].includes(k) || true).map(([k, v]) => <SelectItem key={k} value={k}>{v}</SelectItem>)}</SelectContent>
+                  </Select>
+                  <Input value={evDate} onChange={e => setEvDate(e.target.value)} placeholder="Date : 18 juin 1988, vers 1950, été 1975…" aria-label="Date de l'événement" />
+                  <Input value={evPlace} onChange={e => setEvPlace(e.target.value)} placeholder="Lieu (facultatif)" aria-label="Lieu de l'événement" />
+                </div>
+              )}
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setEventOpen(false)}>Annuler</Button>
+              <Button onClick={attachToEvent} disabled={!evPerson}>Rattacher</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        {/* Album intelligent */}
+        <Dialog open={smartOpen} onOpenChange={setSmartOpen}>
+          <DialogContent>
+            <DialogHeader><DialogTitle>Enregistrer en album intelligent</DialogTitle></DialogHeader>
+            <DialogDescription>
+              Cet album contiendra toujours les photos qui correspondent à : <strong>{smartRule ? describeRule(smartRule) : ''}</strong>. Les nouvelles photos qui correspondent y entreront toutes seules.
+            </DialogDescription>
+            <Input placeholder="Nom de l'album (ex : Montagne)" value={smartName} onChange={e => setSmartName(e.target.value)}
+              onKeyDown={e => { if (e.key === 'Enter') createSmartAlbum(); }} autoFocus aria-label="Nom de l'album" />
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setSmartOpen(false)}>Annuler</Button>
+              <Button onClick={createSmartAlbum} disabled={!smartName.trim()}>Créer l'album</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        {/* Visionneuse */}
+        <Dialog open={!!previewItem} onOpenChange={(o) => { if (!o) closeViewer(); }}>
+          <DialogContent className="max-w-7xl max-h-[95vh] p-0 bg-card border-border"
+            onOpenAutoFocus={(e) => { e.preventDefault(); viewerRef.current?.focus(); }}>
+            <DialogTitle className="sr-only">Visionneuse : {previewItem?.name}</DialogTitle>
+            <DialogDescription className="sr-only">Photo en grand avec ses mots-clés, ses personnes et son lieu. Flèches : photo précédente ou suivante. Espace : diaporama. R : tourner. F : plein écran. Plus et moins : zoom.</DialogDescription>
+
+            {previewItem && (
+              <div className="flex h-[85vh]">
+                <div ref={viewerRef} tabIndex={-1} className="flex-1 bg-black flex items-center justify-center relative overflow-hidden select-none outline-none"
+                  onWheel={e => zoomBy(e.deltaY < 0 ? 1.15 : 1 / 1.15)}>
+                  {viewerSrc ? (
+                    <img
+                      ref={imgRef}
+                      onLoad={measureImg}
+                      src={`data:image/jpeg;base64,${viewerSrc}`}
+                      alt={previewItem.name}
+                      draggable={false}
+                      className="max-w-full max-h-full object-contain"
+                      style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`, cursor: zoom > 1 ? 'grab' : 'zoom-in', transition: dragRef.current ? 'none' : 'transform 120ms ease-out' }}
+                      onDoubleClick={() => { if (zoom > 1) { setZoom(1); setPan({ x: 0, y: 0 }); } else setZoom(2.5); }}
+                      onPointerDown={e => { if (zoom > 1) { dragRef.current = { x: e.clientX, y: e.clientY, px: pan.x, py: pan.y }; (e.target as Element).setPointerCapture(e.pointerId); } }}
+                      onPointerMove={e => { const d = dragRef.current; if (d) setPan({ x: d.px + e.clientX - d.x, y: d.py + e.clientY - d.y }); }}
+                      onPointerUp={() => { dragRef.current = null; }}
+                    />
+                  ) : (
+                    <div className="text-center text-white">
+                      <div className="text-4xl font-bold mb-2">{previewItem.file_type.toUpperCase()}</div>
+                      <div className="text-lg">{previewItem.name}</div>
+                    </div>
+                  )}
+
+                  {viewerSrc && (
+                    <div ref={setOverlayHost} className="absolute"
+                      style={{ left: imgBox.l, top: imgBox.t, width: imgBox.w, height: imgBox.h, pointerEvents: 'none',
+                        transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`, transition: dragRef.current ? 'none' : 'transform 120ms ease-out' }} />
+                  )}
+
+                  {viewerIndex > 0 && (
+                    <Button variant="secondary" size="sm" aria-label="Photo précédente" className="absolute left-3 top-1/2 -translate-y-1/2 h-10 w-10 p-0 rounded-full bg-black/50 border-0 text-white hover:bg-black/70" onClick={() => stepViewer(-1)}>
+                      <ChevronLeft className="w-5 h-5" />
+                    </Button>
+                  )}
+                  {(viewerIndex < displayed.length - 1 || moreToShow) && viewerIndex >= 0 && (
+                    <Button variant="secondary" size="sm" aria-label="Photo suivante" className="absolute right-3 top-1/2 -translate-y-1/2 h-10 w-10 p-0 rounded-full bg-black/50 border-0 text-white hover:bg-black/70" onClick={() => stepViewer(1)}>
+                      <ChevronRight className="w-5 h-5" />
+                    </Button>
+                  )}
+
+                  <Button onClick={closeViewer} variant="secondary" size="sm" aria-label="Fermer" className="absolute top-4 right-4 bg-black/50 border-0 text-white hover:bg-black/70">
+                    <X className="w-4 h-4" />
+                  </Button>
+
+                  {/* Barre d'outils de la visionneuse */}
+                  <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex items-center gap-1 rounded-full bg-black/60 px-2 py-1 text-white" role="toolbar" aria-label="Outils de la visionneuse">
+                    <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-white hover:bg-white/20 hover:text-white" title="Tourner à gauche (Maj+R)" aria-label="Tourner à gauche" onClick={() => rotate([previewItem.id], -1)}><RotateCcw className="w-4 h-4" /></Button>
+                    <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-white hover:bg-white/20 hover:text-white" title="Tourner à droite (R)" aria-label="Tourner à droite" onClick={() => rotate([previewItem.id], 1)}><RotateCw className="w-4 h-4" /></Button>
+                    <span className="w-px h-4 bg-white/30 mx-1" />
+                    <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-white hover:bg-white/20 hover:text-white" title="Zoom arrière (−)" aria-label="Zoom arrière" onClick={() => zoomBy(1 / 1.4)}><ZoomOut className="w-4 h-4" /></Button>
+                    <span className="text-xs w-12 text-center tabular-nums whitespace-nowrap">{Math.round(zoom * 100)} %</span>
+                    <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-white hover:bg-white/20 hover:text-white" title="Zoom avant (+)" aria-label="Zoom avant" onClick={() => zoomBy(1.4)}><ZoomIn className="w-4 h-4" /></Button>
+                    <span className="w-px h-4 bg-white/30 mx-1" />
+                    <Button variant="ghost" size="sm" aria-pressed={tagMode} className={`h-8 px-2 gap-1 text-xs text-white hover:bg-white/20 hover:text-white ${tagMode ? 'bg-white/25' : ''}`} title="Tagger un visage sur la photo (T)" aria-label="Tagger un visage sur la photo" onClick={() => setTagMode(t => !t)}><ScanFace className="w-4 h-4" />Tagger</Button>
+                    <Button variant="ghost" size="sm" aria-pressed={showFaceBoxes} className={`h-8 w-8 p-0 text-white hover:bg-white/20 hover:text-white ${showFaceBoxes ? 'bg-white/25' : ''}`} title="Afficher les noms sur la photo (N)" aria-label="Afficher les noms sur la photo" onClick={() => setShowFaceBoxes(v => !v)}><Users className="w-4 h-4" /></Button>
+                    <span className="w-px h-4 bg-white/30 mx-1" />
+                    <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-white hover:bg-white/20 hover:text-white" title={playing ? 'Arrêter le diaporama (Espace)' : 'Lancer le diaporama (Espace)'} aria-label={playing ? 'Arrêter le diaporama' : 'Lancer le diaporama'} onClick={() => setPlaying(p => !p)}>
+                      {playing ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
+                    </Button>
+                    <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-white hover:bg-white/20 hover:text-white" title="Plein écran (F)" aria-label={fullscreen ? 'Quitter le plein écran' : 'Plein écran'} onClick={toggleFullscreen}><Maximize className="w-4 h-4" /></Button>
+                    <span className="text-xs text-white/70 px-2 tabular-nums whitespace-nowrap">{viewerIndex >= 0 ? `${viewerIndex + 1} / ${shownTotal ?? displayed.length}` : ''}</span>
+                  </div>
+                </div>
+
+                {/* Panneau d'informations */}
+                <div className="w-96 bg-card border-l border-border overflow-y-auto">
+                  <div className="p-6 border-b border-border">
+                    <h3 className="text-lg font-bold truncate">{previewItem.name}</h3>
+                    <p className="text-sm text-muted-foreground">
+                      {previewItem.file_type.toUpperCase()}
+                      {previewItem.width && previewItem.height && ` • ${previewItem.width}×${previewItem.height}`}
+                    </p>
+                    <div className="flex items-center gap-2 mt-1">
+                      {previewItem.taken_date && (
+                        <p className="text-sm text-muted-foreground">{new Date(previewItem.taken_date).toLocaleString('fr-FR')}</p>
+                      )}
+                      <Button variant="ghost" size="sm" className="h-6 px-2 text-xs gap-1" onClick={() => { setDateValue(previewItem.taken_date ? new Date(previewItem.taken_date).toISOString().slice(0, 10) : ''); setSelectedIds(new Set()); setDateOpen(true); }}>
+                        <CalendarClock className="w-3 h-3" />Dater
+                      </Button>
+                    </div>
+                  </div>
+
+                  {peopleInfo.length > 0 && (
+                    <div className="px-6 pt-5" aria-label="Personnes sur cette photo">
+                      <h4 className="font-semibold mb-2 flex items-center gap-2 text-sm"><Users className="w-4 h-4 text-brand" />Sur cette photo</h4>
+                      <div className="flex flex-wrap gap-1.5">
+                        {peopleInfo.map(pp => (
+                          <span key={pp.id} className={`inline-flex items-center rounded-full border text-xs ${pp.warning ? 'border-amber-500/50 text-amber-300' : 'border-border'}`}>
+                            <button type="button" onClick={() => { closeViewer(); navigate(`/family?person=${pp.id}`); }}
+                              title={pp.warning === 'before-birth' ? `${pp.name} n’était pas encore né(e) à cette date : mauvaise date ou mauvaise personne ?`
+                                : pp.warning === 'after-death' ? `${pp.name} était déjà décédé(e) à cette date.` : `Ouvrir la fiche de ${pp.name}`}
+                              className="inline-flex items-center gap-1.5 rounded-l-full pl-2.5 pr-1.5 py-1 hover:bg-muted">
+                              {pp.warning && <AlertTriangle className="w-3 h-3" />}
+                              <span className="font-medium">{pp.name}</span>
+                              {pp.age != null && <span className="text-muted-foreground">{pp.age} an{pp.age > 1 ? 's' : ''}{pp.dateReliable ? '' : ' (?)'}</span>}
+                            </button>
+                            <button type="button" aria-label={`Retirer ${pp.name} de cette photo`} title={`${pp.name} n'est pas sur cette photo : la retirer`}
+                              onClick={() => removePersonFromPhoto(pp.name)} className="rounded-r-full px-1.5 py-1 text-muted-foreground hover:bg-destructive/20 hover:text-destructive">
+                              <X className="w-3 h-3" />
+                            </button>
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="p-6">
+                    <QuickActions item={toSavedItem(previewItem)} onUpdate={updatePreviewItem} availablePeople={facets.people} />
+                  </div>
+
+                  {viewerSrc && (
+                    <div className="p-6 border-t border-border">
+                      <h4 className="font-semibold mb-3 flex items-center gap-2 text-sm">
+                        <Users className="w-4 h-4 text-brand" />
+                        Qui est sur cette photo ?
+                      </h4>
+                      <FaceTagging
+                        existingTags={previewItem.face_tags || []}
+                        availablePeople={facets.people}
+                        onTagsChange={handleFaceTagsChange}
+                        overlayHost={overlayHost}
+                        zoom={zoom}
+                        selecting={tagMode}
+                        onSelectingChange={setTagMode}
+                        showBoxes={showFaceBoxes}
+                      />
+                    </div>
+                  )}
+
+                  {(previewItem.e_make || previewItem.e_model) && (
+                    <div className="p-6 border-t border-border">
+                      <h4 className="font-semibold mb-3 flex items-center gap-2 text-sm">
+                        <Wand2 className="w-4 h-4 text-brand" />
+                        Appareil photo
+                      </h4>
+                      <div className="space-y-1 text-sm">
+                        {previewItem.e_make && <div className="flex justify-between"><span className="text-muted-foreground">Marque</span><span>{previewItem.e_make}</span></div>}
+                        {previewItem.e_model && <div className="flex justify-between"><span className="text-muted-foreground">Modèle</span><span>{previewItem.e_model}</span></div>}
+                        {previewItem.e_lens && <div className="flex justify-between"><span className="text-muted-foreground">Objectif</span><span>{previewItem.e_lens}</span></div>}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+          </DialogContent>
+        </Dialog>
+      </div>
+    </div>
+  );
+}
