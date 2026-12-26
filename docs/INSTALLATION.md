@@ -11,7 +11,7 @@ Téléchargez le fichier de votre système sur la page **[Releases](https://gith
 
 > **« Windows a protégé votre ordinateur » (SmartScreen)** : tant que l'installeur n'est pas signé numériquement, Windows affiche cet avertissement pour tout logiciel peu répandu. Cliquez sur **Informations complémentaires**, puis **Exécuter quand même**. Vous pouvez vérifier le fichier avec `SHA256SUMS.txt` (publié avec chaque version).
 
-## macOS
+## macOS 13 (Ventura) et plus
 
 1. Téléchargez le `.dmg` : `arm64` pour les Mac récents (puce M1, M2, M3…), `x64` pour les Mac Intel (menu  › *À propos de ce Mac*).
 2. Ouvrez-le et glissez **PhotoWave Nexus** dans **Applications**.

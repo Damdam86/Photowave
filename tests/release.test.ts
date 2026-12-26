@@ -37,6 +37,10 @@ describe("installeur : configuration", () => {
     expect(excluded("mac")).toMatch(/win32/); expect(excluded("mac")).toMatch(/linux/); expect(excluded("mac")).not.toMatch(/darwin/);
     expect(excluded("linux")).toMatch(/win32/); expect(excluded("linux")).toMatch(/darwin/); expect(excluded("linux")).not.toMatch(/linux\//);
     expect(excluded("linux")).toMatch(/providers_\{cuda,tensorrt\}/);   // accélération NVIDIA : 335 Mo inutiles
+    for (const [os, own] of [["win", "win32"], ["mac", "darwin"], ["linux", "linux"]]) {   // SQLite : chaque système garde son binaire, et lui seul
+      const sqlite = cfg[os].files.filter((f: string) => f.includes("better-sqlite3/prebuilds/"));
+      expect(sqlite).toHaveLength(3); expect(sqlite.join()).not.toContain(`/${own}-`);
+    }
   });
 
   it("dependencies = uniquement ce que le processus principal charge à l'exécution (le reste est dans l'interface empaquetée par Vite)", () => {
@@ -66,7 +70,7 @@ describe("installeur : configuration", () => {
     }
     expect(positives).not.toContain("**/*");
     // les trois plateformes embarquent la même application
-    const base = (os: string) => cfg[os].files.filter((f: string) => !f.startsWith("!node_modules/onnxruntime-node/bin/"));
+    const base = (os: string) => cfg[os].files.filter((f: string) => !/^!node_modules\/(onnxruntime-node\/bin|better-sqlite3\/prebuilds)\//.test(f));
     expect(base("mac")).toEqual(base("win")); expect(base("linux")).toEqual(base("win"));
   });
 

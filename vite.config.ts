@@ -10,7 +10,7 @@ export default defineConfig(() => ({
   base: "./", // Use relative paths for Electron
   define: { __APP_VERSION__: JSON.stringify(pkg.version) },
   server: {
-    host: "::",
+    host: "localhost",
     port: 8080,
   },
   plugins: [react()],

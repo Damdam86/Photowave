@@ -23,8 +23,8 @@ Vos photos de famille et votre généalogie dans un seul logiciel : gratuit, ope
 | Système | Fichier | Installation |
 |---|---|---|
 | **Windows** 10 / 11 | [`PhotoWave-Nexus-win-x64.exe`](https://github.com/Damdam86/Photowave/releases/latest/download/PhotoWave-Nexus-win-x64.exe) | Double-clic, sans droits administrateur |
-| **macOS** (puce Apple) | [`PhotoWave-Nexus-mac-arm64.dmg`](https://github.com/Damdam86/Photowave/releases/latest/download/PhotoWave-Nexus-mac-arm64.dmg) | À glisser dans *Applications* |
-| **macOS** (Intel) | [`PhotoWave-Nexus-mac-x64.dmg`](https://github.com/Damdam86/Photowave/releases/latest/download/PhotoWave-Nexus-mac-x64.dmg) | À glisser dans *Applications* |
+| **macOS** 13 et plus (puce Apple) | [`PhotoWave-Nexus-mac-arm64.dmg`](https://github.com/Damdam86/Photowave/releases/latest/download/PhotoWave-Nexus-mac-arm64.dmg) | À glisser dans *Applications* |
+| **macOS** 13 et plus (Intel) | [`PhotoWave-Nexus-mac-x64.dmg`](https://github.com/Damdam86/Photowave/releases/latest/download/PhotoWave-Nexus-mac-x64.dmg) | À glisser dans *Applications* |
 | **Linux** | [`PhotoWave-Nexus-linux-x86_64.AppImage`](https://github.com/Damdam86/Photowave/releases/latest/download/PhotoWave-Nexus-linux-x86_64.AppImage) | À rendre exécutable, puis double-clic |
 
 > **Un avertissement s'affiche au premier lancement.** Les installeurs ne sont pas encore signés. Sous Windows : *Informations complémentaires*, puis *Exécuter quand même*. Le [guide](docs/INSTALLATION.md) détaille chaque système.

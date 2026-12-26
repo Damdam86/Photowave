@@ -13,7 +13,7 @@ npm run build          # build de l'interface
 npm run models:fetch   # modèles de reconnaissance faciale (facultatif, voir models/README.md)
 ```
 
-Node 22 recommandé. `better-sqlite3` est un module natif : en cas d'erreur, `npm rebuild better-sqlite3`.
+Node 22 recommandé.
 
 ## Fabriquer un installeur en local
 
@@ -24,7 +24,6 @@ npm run dist:linux        # ou dist:win / dist:mac (sur le système correspondan
 PHOTOWAVE_SMOKE_REPORT=/tmp/smoke.json xvfb-run -a release/linux-unpacked/photowave-nexus --no-sandbox --smoke-test --user-data-dir=/tmp/pw
 ```
 
-> Fabriquer un installeur recompile SQLite pour Electron ; les scripts `dist*` le remettent ensuite pour Node (`npm rebuild better-sqlite3`). Si `npm test` se plaint d'une version de module incompatible, relancez cette commande.
 
 Publier une version : [`docs/PUBLIER_UNE_VERSION.md`](docs/PUBLIER_UNE_VERSION.md).
 

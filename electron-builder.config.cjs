@@ -18,7 +18,12 @@ const APP_FILES = [
 // ONNX Runtime embarque les binaires des trois systèmes (~210 Mo) : chaque installeur ne garde que le sien.
 const ORT = 'node_modules/onnxruntime-node/bin/napi-v3';
 // Sous Linux, npm ajoute aussi l'accélération NVIDIA (~335 Mo), inutile : les visages sont calculés sur le processeur.
-const onlyFor = (keep) => [...['darwin', 'linux', 'win32'].filter((os) => os !== keep).map((os) => `!${ORT}/${os}/**`), `!${ORT}/**/libonnxruntime_providers_{cuda,tensorrt}.so`];
+const onlyFor = (keep) => [
+  ...['darwin', 'linux', 'win32'].filter((os) => os !== keep).map((os) => `!${ORT}/${os}/**`),
+  `!${ORT}/**/libonnxruntime_providers_{cuda,tensorrt}.so`,
+  // SQLite est livré prêt à l'emploi pour chaque système (même fichier pour Node et Electron : rien à recompiler).
+  ...['darwin', 'linux', 'linuxmusl', 'win32'].filter((os) => os !== keep).map((os) => `!node_modules/better-sqlite3/prebuilds/${os}-*.node`),
+];
 
 // Où l'application cherche ses mises à jour : le dépôt PUBLIC où sont déposés les installeurs.
 const [owner, repo] = (process.env.DEPOT_TELECHARGEMENTS || 'Damdam86/Photowave').split('/');
@@ -30,6 +35,7 @@ module.exports = {
   directories: { output: 'release', buildResources: 'build' },   // build/icon.png → .ico, .icns et icônes Linux
   // Sans numéro de version : le site peut garder le même lien (…/releases/latest/download/PhotoWave-Nexus-win-x64.exe).
   artifactName: 'PhotoWave-Nexus-${os}-${arch}.${ext}',
+  npmRebuild: false,
   asarUnpack: ['node_modules/onnxruntime-node/**/*', 'node_modules/better-sqlite3/**/*.node'],
   extraResources: [{ from: 'models', to: 'models', filter: ['*.onnx', 'manifest.json'] }],
   publish: [{ provider: 'github', owner, repo, releaseType: 'release' }],

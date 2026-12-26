@@ -312,6 +312,7 @@ ipcMain.handle('library:list', () => {
 ipcMain.handle('library:add', async (event) => {
   const result = await dialog.showOpenDialog(mainWindow, {
     title: 'Sélectionner un dossier de photos',
+    defaultPath: app.getPath('pictures'),
     properties: ['openDirectory'],
   });
   if (result.canceled || !result.filePaths.length) return null;
@@ -537,6 +538,7 @@ ipcMain.handle('tags:delete', (event, name) => {
 ipcMain.handle('select-files-for-import', async () => {
   const result = await dialog.showOpenDialog(mainWindow, {
     title: 'Sélectionner des images',
+    defaultPath: app.getPath('pictures'),
     properties: ['openFile', 'multiSelections'],
     filters: [{ name: 'Images', extensions: ['jpg','jpeg','png','gif','bmp','webp','tiff','tif','avif'] }],
   });
