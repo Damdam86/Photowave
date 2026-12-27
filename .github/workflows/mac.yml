@@ -9,7 +9,7 @@ on:
       version:
         description: Version à compléter
         required: true
-        default: v0.5.0
+        default: v0.5.1
       machine:
         description: Machine (la Intel a sa propre file d'attente)
         type: choice

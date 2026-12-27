@@ -27,7 +27,7 @@ const { sanitizeBaseName, applyRenamePattern, uniquePathInDir, toIdList } = requ
 const isDev = process.env.NODE_ENV === 'development';
 const SMOKE = process.argv.includes('--smoke-test');   // vérification automatique d'un installeur (CI)
 // Page « Soutenir » du site : c'est elle qui mène au service de dons, pour pouvoir en changer sans republier l'application.
-const SUPPORT_URL = { fr: 'https://photowave-nexus-app.lovable.app/soutenir', en: 'https://photowave-nexus-app.lovable.app/en/support' };
+const SUPPORT_URL = { fr: 'https://photowave.dev/soutenir', en: 'https://photowave.dev/en/support' };
 const openSupport = () => shell.openExternal(SUPPORT_URL[getLang()] || SUPPORT_URL.fr);
 const ISSUES_URL = 'https://github.com/Damdam86/Photowave/issues/new';
 

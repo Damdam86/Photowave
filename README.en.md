@@ -8,7 +8,7 @@ Your family photos and your genealogy in a single app: free, open source, and en
 
 [Français](README.md) · **English**
 
-[Website](https://photowave-nexus-app.lovable.app/en) · [Download](https://github.com/Damdam86/Photowave/releases/latest) · [Installation guide](docs/en/INSTALLATION.md) · [Contributing](CONTRIBUTING.en.md)
+[Website](https://photowave.dev/en) · [Download](https://github.com/Damdam86/Photowave/releases/latest) · [Installation guide](docs/en/INSTALLATION.md) · [Contributing](CONTRIBUTING.en.md)
 
 [![CI](https://github.com/Damdam86/Photowave/actions/workflows/ci.yml/badge.svg)](https://github.com/Damdam86/Photowave/actions/workflows/ci.yml)
 [![License AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-c23b22)](LICENSE)
@@ -96,7 +96,7 @@ Electron, React, TypeScript, Tailwind and SQLite. Everything is explained in [CO
 
 ## Funding
 
-The app is free and complete. It will be funded by [GeneArt](docs/en/GENEART_BRIDGE.md), a separate and optional service that prints genealogy posters (coming soon), and by your [donations](https://photowave-nexus-app.lovable.app/en/support), entirely optional.
+The app is free and complete. It will be funded by [GeneArt](docs/en/GENEART_BRIDGE.md), a separate and optional service that prints genealogy posters (coming soon), and by your [donations](https://photowave.dev/en/support), entirely optional.
 
 ## License
 

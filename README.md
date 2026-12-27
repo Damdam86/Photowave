@@ -8,7 +8,7 @@ Vos photos de famille et votre généalogie dans un seul logiciel : gratuit, ope
 
 **Français** · [English](README.en.md)
 
-[Site web](https://photowave-nexus-app.lovable.app) · [Télécharger](https://github.com/Damdam86/Photowave/releases/latest) · [Guide d'installation](docs/INSTALLATION.md) · [Contribuer](CONTRIBUTING.md)
+[Site web](https://photowave.dev) · [Télécharger](https://github.com/Damdam86/Photowave/releases/latest) · [Guide d'installation](docs/INSTALLATION.md) · [Contribuer](CONTRIBUTING.md)
 
 [![CI](https://github.com/Damdam86/Photowave/actions/workflows/ci.yml/badge.svg)](https://github.com/Damdam86/Photowave/actions/workflows/ci.yml)
 [![Licence AGPL-3.0](https://img.shields.io/badge/licence-AGPL--3.0-c23b22)](LICENSE)
@@ -94,7 +94,7 @@ Electron, React, TypeScript, Tailwind et SQLite. Tout est expliqué dans [CONTRI
 
 ## Financement
 
-Le logiciel est gratuit et complet. Il sera financé par [GeneArt](docs/GENEART_BRIDGE.md), un service facultatif et séparé d'impression d'affiches généalogiques (à venir), et par vos [dons](https://photowave-nexus-app.lovable.app/soutenir), libres et facultatifs.
+Le logiciel est gratuit et complet. Il sera financé par [GeneArt](docs/GENEART_BRIDGE.md), un service facultatif et séparé d'impression d'affiches généalogiques (à venir), et par vos [dons](https://photowave.dev/soutenir), libres et facultatifs.
 
 ## Licence
 
