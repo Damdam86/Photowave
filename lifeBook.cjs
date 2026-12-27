@@ -4,7 +4,7 @@ const { tr, locale } = require('./i18n.cjs');
 const { parseDate } = require('./fuzzyDate.cjs');
 const { actLabels } = require('./acts.cjs');
 const L = require('./bookLayout.cjs');
-const { yearOf, isExact, plural, readable, ageAt, ageText, photoCaption, createPhotoTools, createFlow } = require('./bookPhotos.cjs');
+const { NOT_REPLACED, yearOf, isExact, plural, readable, ageAt, ageText, photoCaption, createPhotoTools, createFlow } = require('./bookPhotos.cjs');
 const { E, PAGE, WIDTH, mm, wrap, box, lines, picture } = L;
 
 const MAX_PHOTOS = 200, SUGGESTED = 80, FRIEZE_MAX = 12;
@@ -45,7 +45,7 @@ function createLifeBook(gen, db, reports) {
   }
 
   const photoRows = db.prepare(`SELECT DISTINCT f.id, f.name, f.taken_date, f.date_text, f.date_source, f.modified_at, f.comments, f.location, f.rating, f.is_favorite, f.width, f.height
-    FROM afiles f WHERE f.id NOT IN (SELECT file_id FROM acts) AND COALESCE(f.file_type, '') <> 'pdf'
+    FROM afiles f WHERE f.id NOT IN (SELECT file_id FROM acts) AND COALESCE(f.file_type, '') <> 'pdf' AND ${NOT_REPLACED}
       AND (f.id IN (SELECT file_id FROM media_people WHERE person_id = ? AND status = 'confirmed') OR f.id IN (SELECT ef.file_id FROM event_files ef JOIN json_each(?) j ON j.value = ef.event_id))`);
   const linkRows = db.prepare('SELECT event_id FROM event_files WHERE file_id = ?');
 

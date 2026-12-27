@@ -52,6 +52,8 @@ Le projet est jeune (version 0.x). Gardez une sauvegarde de vos données importa
 - Livre « L'album » : de grandes photos par période, album, événement ou branche, avec « qui est qui » sur les groupes (PDF)
 - Livre « Les générations » : l'arbre en double page, puis un chapitre par génération avec portraits, récits et photos (PDF)
 - Livre « Une vie » : la frise d'une personne en double page, puis ses moments avec leurs photos (PDF)
+- Grands arbres avec portraits (ancêtres, descendants, sablier, éventail, famille entière) : une seule grande page, A4 à A0, ou feuilles A4 à assembler (PDF)
+- Retouches simples sur une copie, sans IA : recadrer, redresser, raviver une photo pâlie, corriger la teinte, netteté ; l'original n'est jamais modifié
 
 **Pour travailler tranquille**
 - Annulation, sauvegardes automatiques, thèmes clair et sombre, texte agrandissable, interface en français ou en anglais (à partir de la version 0.4.0)

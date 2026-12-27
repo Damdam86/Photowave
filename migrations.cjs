@@ -446,6 +446,13 @@ function v11(db) {
   return {};
 }
 
+/** v12 : photo retouchée → photo d'origine (les deux restent dans la bibliothèque ; les livres ne proposent que la version retouchée). */
+function v12(db) {
+  if (!columnsOf(db, 'afiles').has('edited_from')) db.exec('ALTER TABLE afiles ADD COLUMN edited_from INTEGER REFERENCES afiles(id) ON DELETE SET NULL');
+  db.exec('CREATE INDEX IF NOT EXISTS idx_afiles_edited_from ON afiles(edited_from) WHERE edited_from IS NOT NULL');
+  return {};
+}
+
 const MIGRATIONS = [
   { version: 2, name: 'modele-genealogique-unifie', up: v2 },
   { version: 3, name: 'empreintes-photos-et-imports', up: v3 },
@@ -457,6 +464,7 @@ const MIGRATIONS = [
   { version: 9, name: 'evenements-partages-recherches', up: v9 },
   { version: 10, name: 'documents-joints', up: v10 },
   { version: 11, name: 'renommage-des-photos', up: v11 },
+  { version: 12, name: 'photos-retouchees', up: v12 },
 ];
 const LATEST = MIGRATIONS[MIGRATIONS.length - 1].version;
 

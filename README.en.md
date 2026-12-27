@@ -54,6 +54,8 @@ The project is young (version 0.x). Keep a backup of any data that matters to yo
 - “The album” book: large photos by period, album, event or branch, with a who's who for group photos (PDF)
 - “The generations” book: the tree across two pages, then one chapter per generation with portraits, stories and photos (PDF)
 - “One life” book: a person's timeline across two pages, then the moments of their life with their photos (PDF)
+- Large trees with portraits (ancestors, descendants, hourglass, fan, whole family): one big page, A4 to A0, or A4 sheets to put together (PDF)
+- Simple retouching on a copy, without AI: crop, straighten, revive a faded photo, correct the tint, sharpen; the original is never changed
 
 **Peace of mind**
 - Undo, automatic backups, light and dark themes, adjustable text size

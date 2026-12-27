@@ -16,11 +16,12 @@ import { PhotoThumb, getThumb, forgetThumb } from "@/components/PhotoThumb";
 import { toast } from "sonner";
 import {
   FolderOpen, RefreshCw, Star, Tag, Users, MapPin, X, Sparkles, Plus, Grid3X3, Grid2X2, Rows3,
-  ZoomIn, ZoomOut, Maximize, Play, Pause, RotateCcw, RotateCw, CalendarClock, FilePen, ScrollText, Undo2, ChevronDown, ChevronLeft, ChevronUp, ChevronRight, Wand2, AlertTriangle, PartyPopper, ScanFace,
+  ZoomIn, ZoomOut, Maximize, Play, Pause, RotateCcw, RotateCw, CalendarClock, FilePen, ScrollText, Undo2, ChevronDown, ChevronLeft, ChevronUp, ChevronRight, Wand2, AlertTriangle, PartyPopper, ScanFace, SlidersHorizontal,
 } from "lucide-react";
 import { api, Album, LibraryFile, FileMetadata, FaceTag, VirtualAlbum, SmartRule, Facets, PersonOnFile, LifeEventInfo, Person, ActView, ActType, ActCounts } from "@/lib/api";
 import { describeRule } from "@/lib/smartRule";
 import { ActCard } from "@/components/ActCard";
+import { RetouchDialog } from '@/components/RetouchDialog';
 import { ActDetails } from "@/components/ActDetails";
 import { ACT_LABELS, actSummary } from "@/lib/acts";
 import { closePdf, pdfPage } from "@/lib/pdf";
@@ -428,6 +429,7 @@ export default function Library({ acts = false }: { acts?: boolean }) {
     handleMetadataUpdate(previewItem.id, meta);
   };
 
+  const [retouch, setRetouch] = useState<LibraryFile | null>(null);
   const rotate = async (ids: number[], turns: number) => {
     const res = await api.rotateFiles(ids, turns);
     if (!res.success) { toast.error(res.error || tr("Rotation impossible")); return; }
@@ -604,7 +606,7 @@ export default function Library({ acts = false }: { acts?: boolean }) {
     if (!previewItem) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
-      if (isTyping(e.target) || actIds.length > 0) return;       // la description d'un acte est ouverte par-dessus
+      if (isTyping(e.target) || actIds.length > 0 || retouch) return;       // la description d'un acte est ouverte par-dessus
       // Sur un bouton, Espace et Entrée gardent leur sens habituel (activer le bouton).
       if ((e.target as HTMLElement | null)?.tagName === 'BUTTON' && (e.key === ' ' || e.key === 'Enter')) return;
       switch (e.key) {
@@ -625,7 +627,7 @@ export default function Library({ acts = false }: { acts?: boolean }) {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [previewItem, stepViewer, isPdf, actIds]);
+  }, [previewItem, stepViewer, isPdf, actIds, retouch]);
 
   // ─── Rendu ─────────────────────────────────────────────────────────────────
 
@@ -1005,6 +1007,8 @@ export default function Library({ acts = false }: { acts?: boolean }) {
         <ActDetails fileIds={actIds} open={actIds.length > 0} onOpenChange={o => { if (!o) setActIds([]); }}
           onSaved={() => { setSelectedIds(new Set()); closeViewer(); setReloadTick(t => t + 1); refreshSideData(); }} />
 
+        <RetouchDialog file={retouch} onClose={() => setRetouch(null)} onSaved={() => { setRetouch(null); closeViewer(); setReloadTick(t => t + 1); refreshSideData(); }} />
+
         {/* Dater */}
         <Dialog open={dateOpen} onOpenChange={setDateOpen}>
           <DialogContent>
@@ -1141,6 +1145,7 @@ export default function Library({ acts = false }: { acts?: boolean }) {
                     </>) : (<>
                     <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-white hover:bg-white/20 hover:text-white" title={tr("Tourner à gauche (Maj+R)")} aria-label={tr("Tourner à gauche")} onClick={() => rotate([previewItem.id], -1)}><RotateCcw className="w-4 h-4" /></Button>
                     <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-white hover:bg-white/20 hover:text-white" title={tr("Tourner à droite (R)")} aria-label={tr("Tourner à droite")} onClick={() => rotate([previewItem.id], 1)}><RotateCw className="w-4 h-4" /></Button>
+                    <Button variant="ghost" size="sm" className="h-8 px-2 gap-1.5 text-white hover:bg-white/20 hover:text-white" title={tr("Recadrer, redresser, raviver : sur une copie")} onClick={() => { setPlaying(false); setRetouch(previewItem); }}><SlidersHorizontal className="w-4 h-4" />{tr("Retoucher")}</Button>
                     </>)}
                     <span className="w-px h-4 bg-white/30 mx-1" />
                     <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-white hover:bg-white/20 hover:text-white" title={tr("Zoom arrière (−)")} aria-label={tr("Zoom arrière")} onClick={() => zoomBy(1 / 1.4)}><ZoomOut className="w-4 h-4" /></Button>

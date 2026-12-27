@@ -58,6 +58,7 @@ For each photo, an `.xmp` file is written **next to it** (never inside the image
 
 - **Name**: `date - occasion - place - people`, 120 characters at most, birth names, left to right. Without a date or a subject, the photo keeps its name. The file date is never used.
 - **Log**: `rename_log` is written before each change; a renaming can be undone as a whole, and an interruption is recovered at startup. `afiles.original_name` keeps the first name.
+- **Retouched photo** (v12): `afiles.edited_from` points to the original. The copy takes over the date, caption, place, keywords, faces and people still visible; books offer the copy instead of the original, unless someone was cropped out.
 - **Safeguards**: nothing is overwritten; a photo with an `.xmp` sidecar from another program is not renamed.
 - **Records**: `acts` and `act_people`. A file classified as a record leaves the photo stream and the face search, without being moved. It is attached to each person mentioned (`documents`); only the people concerned appear in its name, not the witnesses.
 - **PDF**: in `afiles` with `file_type = 'pdf'`, never among the photos. Until it is classified, a PDF only appears in the suggestions. Its pages are drawn on display (`src/lib/pdf.ts`); the first one is the thumbnail.

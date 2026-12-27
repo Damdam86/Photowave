@@ -3,7 +3,7 @@
 const { tr, locale } = require('./i18n.cjs');
 const { eventLabels } = require('./photoRename.cjs');
 const L = require('./bookLayout.cjs');
-const { yearOf, isExact, readable, namesCaption, featureCaption, isLong, whoIsWho, createPhotoTools } = require('./bookPhotos.cjs');
+const { NOT_REPLACED, yearOf, isExact, readable, namesCaption, featureCaption, isLong, whoIsWho, createPhotoTools } = require('./bookPhotos.cjs');
 const { E, PAGE, mm, wrap, textW, box, lines, picture } = L;
 
 const MAX_PHOTOS = 200, SUGGESTED = 80, PER_DAY = 4, LISTED = 1500, MIN_CHAPTER = 4;
@@ -15,8 +15,8 @@ function createAlbumBook(gen, db, reports, { albumFiles = () => [], albums = () 
   const tools = createPhotoTools(db);
   const FIELDS = 'f.id, f.name, f.taken_date, f.date_text, f.date_source, f.modified_at, f.comments, f.location, f.rating, f.is_favorite, f.width, f.height, f.sha256, f.faces_scanned';
   const PHOTOS = "f.id NOT IN (SELECT file_id FROM acts) AND COALESCE(f.file_type, '') <> 'pdf'";
-  const all = db.prepare(`SELECT ${FIELDS} FROM afiles f WHERE ${PHOTOS}`), byIds = db.prepare(`SELECT ${FIELDS} FROM afiles f JOIN json_each(?) j ON j.value = f.id WHERE ${PHOTOS}`);
-  const ofPeople = db.prepare(`SELECT ${FIELDS} FROM afiles f WHERE ${PHOTOS} AND f.id IN (SELECT mp.file_id FROM media_people mp JOIN json_each(?) j ON j.value = mp.person_id WHERE mp.status = 'confirmed')`);
+  const all = db.prepare(`SELECT ${FIELDS} FROM afiles f WHERE ${PHOTOS} AND ${NOT_REPLACED}`), byIds = db.prepare(`SELECT ${FIELDS} FROM afiles f JOIN json_each(?) j ON j.value = f.id WHERE ${PHOTOS}`);
+  const ofPeople = db.prepare(`SELECT ${FIELDS} FROM afiles f WHERE ${PHOTOS} AND ${NOT_REPLACED} AND f.id IN (SELECT mp.file_id FROM media_people mp JOIN json_each(?) j ON j.value = mp.person_id WHERE mp.status = 'confirmed')`);
   const anyFaces = db.prepare('SELECT x, w FROM faces WHERE file_id = ?');
 
   // ─── Ce que l'on peut mettre en album ───────────────────────────────────────

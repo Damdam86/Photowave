@@ -5,7 +5,7 @@ const { tr, locale } = require('./i18n.cjs');
 const { ordinal } = require('./reports.cjs');
 const { createBook, introTexts, truncatedText, legalText, genTitle } = require('./book.cjs');
 const L = require('./bookLayout.cjs');
-const { yearOf, plural, readable, namesCaption, createPhotoTools, createFlow } = require('./bookPhotos.cjs');
+const { NOT_REPLACED, yearOf, plural, readable, namesCaption, createPhotoTools, createFlow } = require('./bookPhotos.cjs');
 const { E, PAGE, WIDTH, mm, wrap, box, lines, picture } = L;
 
 const MAX_PHOTOS = 200, SUGGESTED = 100, PER_GROUP = 4, SHARP_PORTRAITS = 150;
@@ -14,7 +14,7 @@ const parentNum = (e, desc) => (desc ? e.num.replace(/\.?\d+$/, '') : e.sosa > 1
 function createGenerationsBook(gen, db, reports) {
   const tools = createPhotoTools(db), { dateOf } = tools;
   const photoRows = db.prepare(`SELECT f.id, f.name, f.taken_date, f.date_text, f.date_source, f.modified_at, f.comments, f.location, f.rating, f.is_favorite, f.width, f.height
-    FROM afiles f WHERE f.id NOT IN (SELECT file_id FROM acts) AND COALESCE(f.file_type, '') <> 'pdf'
+    FROM afiles f WHERE f.id NOT IN (SELECT file_id FROM acts) AND COALESCE(f.file_type, '') <> 'pdf' AND ${NOT_REPLACED}
       AND f.id IN (SELECT mp.file_id FROM media_people mp JOIN json_each(?) j ON j.value = mp.person_id WHERE mp.status = 'confirmed')`);
 
   /** Une famille = un couple d'ancêtres, ou les enfants d'une même personne. Les photos sont rangées par famille. */

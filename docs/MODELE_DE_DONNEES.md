@@ -62,6 +62,7 @@ Pour chaque photo, un fichier `.xmp` est écrit **à côté** (jamais dans l'ima
 
 - **Nom** : `date - occasion - lieu - personnes`, 120 caractères au plus, noms de naissance, de gauche à droite. Sans date ou sans sujet, la photo garde son nom. La date du fichier n'est jamais utilisée.
 - **Journal** : `rename_log` est écrit avant chaque changement ; un renommage s'annule en bloc et une interruption est reprise au démarrage. `afiles.original_name` garde le premier nom.
+- **Photo retouchée** (v12) : `afiles.edited_from` désigne l'original. La copie reprend date, légende, lieu, mots-clés, visages et personnes encore visibles ; les livres proposent la copie à la place de l'original, sauf si une personne a été coupée au recadrage.
 - **Garde-fous** : aucun écrasement ; une photo accompagnée d'une fiche `.xmp` d'un autre logiciel n'est pas renommée.
 - **Actes** : `acts` et `act_people`. Un fichier classé comme acte sort du fil de photos et de la recherche de visages, sans être déplacé. L'acte est joint à chaque personne citée (`documents`) ; seules les personnes concernées figurent dans son nom, pas les témoins.
 

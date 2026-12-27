@@ -11,6 +11,8 @@ const xmp = require('./xmp.cjs');
 const gedcomMedia = require('./gedcomMedia.cjs');
 const { decodeGedcom, parseGedcom } = require('./gedcomImport.cjs');
 const { rotateOrientation } = require('./orientation.cjs');
+const photoEdit = require('./photoEdit.cjs');
+const { copyPhotoInfo } = require('./photoCopy.cjs');
 const { selectFrames } = require('./faces/evolution.cjs');
 const fuzzyDate = require('./fuzzyDate.cjs');
 const { createReports, renderHtml: renderReportHtml } = require('./reports.cjs');
@@ -409,6 +411,53 @@ ipcMain.handle('files:rotate', async (event, { fileIds, turns }) => {
     }
     return { success: true, count: done };
   } catch (err) { return { success: false, error: err.message }; }
+});
+
+// ─── Retouches : toujours sur une copie, l'original n'est que lu (voir photoEdit.cjs) ───────────
+let retouchBase = null;                                               // dernière photo ouverte, réduite pour l'aperçu
+async function openForRetouch(id, maxDim) {
+  const f = db.sqlite.prepare('SELECT id, album_id, path, orientation, file_type FROM afiles WHERE id = ?').get(Number(id));
+  if (!f || f.file_type === 'pdf') throw new Error(tr("Photo introuvable"));
+  const o = f.orientation || await readOrientation(f.path);
+  let img = nativeImage.createFromPath(f.path);
+  if (img.isEmpty()) throw new Error(tr("Ce format de photo ne peut pas être retouché ici."));
+  const { width, height } = img.getSize(), k = maxDim / Math.max(width, height);
+  if (k < 1) img = img.resize({ width: Math.max(1, Math.round(width * k)), height: Math.max(1, Math.round(height * k)), quality: 'best' });
+  const size = img.getSize(), px = fm.applyOrientation({ data: img.toBitmap(), width: size.width, height: size.height, order: 'BGRA' }, o);
+  for (let p = 0, d = px.data; p < d.length; p += 4) if (d[p + 3] < 255) { const w = 255 - d[p + 3]; d[p] += w; d[p + 1] += w; d[p + 2] += w; d[p + 3] = 255; }   // transparence → fond blanc
+  return { file: f, px };
+}
+const toJpeg = (img, q) => nativeImage.createFromBitmap(img.data, { width: img.width, height: img.height }).toJPEG(q);
+ipcMain.handle('retouch:preview', async (event, input) => {
+  if (!db) return NO_DB;
+  try {
+    const o = obj(input), id = Number(o.fileId), edits = photoEdit.cleanEdits(o.edits);
+    if (retouchBase?.id !== id || o.fresh === true) retouchBase = { id, ...(await openForRetouch(id, 1300)) };
+    const { px } = retouchBase, out = await photoEdit.applyEdits(px, edits, { whole: true });
+    return { success: true, src: `data:image/jpeg;base64,${toJpeg(out, 88).toString('base64')}`, width: out.width, height: out.height };
+  } catch (err) { return { success: false, error: err.message }; }
+});
+ipcMain.handle('retouch:save', async (event, input) => {
+  if (!db) return NO_DB;
+  let target = null;
+  try {
+    const o = obj(input), edits = photoEdit.cleanEdits(o.edits);
+    if (photoEdit.isNeutral(edits)) throw new Error(tr("Aucune retouche à enregistrer."));
+    const { file, px } = await openForRetouch(o.fileId, Infinity), out = await photoEdit.applyEdits(px, edits);
+    const jpeg = photoEdit.copyExif(/^jpe?g$/i.test(file.file_type || '') ? fs.readFileSync(file.path) : Buffer.alloc(0), toJpeg(out, 95));
+    const free = uniquePathInDir(path.dirname(file.path), `${path.parse(file.path).name.slice(0, 180)} ${tr("(retouchée)")}`, '.jpg');
+    fs.writeFileSync(free, jpeg, { flag: 'wx' }); target = free;
+    const id = await indexFile(file.album_id, target);
+    copyPhotoInfo(db.sqlite, file.id, id, { move: (b) => photoEdit.moveBox(b, px.width, px.height, edits) });
+    db.updateAlbumStats(file.album_id);
+    autoWriteSidecars([id]); startHashing(event.sender);
+    retouchBase = null;
+    return { success: true, fileId: id, name: path.basename(target), width: out.width, height: out.height };
+  } catch (err) {
+    if (target && !db.getFileByPath(target)) fs.rmSync(target, { force: true });          // copie que la bibliothèque n'a pas pu lire
+    const denied = ['EACCES', 'EPERM', 'EROFS'].includes(err.code);
+    return { success: false, error: denied ? tr("Impossible d'écrire dans le dossier de cette photo (lecture seule).") : err.code === 'ENOSPC' ? tr("Il n'y a plus assez de place sur le disque.") : err.message };
+  }
 });
 
 // Grande image pour la visionneuse (2400 px au plus, à l'endroit) : la miniature de 400 px est trop floue pour regarder une photo.
