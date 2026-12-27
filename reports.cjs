@@ -5,6 +5,8 @@
 const { tr, getLang, locale } = require('./i18n.cjs');
 const { describeDate, parseDate, toText } = require('./fuzzyDate.cjs');
 
+const { renderFamilyBlock, FAMILY_CSS } = require('./familyReports.cjs');
+
 const E = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const ordinal = (n) => (getLang() === 'en' ? `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'}` : `${n}ᵉ`);
 const genLabel = (g) => [tr("Personne de départ"), tr("Parents"), tr("Grands-parents"), tr("Arrière-grands-parents"), tr("Arrière-arrière-grands-parents")][g] || tr("{0} génération", ordinal(g + 1));
@@ -429,6 +431,8 @@ function renderHtml(doc, { generatedOn = new Date() } = {}) {
         ${b.cards.map((c) => `<div class="pc${c.sosa === 1 ? ' root' : ''}" style="left:${n(c.x)}px;top:${n(c.y)}px;width:${c.w}px;height:${c.h}px"><span class="sn">${E(c.sosa)}</span><b>${E(c.lines[0])}</b>${c.lines.slice(1).map((l) => `<div>${E(l)}</div>`).join('')}</div>`).join('')}
       </div></div>`;
     }
+    const family = renderFamilyBlock(b, E);
+    if (family != null) return family;
     if (b.kind === 'tree') return `<div class="tree">${b.lines.map((l) => {
       const detail = [l.birth && `✦ ${l.birth}`, l.death && `† ${l.death}`, ...l.spouses.map((s) => `⚭ ${s}`)].filter(Boolean).join('  ·  ');
       return `<div style="margin-left:${l.depth * 14}pt"><b>${E(l.num)}</b>${E(l.name)}${detail ? `<span class="d">${E(detail)}</span>` : ''}</div>`;
@@ -436,7 +440,7 @@ function renderHtml(doc, { generatedOn = new Date() } = {}) {
     return '';
   }).join('\n');
   const date = generatedOn.toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' });
-  return `<!doctype html><html lang="${getLang()}"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><title>${E(doc.title)}</title><style>${doc.landscape ? CSS.replace('@page { size: A4; }', '@page { size: A4 landscape; }') : CSS}</style></head><body><h1>${E(doc.title)}</h1><div class="sub">${E(doc.subtitle)}</div>${body}<div class="foot">${E(tr("Établi le {0} avec PhotoWave Nexus", date))}</div></body></html>`;
+  return `<!doctype html><html lang="${getLang()}"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><title>${E(doc.title)}</title><style>${FAMILY_CSS}${doc.landscape ? CSS.replace('@page { size: A4; }', '@page { size: A4 landscape; }') : CSS}</style></head><body><h1>${E(doc.title)}</h1><div class="sub">${E(doc.subtitle)}</div>${body}<div class="foot">${E(tr("Établi le {0} avec PhotoWave Nexus", date))}</div></body></html>`;
 }
 
 module.exports = { ordinal, createReports, renderHtml, escapeHtml: E };

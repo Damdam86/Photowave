@@ -27,6 +27,9 @@ export function ExportReports({ open, onOpenChange, currentPersonId }: Props) {
   const [generations, setGenerations] = useState('5');
   const [numbering, setNumbering] = useState('aboville');
   const [hideLiving, setHideLiving] = useState(false);
+  const [timelineScope, setTimelineScope] = useState('both');
+  const [year, setYear] = useState(() => { const d = new Date(); return d.getFullYear() + (d.getMonth() >= 10 ? 1 : 0); });   // en fin d'année, on prépare la suivante
+  const [deceased, setDeceased] = useState(false);
   const [busy, setBusy] = useState(false);
   // export
   const [format, setFormat] = useState('gedcom5');
@@ -49,7 +52,7 @@ export function ExportReports({ open, onOpenChange, currentPersonId }: Props) {
   const makeReport = async () => {
     setBusy(true);
     try {
-      const r = await invoke('reports:generate', { type, personId: chosen, generations: Number(generations), hideLiving, numbering });
+      const r = await invoke('reports:generate', { type, personId: chosen, generations: Number(generations), hideLiving, numbering, scope: timelineScope, year, deceased });
       if (r?.success) toast.success(tr("Rapport enregistré : {0}", r.filePath));
       else if (r && r.error !== 'Annulé') toast.error(r.error || tr("Rapport impossible"));
     } finally { setBusy(false); }
@@ -105,11 +108,26 @@ export function ExportReports({ open, onOpenChange, currentPersonId }: Props) {
                 <option value="person">{tr("Fiche individuelle")}</option>
                 <option value="biography">{tr("Biographie (texte rédigé à partir des données)")}</option>
                 <option value="family">{tr("Fiche famille (couple et enfants)")}</option>
+                <option value="timeline">{tr("Frise de la famille (A4 paysage)")}</option>
+                <option value="relationships">{tr("Liens de parenté avec une personne")}</option>
+                <option value="birthdays">{tr("Calendrier des anniversaires")}</option>
               </select>
             </label>
-            <label className="text-xs space-y-1 block">{tr("Personne")}
+            {type !== 'birthdays' && <label className="text-xs space-y-1 block">{tr("Personne")}
               <select className={selectClass} value={chosen} onChange={(e) => setPersonId(e.target.value)} aria-label={tr("Personne du rapport")}>{options}</select>
-            </label>
+            </label>}
+            {type === 'timeline' && (
+              <label className="text-xs space-y-1 block">{tr("Qui figure sur la frise ?")}
+                <select className={selectClass} value={timelineScope} onChange={(e) => setTimelineScope(e.target.value)} aria-label={tr("Qui figure sur la frise ?")}>
+                  <option value="both">{tr("Ses ancêtres et ses descendants")}</option><option value="ancestors">{tr("Ses ancêtres")}</option><option value="descendants">{tr("Ses descendants")}</option><option value="all">{tr("Tout l'arbre")}</option>
+                </select>
+              </label>
+            )}
+            {type === 'birthdays' && (
+              <label className="text-xs space-y-1 block">{tr("Année")}
+                <select className={selectClass} value={year} onChange={(e) => setYear(Number(e.target.value))} aria-label={tr("Année du calendrier")}>{[0, 1, 2].map((n) => new Date().getFullYear() + n).map((n) => <option key={n} value={n}>{n}</option>)}</select>
+              </label>
+            )}
             {needsGenerations && (
               <div className="grid grid-cols-2 gap-2">
                 <label className="text-xs space-y-1 block">{tr("Générations")}
@@ -124,8 +142,10 @@ export function ExportReports({ open, onOpenChange, currentPersonId }: Props) {
                 )}
               </div>
             )}
-            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={hideLiving} onChange={(e) => setHideLiving(e.target.checked)} />{tr("Masquer les personnes vivantes (nom, dates, métier)")}</label>
-            <div className="flex justify-end"><Button onClick={makeReport} disabled={busy || !chosen} className="gap-1.5"><FileText size={14} />{busy ? tr("Création…") : tr("Créer le PDF")}</Button></div>
+            {type === 'birthdays'
+              ? <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={deceased} onChange={(e) => setDeceased(e.target.checked)} />{tr("Ajouter les personnes décédées")}</label>
+              : <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={hideLiving} onChange={(e) => setHideLiving(e.target.checked)} />{tr("Masquer les personnes vivantes (nom, dates, métier)")}</label>}
+            <div className="flex justify-end"><Button onClick={makeReport} disabled={busy || (!chosen && type !== 'birthdays')} className="gap-1.5"><FileText size={14} />{busy ? tr("Création…") : tr("Créer le PDF")}</Button></div>
           </div>
         ) : (
           <div className="space-y-3">

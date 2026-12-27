@@ -781,7 +781,7 @@ function createTools(db, gen, { tx }) {
                        FROM events e JOIN people p ON p.id = e.person_id LEFT JOIN places pl ON pl.id = e.place_id WHERE e.id = ?`).get(eventId) || null;
   }
 
-  return { checkConsistency, findDuplicates, relatives, lifeTimeline, lifeMap, setPlaceCoords, kinship, hiddenLinks, implexe, lookalikes, folderCounts, importMatches, mergeMany, mergePeople, upcomingBirthdays, addRelative, siblingCandidates, applyParent, siblingIdsOf, ageAt, peopleOnFile, personPhotoTimeline, linkEventFiles, unlinkEventFile, eventPhotoCounts, eventInfo };
+  return { checkConsistency, findDuplicates, relatives, lifeTimeline, lifeMap, setPlaceCoords, kinship, kinTerm, eventLabel: (type) => EVENT_LABEL[type] || type, hiddenLinks, implexe, lookalikes, folderCounts, importMatches, mergeMany, mergePeople, upcomingBirthdays, addRelative, siblingCandidates, applyParent, siblingIdsOf, ageAt, peopleOnFile, personPhotoTimeline, linkEventFiles, unlinkEventFile, eventPhotoCounts, eventInfo };
 }
 
 module.exports = createTools;

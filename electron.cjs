@@ -20,6 +20,7 @@ const { createBook } = require('./book.cjs');
 const { createGenerationsBook } = require('./generationsBook.cjs');
 const { createAlbumBook } = require('./albumBook.cjs');
 const { createLifeBook } = require('./lifeBook.cjs');
+const { createFamilyReports } = require('./familyReports.cjs');
 const { createTreeChart, PAPER } = require('./treeChart.cjs');
 const { searchLinks, isAllowedSearchUrl } = require('./searchLinks.cjs');
 const fm = require('./faces/faceMath.cjs');
@@ -810,7 +811,8 @@ ipcMain.handle('reports:generate', async (e, input) => {
   try {
     const o = obj(input);
     const reports = createReports(db.gen, db.sqlite);
-    const personId = needId(o.personId);
+    const family = createFamilyReports(db.gen, db.sqlite, reports);
+    const personId = o.type === 'birthdays' ? null : needId(o.personId);
     const hideLiving = o.hideLiving === true;
     const generations = Math.min(12, Math.max(1, Math.trunc(Number(o.generations)) || 5));
     let doc, base;
@@ -821,6 +823,9 @@ ipcMain.handle('reports:generate', async (e, input) => {
       case 'family': doc = reports.familySheet(personId, typeof o.partnerId === 'string' ? needId(o.partnerId) : null, { hideLiving }); base = tr("fiche-famille"); break;
       case 'ascendants': doc = reports.ascendants(personId, { generations, hideLiving }); base = tr("ascendance"); break;
       case 'descendants': doc = reports.descendants(personId, { generations, hideLiving, numbering: o.numbering === 'henry' ? 'henry' : 'aboville' }); base = tr("descendance"); break;
+      case 'timeline': doc = family.timeline(personId, { scope: String(o.scope ?? 'both'), hideLiving }); base = tr("frise"); break;
+      case 'relationships': doc = family.relationships(personId, { hideLiving }); base = tr("parente"); break;
+      case 'birthdays': { const y = Math.trunc(Number(o.year)); doc = family.birthdays({ ...(y >= 1900 && y <= 2200 ? { year: y } : {}), deceased: o.deceased === true }); base = tr("anniversaires"); break; }
       default: throw new Error(tr("Type de rapport inconnu"));
     }
     const safeName = doc.title.replace(/[^\p{L}\p{N} _.-]/gu, '').trim().slice(0, 60) || base;
