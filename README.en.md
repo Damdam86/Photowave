@@ -44,6 +44,7 @@ The project is young (version 0.x). Keep a backup of any data that matters to yo
 - Dates, places, tags, ratings, ordinary albums and albums that fill themselves
 - Search, timeline, map, exact duplicates
 - Optional face recognition, computed on your computer: the app suggests, you confirm
+- Name, age and a link to the profile when you hover over a named face
 
 **Genealogy**
 - Several tree views, full profiles, life timeline

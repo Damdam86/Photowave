@@ -2210,5 +2210,9 @@
  "Voir tous les actes": "See all records",
  "Tous les types": "All types",
  "Aucun acte ne correspond à cette recherche.": "No record matches this search.",
- "Rechercher une personne, un type d'acte, un lieu…": "Search for a person, a type of record, a place…"
+ "Rechercher une personne, un type d'acte, un lieu…": "Search for a person, a type of record, a place…",
+  "sur cette photo": "in this photo",
+  "Pas encore né(e) à cette date": "Not born yet on this date",
+  "Déjà décédé(e) à cette date": "Already deceased on this date",
+  "Voir sa fiche": "View profile"
 }

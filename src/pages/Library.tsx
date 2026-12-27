@@ -11,6 +11,7 @@ import { Progress } from "@/components/ui/progress";
 import { QuickActions } from "@/components/QuickActions";
 import { AdvancedSearch, SearchFilters } from "@/components/AdvancedSearch";
 import { FaceTagging } from "@/components/FaceTagging";
+import { FaceBubble } from '@/components/FaceBubble';
 import { PhotoThumb, getThumb, forgetThumb } from "@/components/PhotoThumb";
 import { toast } from "sonner";
 import {
@@ -639,6 +640,7 @@ export default function Library({ acts = false }: { acts?: boolean }) {
   }, [previewItem?.id, previewImages, previewThumb, pdf.image, measureImg]);
   useEffect(() => { setTagMode(false); }, [previewItem?.id]);
 
+  const namedFaces = useMemo(() => ((previewItem?.face_tags || []) as FaceTag[]).filter(t => t.person), [previewItem?.face_tags]);
   const viewerSrc = previewItem ? (isPdf ? pdf.image || previewThumb : previewImages[previewItem.id] || previewThumb) : null;
   const viewerIndex = previewItem ? displayed.findIndex(f => f.id === previewItem.id) : -1;
   const toSavedItem = (f: LibraryFile) => ({
@@ -1106,6 +1108,10 @@ export default function Library({ acts = false }: { acts?: boolean }) {
                     <div ref={setOverlayHost} className="absolute"
                       style={{ left: imgBox.l, top: imgBox.t, width: imgBox.w, height: imgBox.h, pointerEvents: 'none',
                         transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`, transition: dragRef.current ? 'none' : 'transform 120ms ease-out' }} />
+                  )}
+                  {viewerSrc && !isPdf && !tagMode && overlayHost && namedFaces.length > 0 && (
+                    <FaceBubble tags={namedFaces} people={peopleInfo} overlayHost={overlayHost} zoom={zoom}
+                      onOpenPerson={id => { closeViewer(); navigate(`/family?person=${id}`); }} />
                   )}
 
                   {viewerIndex > 0 && (

@@ -42,6 +42,7 @@ Le projet est jeune (version 0.x). Gardez une sauvegarde de vos données importa
 - Dates, lieux, mots-clés, notes, albums classiques et albums qui se remplissent seuls
 - Recherche, chronologie, carte, doublons exacts
 - Reconnaissance de visages facultative, calculée sur votre ordinateur : le logiciel propose, vous validez
+- Nom, âge et lien vers la fiche au survol d'un visage déjà nommé
 
 **Généalogie**
 - Arbre en plusieurs vues, fiches complètes, frise de vie
