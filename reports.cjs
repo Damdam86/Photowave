@@ -334,7 +334,7 @@ function createReports(gen, db) {
     if (p.profession) para.push(P.job(Subject, p.profession.toLowerCase()));
 
     // Événements de la vie (hors mariage, traité avec les unions)
-    const events = gen.listEvents(p.id).filter((e) => !(e.event_type === 'marriage' && !e.role) && e.event_type !== 'birth-registration' && e.event_type !== 'death-registration' || e.role);
+    const events = gen.listEvents(p.id).filter((e) => (e.role || !['birth', 'death'].includes(e.event_type)) && (!(e.event_type === 'marriage' && !e.role) && e.event_type !== 'birth-registration' && e.event_type !== 'death-registration' || e.role));
     const sentences = [];
     for (const e of events) {
       const when = datePhrase(e.event_date);

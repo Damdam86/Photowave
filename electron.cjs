@@ -13,6 +13,7 @@ const { selectFrames } = require('./faces/evolution.cjs');
 const fuzzyDate = require('./fuzzyDate.cjs');
 const { createReports, renderHtml: renderReportHtml } = require('./reports.cjs');
 const { createBook, renderBookHtml } = require('./book.cjs');
+const { createLifeBook } = require('./lifeBook.cjs');
 const { searchLinks, isAllowedSearchUrl } = require('./searchLinks.cjs');
 const fm = require('./faces/faceMath.cjs');
 const faceModels = require('./faces/faceModels.cjs');
@@ -703,7 +704,7 @@ ipcMain.handle('genealogy:export', async (e, input) => {
 // ─── Rapports imprimables (PDF) ───────────────────────────────────────────────
 // Le rapport est construit en HTML sans aucun script (reports.cjs), chargé dans une fenêtre cachée sans accès au réseau,
 // puis imprimé en PDF par Electron : accents, tableaux et coupures de page sont gérés par le moteur du navigateur.
-async function htmlToPdf(html, { outline = false, landscape = false } = {}) {
+async function htmlToPdf(html, { outline = false, landscape = false, fullPage = false } = {}) {
   const dir = fs.mkdtempSync(path.join(app.getPath('temp'), 'pw-report-'));
   const file = path.join(dir, 'rapport.html');
   fs.writeFileSync(file, html, 'utf8');
@@ -715,7 +716,9 @@ async function htmlToPdf(html, { outline = false, landscape = false } = {}) {
     return await win.webContents.printToPDF({
       pageSize: 'A4', landscape, printBackground: true, margins: { top: 0.7, bottom: 0.8, left: 0.7, right: 0.7 },
       ...(outline ? { generateDocumentOutline: true, generateTaggedPDF: true } : {}),   // signets (un par titre) et PDF balisé pour les livres
-      displayHeaderFooter: true, headerTemplate: '<span></span>',
+      // Livres illustrés : la page occupe toute la feuille et porte déjà son numéro.
+      ...(fullPage ? { margins: { top: 0, bottom: 0, left: 0, right: 0 }, preferCSSPageSize: true } : {}),
+      displayHeaderFooter: !fullPage, headerTemplate: '<span></span>',
       footerTemplate: '<div style="font-size:8px;width:100%;text-align:center;color:#888;font-family:sans-serif"><span class="pageNumber"></span> / <span class="totalPages"></span></div>',
     });
   } finally { win.destroy(); fs.rmSync(dir, { recursive: true, force: true }); }
@@ -783,6 +786,42 @@ ipcMain.handle('book:generate', async (e, input) => {
     if (result.canceled || !result.filePath) return { success: false, error: 'Annulé' };
     const pdf = word ? require('./docx.cjs').renderBookDocx(book) : await htmlToPdf(renderBookHtml(book), { outline: true });
     const target = result.filePath.toLowerCase().endsWith(`.${ext}`) ? result.filePath : `${result.filePath}.${ext}`;
+    fs.writeFileSync(target, pdf);
+    return { success: true, filePath: target, title: book.title, bytes: pdf.length, stats: book.stats };
+  } catch (err) { return { success: false, error: err.message }; }
+});
+
+// ─── Livre « Une vie » (une seule personne, les photos au centre) ───────────
+const lifeBook = () => createLifeBook(db.gen, db.sqlite, createReports(db.gen, db.sqlite));
+/** Image à l'endroit pour l'impression ; un acte en PDF est représenté par la vignette de sa première page. */
+const bookImage = async (fileId, px) => {
+  await new Promise((r) => setImmediate(r));                         // l'application reste utilisable pendant la création
+  const f = db.sqlite.prepare("SELECT f.path, f.file_type, COALESCE(f.orientation, 1) AS o, t.thumb_data FROM afiles f LEFT JOIN athumbs t ON t.file_id = f.id WHERE f.id = ?").get(fileId);
+  if (!f) return null;
+  const jpeg = f.file_type === 'pdf' ? f.thumb_data : fs.existsSync(f.path) ? orientedJpeg(f.path, f.o, px, 86)?.jpeg : null;
+  if (!jpeg) return null;
+  const { width: w, height: h } = nativeImage.createFromBuffer(Buffer.from(jpeg)).getSize();
+  return w && h ? { src: `data:image/jpeg;base64,${Buffer.from(jpeg).toString('base64')}`, w, h } : null;
+};
+ipcMain.handle('book:life-prepare', safe((input) => ({ success: true, ...lifeBook().prepare(needId(obj(input).personId), { hideLiving: obj(input).hideLiving === true }) }), NO_DB));
+ipcMain.handle('book:life-generate', async (e, input) => {
+  if (!db) return NO_DB;
+  try {
+    const o = obj(input), personId = needId(o.personId);
+    const ids = (v) => (Array.isArray(v) ? v.filter(Number.isInteger).slice(0, 2000) : null);
+    const titles = Object.fromEntries(Object.entries(obj(o.titles)).slice(0, 40).map(([k, v]) => [k, String(v ?? '').slice(0, 80)]));
+    const hideLiving = o.hideLiving === true, person = db.gen.getPerson(personId);
+    if (!person) throw new Error(tr("Personne introuvable"));
+    const title = String(o.title ?? '').slice(0, 120);
+    const safeName = (title.trim() || person.name).replace(/[^\p{L}\p{N} _.-]/gu, '').trim().slice(0, 60) || tr("livre");
+    const pick = await dialog.showSaveDialog(mainWindow, { title: tr("Enregistrer le livre"), defaultPath: path.join(app.getPath('documents'), `${safeName}.pdf`), filters: [{ name: 'PDF', extensions: ['pdf'] }] });
+    if (pick.canceled || !pick.filePath) return { success: false, error: 'Annulé' };
+    const book = await lifeBook().build(personId, {
+      photoIds: ids(o.photoIds), friezeKeys: Array.isArray(o.friezeKeys) ? o.friezeKeys.filter((k) => typeof k === 'string').slice(0, 40) : null,
+      coverId: Number.isInteger(o.coverId) ? o.coverId : null, titles, title, author: String(o.author ?? '').slice(0, 120), hideLiving, imageOf: bookImage, portrait: bookPortrait(personId),
+    });
+    const pdf = await htmlToPdf(book.html, { outline: true, fullPage: true });
+    const target = pick.filePath.toLowerCase().endsWith('.pdf') ? pick.filePath : `${pick.filePath}.pdf`;
     fs.writeFileSync(target, pdf);
     return { success: true, filePath: target, title: book.title, bytes: pdf.length, stats: book.stats };
   } catch (err) { return { success: false, error: err.message }; }

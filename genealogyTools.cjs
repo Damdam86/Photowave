@@ -234,17 +234,17 @@ function createTools(db, gen, { tx }) {
     const me = raw(personId);
     const by = yearOf(me.birth_from ?? me.birth_to);
     const items = [];
-    const add = (kind, label, from, to, text, otherId = null) => {
+    const add = (kind, label, from, to, text, otherId = null, extra = {}) => {
       const y = yearOf(from ?? to);
       if (y == null) return;
-      items.push({ kind, label, year: y, from: from ?? to, date: text || '', age: by != null && kind !== 'birth' ? y - by : null, otherId });
+      items.push({ kind, label, year: y, from: from ?? to, date: text || '', age: by != null && kind !== 'birth' ? y - by : null, otherId, ...extra });
     };
     const who = (q, m, f, neutral) => { const w = q.gender === 'M' ? m : q.gender === 'F' ? f : neutral; return w ? `${w} ${q.name}` : q.name; };
     add('birth', tr("Naissance"), me.birth_from, me.birth_to, me.birth_date);
     add('death', tr("Décès"), me.death_from, me.death_to, me.death_date);
-    for (const e of db.prepare('SELECT type, date_text, date_from, date_to, description FROM events WHERE person_id = ? AND date_from IS NOT NULL').all(personId)) {
+    for (const e of db.prepare('SELECT e.id, e.type, e.date_text, e.date_from, e.date_to, e.description, pl.name AS place FROM events e LEFT JOIN places pl ON pl.id = e.place_id WHERE e.person_id = ? AND e.date_from IS NOT NULL').all(personId)) {
       if (e.type === 'birth' || e.type === 'death') continue;
-      add('event', `${EVENT_LABEL[e.type] || e.type}${e.description ? ` : ${e.description}` : ''}`, e.date_from, e.date_to, e.date_text);
+      add('event', `${EVENT_LABEL[e.type] || e.type}${e.description ? ` : ${e.description}` : ''}`, e.date_from, e.date_to, e.date_text, null, { eventId: e.id, type: e.type, place: e.place });
     }
     for (const u of db.prepare('SELECT a_id, b_id, kind, start_date, start_from, start_to, end_date, end_from, end_to FROM unions WHERE a_id = ? OR b_id = ?').all(personId, personId)) {
       const other = raw(u.a_id === personId ? u.b_id : u.a_id);

@@ -50,7 +50,8 @@ The project is young (version 0.x). Keep a backup of any data that matters to yo
 - Several tree views, full profiles, life timeline
 - Approximate dates ("about 1950"), French Republican calendar, sources and documents
 - Relationship between two people, common ancestors, censuses
-- GEDCOM import and export, PDF reports, family book in Word format
+- GEDCOM import and export, PDF reports, family book (PDF or Word)
+- “One life” book: a person's timeline across two pages, then the moments of their life with their photos (PDF)
 
 **Peace of mind**
 - Undo, automatic backups, light and dark themes, adjustable text size

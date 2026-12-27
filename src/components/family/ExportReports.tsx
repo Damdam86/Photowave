@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { api } from '@/lib/api';
+import { LifeBookForm } from '@/components/family/LifeBookForm';
 
 const invoke = (channel: string, ...args: unknown[]) => window.electronAPI!.invoke(channel, ...args);
 const selectClass = 'h-9 w-full rounded-md border border-input bg-background px-2 text-sm';
@@ -17,6 +18,7 @@ export function ExportReports({ open, onOpenChange, currentPersonId }: Props) {
   const [people, setPeople] = useState<{ id: string; name: string }[]>([]);
   const [tab, setTab] = useState<'report' | 'book' | 'export'>('report');
   // livre de famille
+  const [bookKind, setBookKind] = useState<'life' | 'generations'>('life');
   const [bookMode, setBookMode] = useState('ascendants');
   const [bookGens, setBookGens] = useState('4');
   const [bookTitle, setBookTitle] = useState('');
@@ -89,17 +91,25 @@ export function ExportReports({ open, onOpenChange, currentPersonId }: Props) {
   const needsGenerations = type === 'ascendants' || type === 'descendants' || type === 'pedigree';
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-xl">
+      <DialogContent className={`${tab === 'book' && bookKind === 'life' ? 'max-w-3xl' : 'max-w-xl'} max-h-[92vh] overflow-y-auto`}>
         <DialogHeader><DialogTitle>{tr("Exporter et imprimer")}</DialogTitle></DialogHeader>
         <DialogDescription>{tr("Des documents à lire ou à joindre à un courrier (PDF), et des fichiers pour changer de logiciel ou partager une branche.")}</DialogDescription>
         <div role="tablist" className="grid grid-cols-3 gap-1 border border-border rounded-lg p-1">
-          {([['report', tr("Rapports PDF")], ['book', tr("Livre de famille")], ['export', tr("Exporter l'arbre")]] as const).map(([k, v]) => (
+          {([['report', tr("Rapports PDF")], ['book', tr("Livres")], ['export', tr("Exporter l'arbre")]] as const).map(([k, v]) => (
             <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className="text-sm py-1.5 rounded-md" style={{ background: tab === k ? 'hsl(var(--muted))' : 'transparent', fontWeight: tab === k ? 600 : 400 }}>{v}</button>
           ))}
         </div>
 
         {tab === 'book' ? (
           <div className="space-y-3">
+            <div role="radiogroup" aria-label={tr("Quel livre ?")} className="grid grid-cols-2 gap-2">
+              {([['life', tr("Une vie"), tr("Une personne : sa frise en double page, puis ses moments avec leurs photos.")], ['generations', tr("Les générations"), tr("Une famille : un chapitre par génération, une fiche par personne.")]] as const).map(([k, name, what]) => (
+                <button key={k} type="button" role="radio" aria-checked={bookKind === k} onClick={() => setBookKind(k)} className={`rounded-lg border p-3 text-left ${bookKind === k ? 'border-brand bg-muted/50' : 'border-border hover:bg-muted/30'}`}>
+                  <span className="block text-sm font-semibold">{name}</span><span className="block text-xs text-muted-foreground mt-0.5">{what}</span>
+                </button>
+              ))}
+            </div>
+            {bookKind === 'life' ? <LifeBookForm personId={chosen} options={options} onPerson={setPersonId} /> : (<>
             <p className="text-sm text-muted-foreground">{tr("Un vrai livre à lire, à offrir ou à faire imprimer : couverture, sommaire, un chapitre par génération avec pour chaque personne son portrait, son état civil, son récit, ses sources et ses photos, puis l'index des noms. Le texte est rédigé à partir des seules informations de votre arbre.")}</p>
             <label className="text-xs space-y-1 block">{tr("Type de livre")}
               <select className={selectClass} value={bookMode} onChange={(e) => setBookMode(e.target.value)} aria-label={tr("Type de livre")}>
@@ -132,6 +142,7 @@ export function ExportReports({ open, onOpenChange, currentPersonId }: Props) {
             {bookInfo && <p className="text-sm rounded-md bg-muted/50 px-3 py-2" role="status">{bookInfo}</p>}
             <p className="text-[11px] text-muted-foreground">{tr("La création peut prendre une à deux minutes pour un grand arbre avec photos. Le PDF a des signets (un par titre) pour s'y déplacer ; le fichier Word garde les titres structurés (volet de navigation).")}</p>
             <div className="flex justify-end"><Button onClick={makeBook} disabled={busy || !chosen} className="gap-1.5"><BookOpen size={14} />{busy ? tr("Création du livre…") : tr("Créer le livre ({0})", bookFormat === 'docx' ? 'Word' : 'PDF')}</Button></div>
+            </>)}
           </div>
         ) : tab === 'report' ? (
           <div className="space-y-3">

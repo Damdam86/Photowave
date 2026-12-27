@@ -48,7 +48,8 @@ Le projet est jeune (version 0.x). Gardez une sauvegarde de vos données importa
 - Arbre en plusieurs vues, fiches complètes, frise de vie
 - Dates approximatives (« vers 1950 »), calendrier républicain, sources et documents
 - Lien de parenté entre deux personnes, ancêtres communs, recensements
-- Import et export GEDCOM, rapports PDF, livre de famille au format Word
+- Import et export GEDCOM, rapports PDF, livre de famille (PDF ou Word)
+- Livre « Une vie » : la frise d'une personne en double page, puis ses moments avec leurs photos (PDF)
 
 **Pour travailler tranquille**
 - Annulation, sauvegardes automatiques, thèmes clair et sombre, texte agrandissable, interface en français ou en anglais (à partir de la version 0.4.0)
