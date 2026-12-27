@@ -10,6 +10,7 @@ import { api } from '@/lib/api';
 import { AlbumBookForm } from '@/components/family/AlbumBookForm';
 import { GenerationsBookForm } from '@/components/family/GenerationsBookForm';
 import { LifeBookForm } from '@/components/family/LifeBookForm';
+import { TreeChartForm } from '@/components/family/TreeChartForm';
 
 const invoke = (channel: string, ...args: unknown[]) => window.electronAPI!.invoke(channel, ...args);
 const selectClass = 'h-9 w-full rounded-md border border-input bg-background px-2 text-sm';
@@ -18,7 +19,7 @@ interface Props { open: boolean; onOpenChange: (o: boolean) => void; currentPers
 
 export function ExportReports({ open, onOpenChange, currentPersonId }: Props) {
   const [people, setPeople] = useState<{ id: string; name: string }[]>([]);
-  const [tab, setTab] = useState<'report' | 'book' | 'export'>('report');
+  const [tab, setTab] = useState<'chart' | 'report' | 'book' | 'export'>('chart');
   const [bookKind, setBookKind] = useState<'life' | 'generations' | 'album'>('life');
   // rapport
   const [type, setType] = useState('pedigree');
@@ -74,16 +75,16 @@ export function ExportReports({ open, onOpenChange, currentPersonId }: Props) {
   const needsGenerations = type === 'ascendants' || type === 'descendants' || type === 'pedigree';
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className={`${tab === 'book' ? 'max-w-3xl' : 'max-w-xl'} max-h-[92vh] overflow-y-auto`}>
+      <DialogContent className={`${tab === 'book' || tab === 'chart' ? 'max-w-3xl' : 'max-w-xl'} max-h-[92vh] overflow-y-auto`}>
         <DialogHeader><DialogTitle>{tr("Exporter et imprimer")}</DialogTitle></DialogHeader>
         <DialogDescription>{tr("Des documents à lire ou à joindre à un courrier (PDF), et des fichiers pour changer de logiciel ou partager une branche.")}</DialogDescription>
-        <div role="tablist" className="grid grid-cols-3 gap-1 border border-border rounded-lg p-1">
-          {([['report', tr("Rapports PDF")], ['book', tr("Livres")], ['export', tr("Exporter l'arbre")]] as const).map(([k, v]) => (
+        <div role="tablist" className="grid grid-cols-2 sm:grid-cols-4 gap-1 border border-border rounded-lg p-1">
+          {([['chart', tr("Grands arbres")], ['report', tr("Rapports PDF")], ['book', tr("Livres")], ['export', tr("Exporter l'arbre")]] as const).map(([k, v]) => (
             <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className="text-sm py-1.5 rounded-md" style={{ background: tab === k ? 'hsl(var(--muted))' : 'transparent', fontWeight: tab === k ? 600 : 400 }}>{v}</button>
           ))}
         </div>
 
-        {tab === 'book' ? (
+        {tab === 'chart' ? <TreeChartForm personId={chosen} options={options} onPerson={setPersonId} /> : tab === 'book' ? (
           <div className="space-y-3">
             <div role="radiogroup" aria-label={tr("Quel livre ?")} className="grid sm:grid-cols-3 gap-2">
               {([['life', tr("Une vie"), tr("Une personne : sa frise en double page, puis ses moments avec leurs photos.")], ['generations', tr("Les générations"), tr("Une famille : son arbre en double page, puis un chapitre par génération.")], ['album', tr("L'album"), tr("De grandes photos, très peu de texte : une période, un album, un événement ou une branche.")]] as const).map(([k, name, what]) => (

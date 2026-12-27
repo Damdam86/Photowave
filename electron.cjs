@@ -18,6 +18,7 @@ const { createBook } = require('./book.cjs');
 const { createGenerationsBook } = require('./generationsBook.cjs');
 const { createAlbumBook } = require('./albumBook.cjs');
 const { createLifeBook } = require('./lifeBook.cjs');
+const { createTreeChart, PAPER } = require('./treeChart.cjs');
 const { searchLinks, isAllowedSearchUrl } = require('./searchLinks.cjs');
 const fm = require('./faces/faceMath.cjs');
 const faceModels = require('./faces/faceModels.cjs');
@@ -887,6 +888,50 @@ ipcMain.handle('book:life-generate', async (e, input) => {
     const o = obj(input), p = bookSubject(o.personId), choices = bookChoices(o);
     const friezeKeys = Array.isArray(o.friezeKeys) ? o.friezeKeys.filter((k) => typeof k === 'string').slice(0, 40) : null;
     return await saveIllustratedBook(choices.title.trim() || p.name, async () => lifeBook().build(p.id, { ...choices, friezeKeys, portrait: (await bookFace(p.id))?.src }));
+  } catch (err) { return { success: false, error: err.message }; }
+});
+
+// ─── Grands arbres à imprimer (PDF) ─────────────────────────────────────────
+const chartInput = (input) => {
+  const o = obj(input), type = ['ancestors', 'descendants', 'hourglass', 'fan', 'whole'].includes(o.type) ? o.type : 'ancestors';
+  return { personId: bookSubject(o.personId).id, type, generations: Math.min(type === 'fan' ? 8 : 12, Math.max(2, Math.trunc(Number(o.generations)) || 5)), hideLiving: o.hideLiving === true, photos: o.photos !== false,
+    horizontal: o.horizontal === true, paper: o.paper === 'tiles' || Object.prototype.hasOwnProperty.call(PAPER, String(o.paper)) ? o.paper : 'free', title: String(o.title ?? '').slice(0, 120) };
+};
+const treeChart = () => createTreeChart(db.gen, db.sqlite, createReports(db.gen, db.sqlite));
+// Sans visage reconnu, on prend une photo où la personne est seule (portrait venu d'un GEDCOM, par exemple).
+const soloPhotos = () => new Map(db.sqlite.prepare(`SELECT mp.person_id AS id, f.id AS file FROM media_people mp JOIN afiles f ON f.id = mp.file_id
+  WHERE mp.status = 'confirmed' AND f.id NOT IN (SELECT file_id FROM acts) AND COALESCE(f.file_type, '') <> 'pdf'
+    AND (SELECT COUNT(*) FROM media_people x WHERE x.file_id = f.id AND x.status = 'confirmed') = 1
+    AND (SELECT COUNT(*) FROM faces x WHERE x.file_id = f.id) <= 1 ORDER BY f.is_favorite, f.rating, f.id DESC`).all().map((r) => [r.id, r.file]));
+const withFace = () => new Set(db.sqlite.prepare("SELECT DISTINCT person_id AS id FROM faces WHERE status = 'confirmed' AND person_id IS NOT NULL").all().map((r) => r.id));
+async function chartFaces(ids) {
+  const solo = soloPhotos(), seen = withFace(), wanted = ids.filter((id) => seen.has(id) || solo.has(id)), faces = new Map();
+  const sharp = wanted.length <= 200, px = wanted.length > 60 ? 420 : 640;        // un arbre immense garde un PDF raisonnable
+  for (const id of wanted) {
+    let src = seen.has(id) ? (await bookFace(id, sharp))?.src : null;
+    if (!src && solo.has(id)) src = (await bookImage(solo.get(id), px))?.src;
+    if (!src) continue;
+    const img = nativeImage.createFromDataURL(src);
+    faces.set(id, img.getSize().height > px ? `data:image/jpeg;base64,${img.resize({ height: px, quality: 'best' }).toJPEG(86).toString('base64')}` : src);
+  }
+  return faces;
+}
+ipcMain.handle('chart:preview', safe((input) => {
+  const { personId, ...o } = chartInput(input), chart = treeChart(), { svg, title, stats } = chart.build(personId, o);
+  const solo = soloPhotos(), seen = withFace();
+  return { success: true, svg, title, stats, portraits: o.photos ? chart.peopleIn(personId, o).filter((id) => seen.has(id) || solo.has(id)).length : 0 };
+}, NO_DB));
+ipcMain.handle('chart:generate', async (e, input) => {
+  if (!db) return NO_DB;
+  try {
+    const { personId, ...o } = chartInput(input), chart = treeChart(), name = chart.build(personId, o).title;
+    const r = await dialog.showSaveDialog(mainWindow, { title: tr("Enregistrer l'arbre"), defaultPath: path.join(app.getPath('documents'), `${name.replace(/[^\p{L}\p{N} _.-]/gu, '').trim().slice(0, 60) || tr("arbre")}.pdf`), filters: [{ name: 'PDF', extensions: ['pdf'] }] });
+    if (r.canceled || !r.filePath) return { success: false, error: 'Annulé' };
+    const faces = o.photos ? await chartFaces(chart.peopleIn(personId, o)) : new Map();
+    const { html, stats, title } = chart.build(personId, { ...o, faces });
+    const pdf = await htmlToPdf(html, { fullPage: true }), target = r.filePath.toLowerCase().endsWith('.pdf') ? r.filePath : `${r.filePath}.pdf`;
+    fs.writeFileSync(target, pdf);
+    return { success: true, filePath: target, title, bytes: pdf.length, stats, portraits: faces.size };
   } catch (err) { return { success: false, error: err.message }; }
 });
 
