@@ -33,6 +33,7 @@ export function ExportReports({ open, onOpenChange, currentPersonId }: Props) {
   const [mode, setMode] = useState('ancestors');
   const [branchGens, setBranchGens] = useState('');
   const [living, setLiving] = useState('keep');
+  const [withPhotos, setWithPhotos] = useState(false);
   const [result, setResult] = useState<string>('');
 
   useEffect(() => {
@@ -58,12 +59,13 @@ export function ExportReports({ open, onOpenChange, currentPersonId }: Props) {
     try {
       const isJson = format === 'json';
       const r = await invoke('genealogy:export', {
-        format: isJson ? 'json' : 'gedcom', version: format === 'gedcom7' ? 7 : 5, living: isJson ? 'keep' : living,
+        format: isJson ? 'json' : 'gedcom', version: format === 'gedcom7' ? 7 : 5, living: isJson ? 'keep' : living, photos: !isJson && withPhotos,
         ...(scope === 'branch' && !isJson ? { branch: { rootId: chosen, mode, generations: branchGens ? Number(branchGens) : null } } : {}),
       });
       if (r?.success) {
         const s = r.stats;
         setResult(s ? tr("{0} personne{1} exportée{2}{3}{4}{5}", s.people, s.people > 1 ? 's' : '', s.people > 1 ? 's' : '', s.hiddenLiving ? ` · ${s.hiddenLiving} vivante${s.hiddenLiving > 1 ? 's' : ''} exclue${s.hiddenLiving > 1 ? 's' : ''}` : '', s.maskedLiving ? tr(" · {0} vivante{1} masquée{2}", s.maskedLiving, s.maskedLiving > 1 ? 's' : '', s.maskedLiving > 1 ? 's' : '') : '', s.unknownStatus ? tr(" · ⚠ {0} sans date : statut vivant/décédé inconnu (exportée{1} telle{2} quelle{3})", s.unknownStatus, s.unknownStatus > 1 ? 's' : '', s.unknownStatus > 1 ? 's' : '', s.unknownStatus > 1 ? 's' : '') : '') : tr("Sauvegarde enregistrée"));
+        if (s?.photos != null) setResult((t) => [t, s.photos ? tr("{0} photo(s) ou acte(s) copié(s) dans « {1} »", s.photos, s.photoFolder) : tr("aucune photo à joindre"), s.withheld ? tr("{0} non joint(s) : une personne vivante y figure", s.withheld) : '', s.lost ? tr("{0} fichier(s) introuvable(s) ou illisible(s)", s.lost) : ''].filter(Boolean).join(' · '));
         toast.success(tr("Exporté : {0}", r.filePath));
       } else if (r && r.error !== 'Annulé') toast.error(r.error || tr("Échec de l'export"));
     } finally { setBusy(false); }
@@ -164,7 +166,9 @@ export function ExportReports({ open, onOpenChange, currentPersonId }: Props) {
                     <option value="hide">{tr("Les exclure du fichier")}</option>
                   </select>
                 </label>
-                <p className="text-[11px] text-muted-foreground">{tr("Une personne est « vivante » si elle est déclarée telle, ou née depuis moins de 110 ans sans date de décès. Les photos et médias ne sont pas inclus dans un GEDCOM.")}</p>
+                <p className="text-[11px] text-muted-foreground">{tr("Une personne est « vivante » si elle est déclarée telle, ou née depuis moins de 110 ans sans date de décès.")}</p>
+                <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={withPhotos} onChange={(e) => setWithPhotos(e.target.checked)} />
+                  <span>{tr("Joindre les photos et les actes")}<span className="block text-[11px] text-muted-foreground">{tr("Des copies sont placées dans un dossier à côté du fichier : gardez les deux ensemble. Si vous masquez ou excluez les personnes vivantes, les photos où l'une d'elles est identifiée ne sont pas jointes ; une personne que vous n'avez pas nommée peut rester visible.")}</span></span></label>
               </>
             )}
             {result && <p className="text-sm rounded-md bg-muted/50 px-3 py-2" role="status">{result}</p>}

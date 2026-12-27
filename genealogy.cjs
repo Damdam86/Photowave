@@ -657,20 +657,22 @@ function createGenealogy(db) {
    * @param opts.version  5 (GEDCOM 5.5.1, défaut) ou 7 (GEDCOM 7.0)
    * @param opts.branch   { rootId, mode:'ancestors'|'descendants'|'both', generations } ; absent = tout l'arbre
    * @param opts.living   'keep' (défaut) | 'mask' (nom « Privé », rien d'autre, marqué privé) | 'hide' (exclues du fichier)
-   * @returns { text, stats:{ people, hiddenLiving, maskedLiving, unknownStatus } }
+   * @param opts.media    photos à joindre (gedcomMedia.exportList), déjà copiées à côté du fichier
+   * @returns { text, stats:{ people, hiddenLiving, maskedLiving, unknownStatus }, shown, livingIds } ; `shown` = personnes exportées non masquées
    */
-  function exportGedcomReport({ version = 5, branch = null, living = 'keep', now = new Date() } = {}) {
+  function exportGedcomReport({ version = 5, branch = null, living = 'keep', media = [], now = new Date() } = {}) {
     if (!['keep', 'mask', 'hide'].includes(living)) throw new Error(tr("Option « personnes vivantes » inconnue"));
     const v7 = version === 7;
     const nowYear = now.getFullYear();
     const everyone = db.prepare(`${PERSON_SELECT} ORDER BY p.created_at, p.rowid`).all();
     const wanted = branch ? branchIds(branch) : null;
     const stats = { people: 0, hiddenLiving: 0, maskedLiving: 0, unknownStatus: 0 };
-    const masked = new Set();
+    const masked = new Set(), livingIds = new Set();
     const people = [];
     for (const p of everyone) {
-      if (wanted && !wanted.has(p.id)) continue;
       const status = livingStatus(p, nowYear);
+      if (status === 'living') livingIds.add(p.id);
+      if (wanted && !wanted.has(p.id)) continue;
       if (status === 'unknown') stats.unknownStatus++;
       if (status === 'living' && living === 'hide') { stats.hiddenLiving++; continue; }
       if (status === 'living' && living === 'mask') { masked.add(p.id); stats.maskedLiving++; }
@@ -778,6 +780,9 @@ function createGenealogy(db) {
         }
       }
       if (p.notes) line(1, 'NOTE', p.notes);
+      // La première photo sert de portrait dans la plupart des logiciels : on commence par celles où le visage est reconnu.
+      media.map((m, i) => [m, i + 1]).filter(([m]) => m.people.has(p.id)).sort(([a], [b]) => (a.act - b.act) || (b.people.get(p.id) - a.people.get(p.id)))
+        .forEach(([, n]) => line(1, 'OBJE', `@M${n}@`));
       famList.forEach((f) => {
         if (f.parents.includes(p.id)) line(1, 'FAMS', `@F${famIndex.get(f)}@`);
         if (f.children.includes(p.id)) line(1, 'FAMC', `@F${famIndex.get(f)}@`);
@@ -811,12 +816,22 @@ function createGenealogy(db) {
       if (s.reference) line(1, 'PUBL', s.reference);
       if (s.notes) line(1, 'NOTE', s.notes);
     });
+    media.forEach((m, i) => {
+      line(0, `@M${i + 1}@ OBJE`);
+      out.push(`1 FILE ${v7 ? encodeURI(m.rel) : m.rel}`);          // jamais coupé en plusieurs lignes : c'est un chemin
+      line(2, 'FORM', v7 ? m.mime : m.ext.replace('jpeg', 'jpg').replace('tiff', 'tif'));
+      if (m.act) line(3, v7 ? 'MEDI' : 'TYPE', v7 ? 'MANUSCRIPT' : 'manuscript');
+      line(2, 'TITL', m.title);
+      if (m.date) line(1, '_DATE', toGedcom(m.date, { version }) || `(${m.date})`);
+      if (m.note) line(1, 'NOTE', m.note);
+    });
     line(0, 'TRLR');
-    return { text: out.join('\n') + '\n', stats };
+    return { text: out.join('\n') + '\n', stats, shown: new Set(people.filter((p) => !masked.has(p.id)).map((p) => p.id)), livingIds };
   }
 
   const importGedcom = (buffer, opts) => require('./gedcomImport.cjs').importGedcom(api, db, buffer, opts);
   const previewGedcom = (buffer) => require('./gedcomImport.cjs').previewGedcom(db, buffer);
+  const importedPeople = (buffer) => require('./gedcomImport.cjs').importedPeople(db, buffer);
 
   const api = {
     meta, placeId,
@@ -827,7 +842,7 @@ function createGenealogy(db) {
     legacyStatus, importLegacyTree,
     listEvents, createEvent, updateEvent, deleteEvent, listUnionsFor, updateUnion, removeUnion,
     setFilePeople, linkFile, suggest, listSuggestions, reviewSuggestion, listFilesWithLinks,
-    exportJson, exportGedcom, exportGedcomReport, importGedcom, previewGedcom, livingStatus, branchIds,
+    exportJson, exportGedcom, exportGedcomReport, importGedcom, previewGedcom, importedPeople, livingStatus, branchIds,
   };
   Object.assign(api, require('./genealogyTools.cjs')(db, api, { tx }));
   Object.assign(api, require('./genealogySources.cjs')(db, api, { tx }));

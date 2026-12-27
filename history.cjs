@@ -5,6 +5,7 @@
 
 const { tr } = require('./i18n.cjs');
 const TRACKED = ['people', 'person_names', 'parent_child', 'unions', 'associations', 'events', 'event_people', 'sources', 'citations', 'custom_fields', 'research_log', 'places', 'documents'];
+const LINKS = new Set(['media_people', 'event_files', 'act_people', 'external_refs']);      // non suivies : sans valeur une fois la personne ou l'événement disparu
 const KEEP_BATCHES = 300, KEEP_DAYS = 90;
 
 const LABELS = {
@@ -72,6 +73,8 @@ function install(db) {
       db.prepare('UPDATE _cur SET off = 1').run();
       db.transaction(() => {
         revertRows(rows);
+        // Photos rattachées à une fiche qui vient de disparaître : le lien part avec elle (comme lors d'une suppression ordinaire).
+        for (const b of db.pragma('foreign_key_check')) if (LINKS.has(b.table)) db.prepare(`DELETE FROM ${b.table} WHERE rowid = ?`).run(b.rowid);
         const bad = db.pragma('foreign_key_check');
         if (bad.length) throw new Error(tr("Annulation impossible : des données ont changé depuis (liens orphelins)"));
         db.prepare('DELETE FROM change_log WHERE batch >= ? AND batch > 0').run(fromBatch);

@@ -3,6 +3,7 @@
 const { tr } = require('./i18n.cjs');
 const crypto = require('crypto');
 const { parseDate, toText } = require('./fuzzyDate.cjs');
+const { readMedia } = require('./gedcomMedia.cjs');
 
 const MAX_WARNINGS = 50;
 
@@ -199,11 +200,14 @@ function parseGedcom(text) {
       });
     }
   }
-  return { individuals, families, sources, warnings, charset, source: val(head, 'SOUR') };
+  // Même parcours que ci-dessus : le rang d'un événement dans la fiche désigne events[rang].
+  const isEvent = (c) => !!EVENT_TAGS[c.tag] || (!!ATTR_TAGS[c.tag] && !(c.tag === 'FACT' && val(c, 'TYPE')));
+  const media = readMedia(roots, { convertDate, isEvent });
+  return { individuals, families, sources, media, version: val(kid(head, 'GEDC'), 'VERS') || null, warnings, charset, source: val(head, 'SOUR') };
 }
 
 /** Importe dans la base. Retourne un rapport, ou { skipped } si ce fichier a déjà été importé. */
-function importGedcom(gen, db, buffer, { force = false } = {}) {
+function importGedcom(gen, db, buffer, { force = false, onMedia = null } = {}) {
   const text = Buffer.isBuffer(buffer) ? decodeGedcom(buffer) : String(buffer);
   const sourceHash = crypto.createHash('sha256').update(text).digest('hex');
   if (!force && db.prepare('SELECT 1 FROM external_refs WHERE source = ? LIMIT 1').get(sourceHash)) {
@@ -218,6 +222,7 @@ function importGedcom(gen, db, buffer, { force = false } = {}) {
   db.transaction(() => {
     const ids = new Map();
     const pendingAssoc = [];
+    const eventIds = new Map();      // fiche du fichier -> identifiants de ses événements, dans l'ordre du fichier
     // Sources : une seule fois chacune, même citée cent fois.
     const srcIds = new Map();
     const sourceFor = (c) => {
@@ -266,6 +271,8 @@ function importGedcom(gen, db, buffer, { force = false } = {}) {
       for (const e of p.events) {
         const ev = gen.createEvent({ person_id: person.id, event_type: e.type, event_date: e.date, place_label: e.place, description: e.description });
         cite(e.cites, 'event', ev.id);
+        if (!eventIds.has(p.xref)) eventIds.set(p.xref, []);
+        eventIds.get(p.xref).push(ev.id);
         if (e.assoc && e.assoc.length) pendingAssoc.push({ eventId: ev.id, owner: person.id, assoc: e.assoc });
         report.events++;
       }
@@ -303,8 +310,15 @@ function importGedcom(gen, db, buffer, { force = false } = {}) {
         }
       }
     }
+    if (onMedia) report.media = onMedia({ personOf: (x) => ids.get(x) || null, eventOf: (x, rank) => (eventIds.get(x) || [])[rank] || null });
   })();
   return report;
+}
+
+/** Fiches créées par un import précédent de ce même fichier : permet d'y rattacher les photos après coup. */
+function importedPeople(db, buffer) {
+  const hash = crypto.createHash('sha256').update(Buffer.isBuffer(buffer) ? decodeGedcom(buffer) : String(buffer)).digest('hex');
+  return new Map(db.prepare('SELECT ref, person_id FROM external_refs WHERE source = ?').all(hash).map((r) => [r.ref, r.person_id]));
 }
 
 
@@ -314,11 +328,10 @@ function previewGedcom(db, buffer) {
   const { roots } = parseTree(text);
   const parsed = parseGedcom(text);
   const walk = (n, fn) => { fn(n); for (const c of n.children) walk(c, fn); };
-  let media = 0, dates = 0, unreadable = 0;
+  let dates = 0, unreadable = 0;
   const dateSamples = new Map(), places = new Map();
   for (const r of roots) walk(r, (n) => {
-    if (n.tag === 'OBJE') media++;
-    else if (n.tag === 'DATE' && n.value.trim()) {
+    if (n.tag === 'DATE' && n.value.trim()) {
       dates++;
       const raw = n.value.trim(), read = convertDate(raw);
       if (read === raw && !parseDate(raw.replace(/@#DGREGORIAN@\s*/gi, '')).parts) unreadable++;
@@ -339,9 +352,9 @@ function previewGedcom(db, buffer) {
     withNames: ind.filter((p) => p.given || p.surname).length, noName: ind.filter((p) => !p.given && !p.surname).length,
     events: ind.reduce((s, p) => s + p.events.length, 0), dates, unreadableDates: unreadable,
     dateSamples: [...dateSamples.entries()].map(([raw, read]) => ({ raw, read })), placeSamples: topPlaces, placeLevels: commas,
-    mediaRefs: media, warnings: parsed.warnings,
+    mediaRefs: parsed.media.length, warnings: parsed.warnings,
     alreadyImported: !!db.prepare('SELECT 1 FROM external_refs WHERE source = ? LIMIT 1').get(hash),
   };
 }
 
-module.exports = { decodeGedcom, parseGedcom, importGedcom, previewGedcom };
+module.exports = { decodeGedcom, parseGedcom, importGedcom, previewGedcom, importedPeople };

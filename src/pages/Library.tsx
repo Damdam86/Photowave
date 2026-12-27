@@ -103,6 +103,7 @@ export default function Library({ acts = false }: { acts?: boolean }) {
   const [loading, setLoading] = useState(false);
   const [crossAlbumMode, setCrossAlbumMode] = useState(false);
   // « Toutes les photos » : vue de l'ensemble des bibliothèques, par défaut (mémorisée)
+  const [looseCount, setLooseCount] = useState(0);
   const [showAll, setShowAllState] = useState<boolean>(() => { try { return localStorage.getItem('pw.library.all') !== '0'; } catch { return true; } });
   const setShowAll = (v: boolean) => { setShowAllState(v); try { localStorage.setItem('pw.library.all', v ? '1' : '0'); } catch { /* stockage indisponible */ } };
   const [reloadTick, setReloadTick] = useState(0);
@@ -160,7 +161,8 @@ export default function Library({ acts = false }: { acts?: boolean }) {
 
   const serverFilter = useMemo(() => toServerFilter(filters, { undated: undatedMode, noPeople: noPeopleMode, eventId, acts: acts ? actView : null, actType }), [filters, undatedMode, noPeopleMode, eventId, acts, actView, actType]);
   const filterKey = JSON.stringify(serverFilter);
-  const allPhotosView = !crossAlbumMode && (acts || (showAll && albums.length > 1));
+  const manyPlaces = albums.length + (looseCount > 0 ? 1 : 0) > 1;       // plusieurs dossiers, ou un dossier et des photos ajoutées seules
+  const allPhotosView = !crossAlbumMode && (acts || albums.length === 0 || (showAll && manyPlaces));
   const scopeAll = crossAlbumMode || allPhotosView;
   const albumScope = scopeAll ? null : currentAlbumId;
 
@@ -174,7 +176,8 @@ export default function Library({ acts = false }: { acts?: boolean }) {
   }, []);
 
   const loadAlbums = async () => {
-    const list = await api.listAlbums();
+    const [list, stats] = await Promise.all([api.listAlbums(), api.getStats().catch(() => null)]);
+    setLooseCount(stats?.loose ?? 0);
     setAlbums(list);
     setAlbumsLoaded(true);
     setCurrentAlbumId(cur => (list.length > 0 && cur === null ? list[0].id : cur));
@@ -649,7 +652,7 @@ export default function Library({ acts = false }: { acts?: boolean }) {
     exif: f.e_make ? { Make: f.e_make, Model: f.e_model } : undefined,
   });
 
-  if (albumsLoaded && albums.length === 0 && !loading && !acts) {
+  if (albumsLoaded && albums.length === 0 && looseCount === 0 && !loading && !acts) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-background">
         <div className="text-center space-y-6 max-w-md">
@@ -685,13 +688,13 @@ export default function Library({ acts = false }: { acts?: boolean }) {
         {/* En-tête */}
         <div className="flex items-center justify-between gap-4 flex-wrap">
           <div className="flex items-center gap-3">
-            {albums.length > 1 && !crossAlbumMode && !acts && (
+            {manyPlaces && albums.length > 0 && !crossAlbumMode && !acts && (
               <Select value={allPhotosView ? '_all' : String(currentAlbumId)} onValueChange={v => { if (v === '_all') setShowAll(true); else { setShowAll(false); setCurrentAlbumId(Number(v)); } }}>
                 <SelectTrigger className="w-56">
                   <SelectValue placeholder={tr("Bibliothèque")} />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="_all">{tr("Toutes les photos ({0})", albums.reduce((n, a) => n + (a.total || 0), 0))}</SelectItem>
+                  <SelectItem value="_all">{tr("Toutes les photos ({0})", albums.reduce((n, a) => n + (a.total || 0), looseCount))}</SelectItem>
                   {albums.map(a => (
                     <SelectItem key={a.id} value={String(a.id)}>{a.name} ({a.total})</SelectItem>
                   ))}

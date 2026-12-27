@@ -203,6 +203,8 @@ export interface MonthStats {
 
 export interface AppStats {
   photos: number;
+  /** Photos ajoutées sans leur dossier (depuis un GEDCOM). */
+  loose?: number;
   albums: number;
   persons: number;
   tags: number;

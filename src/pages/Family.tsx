@@ -239,18 +239,26 @@ export default function Family() {
     if (!pre.success) { toast.error(pre.error || tr("Fichier illisible")); return; }
     setGedcomPreview(pre.preview);
   };
-  const confirmGedcomImport = async () => {
-    setGedcomBusy(true);
-    try { await runGedcomImport(); } finally { setGedcomBusy(false); setGedcomPreview(null); }
+  const findGedcomPhotos = async () => {
+    const r = await window.electronAPI?.invoke('genealogy:gedcom-media-folder');
+    if (r?.success) setGedcomPreview((p) => (p ? { ...p, media: r.media } : p));
+    else if (r && r.error !== 'Annulé') toast.error(r.error);
   };
-  const runGedcomImport = async () => {
-    const res = await window.electronAPI?.invoke('genealogy:import-gedcom', { confirmPreview: true });
+  const confirmGedcomImport = async (photos: boolean) => {
+    setGedcomBusy(true);
+    try { await runGedcomImport(photos); } finally { setGedcomBusy(false); setGedcomPreview(null); }
+  };
+  const runGedcomImport = async (photos: boolean) => {
+    const res = await window.electronAPI?.invoke('genealogy:import-gedcom', { confirmPreview: true, photos });
     if (!res) return;
     if (res.error === 'Annulé') return;
     if (!res.success) { toast.error(res.error || tr("Échec de l'import")); return; }
+    const media = res.report?.media;
+    const mediaText = media ? [media.photos ? tr("{0} photo(s) rattachée(s), réunies dans l'album « {1} »", media.photos, media.album) : '', media.documents ? tr("{0} document(s) rangé(s) dans les actes", media.documents) : ''].filter(Boolean).join(' · ') : '';
+    if (media && res.report.skipped === 'already-imported') { toast.success(mediaText || tr("Aucune photo à ajouter : elles étaient déjà rattachées.")); await loadFamilyData(); return; }
     if (res.report?.skipped === 'already-imported') { toast.info(tr("Ce fichier GEDCOM a déjà été importé.")); return; }
     const r = res.report;
-    toast.success(tr("Import terminé : {0} personne(s), {1} union(s), {2} événement(s)", r.people, r.unions, r.events));
+    toast.success(tr("Import terminé : {0} personne(s), {1} union(s), {2} événement(s)", r.people, r.unions, r.events), mediaText ? { description: mediaText } : undefined);
     if (r.warnings?.length) toast.warning(tr("{0} avertissement(s) : {1}", r.warnings.length, r.warnings.slice(0, 3).join(' · ')));
     await loadFamilyData();
     loadDbPersons();
@@ -741,7 +749,7 @@ export default function Family() {
           { id: 'import', label: tr("Importer un fichier GEDCOM"), icon: <Upload size={14} />, run: () => { handleImportGedcom(); } },
         ].filter((c) => inDesktop || ['add'].includes(c.id))} />
       <ActDialog open={actOpen} initial={actDraft} onOpenChange={(o) => { setActOpen(o); if (!o) setActDraft(null); }} onDone={async (id) => { await loadFamilyData(); loadDbPersons(); setChecksKey((k) => k + 1); openPersonById(id); }} />
-      <GedcomPreview preview={gedcomPreview} busy={gedcomBusy} onConfirm={confirmGedcomImport} onCancel={() => setGedcomPreview(null)} />
+      <GedcomPreview preview={gedcomPreview} busy={gedcomBusy} onFindPhotos={findGedcomPhotos} onConfirm={confirmGedcomImport} onCancel={() => setGedcomPreview(null)} />
       <TreeChat open={chatOpen} onOpenChange={setChatOpen} focusId={currentPerson ? getPersonId(currentPerson) ?? undefined : undefined} onOpenPerson={openPersonById} />
       <KinshipDialog open={kinshipOpen} onOpenChange={setKinshipOpen} initialA={currentPerson ? getPersonId(currentPerson) ?? undefined : undefined} onOpenPerson={openPersonById} />
       <HistoryDialog open={historyOpen} onOpenChange={setHistoryOpen} onChanged={refreshAfterTreeChange} />

@@ -8,6 +8,8 @@ const savedLang = () => { try { return JSON.parse(fs.readFileSync(LANG_FILE, 'ut
 const systemLang = () => { try { return app.getPreferredSystemLanguages()[0]; } catch (_) { return Intl.DateTimeFormat().resolvedOptions().locale; } };
 setLang(pickLang(savedLang(), systemLang()));
 const xmp = require('./xmp.cjs');
+const gedcomMedia = require('./gedcomMedia.cjs');
+const { decodeGedcom, parseGedcom } = require('./gedcomImport.cjs');
 const { rotateOrientation } = require('./orientation.cjs');
 const { selectFrames } = require('./faces/evolution.cjs');
 const fuzzyDate = require('./fuzzyDate.cjs');
@@ -671,6 +673,24 @@ ipcMain.handle('genealogy:delete-person', safe((id) => { db.deletePersonById(nee
 ipcMain.handle('genealogy:detach-person', safe((id) => { db.gen.detachFromTree(needId(id)); return treeModel(); }, NO_DB));
 ipcMain.handle('genealogy:set-root', safe((id) => { db.gen.setRoot(id ? needId(id) : null); return { success: true }; }, NO_DB));
 
+/** Copie les photos des personnes exportées dans un dossier neuf, à côté du GEDCOM. Les originaux ne sont que lus. */
+async function copyGedcomPhotos(gedPath, { shown, livingIds }, living) {
+  const dir = path.dirname(gedPath), stem = path.parse(gedPath).name;
+  let folder = `${stem}_photos`;
+  for (let i = 2; fs.existsSync(path.join(dir, folder)); i++) folder = `${stem}_photos_${i}`;     // on n'écrit jamais dans un dossier existant
+  const list = gedcomMedia.exportList(db.sqlite, { visible: shown, refused: (id) => living !== 'keep' && livingIds.has(id), folder });
+  const files = [];
+  if (list.files.length) await fs.promises.mkdir(path.join(dir, folder));
+  for (const f of list.files) {
+    try { await fs.promises.copyFile(f.source, path.join(dir, folder, f.name), fs.constants.COPYFILE_EXCL); files.push(f); }
+    catch (err) {
+      if (err.code === 'ENOSPC') throw new Error(tr("Il n'y a plus assez de place sur le disque pour copier les photos."));
+      console.warn('Photo non copiée :', err.message);
+    }
+  }
+  return { files, withheld: list.withheld, lost: list.files.length - files.length, folder: files.length ? folder : null };
+}
+
 ipcMain.handle('genealogy:export', async (e, input) => {
   if (!db) return NO_DB;
   try {
@@ -694,7 +714,16 @@ ipcMain.handle('genealogy:export', async (e, input) => {
     });
     if (result.canceled || !result.filePath) return { success: false, error: 'Annulé' };
     let stats = null, content;
-    if (isGed) { const r = db.gen.exportGedcomReport({ version, branch, living }); content = r.text; stats = r.stats; }
+    if (isGed) {
+      const opts = { version, branch, living };
+      let r = db.gen.exportGedcomReport(opts), photos = null;
+      if (o.photos === true) {
+        photos = await copyGedcomPhotos(result.filePath, r, living);
+        r = db.gen.exportGedcomReport({ ...opts, media: photos.files });
+      }
+      content = r.text;
+      stats = { ...r.stats, ...(photos ? { photos: photos.files.length, withheld: photos.withheld, lost: photos.lost, photoFolder: photos.folder } : {}) };
+    }
     else content = JSON.stringify(db.gen.exportJson(), null, 2);
     fs.writeFileSync(result.filePath, content, 'utf8');
     return { success: true, filePath: result.filePath, stats };
@@ -1190,7 +1219,39 @@ ipcMain.handle('geneart:orders', geneartSafe(async () => ({ success: true, ...(a
 
 // ─── Import GEDCOM, noms, événements, unions ────────────────────────────────
 const MAX_GEDCOM_BYTES = 100 * 1024 * 1024;
-let pendingGedcom = null;   // fichier choisi à l'étape « aperçu », importé seulement si l'utilisateur confirme
+let pendingGedcom = null;   // { file, folder, located } : choisi à l'étape « aperçu », importé seulement si l'utilisateur confirme
+function locateGedcomMedia(file, folder = null) {
+  const parsed = parseGedcom(decodeGedcom(fs.readFileSync(file)));
+  if (!parsed.media.length) return [];
+  const known = db.sqlite.prepare('SELECT path FROM afiles').all().map((r) => r.path);
+  return gedcomMedia.locate(parsed.media, { gedcomPath: file, folder, known, exts: LIBRARY_EXTS, version: parsed.version });
+}
+/** Ajoute à la bibliothèque les fichiers retrouvés. Renvoie chemin -> identifiant, et les fichiers qui n'y étaient pas. */
+async function indexGedcomMedia(located, sender) {
+  const ids = new Map(), added = [];
+  const paths = [...new Set(located.filter((m) => m.state === 'found').map((m) => m.path))];
+  for (let i = 0; i < paths.length; i++) {
+    const known = db.getFileByPath(paths[i]);
+    try {
+      const id = known ? known.id : await indexFile(db.albumOfPath(paths[i]) ?? db.looseAlbum(), paths[i]);
+      ids.set(paths[i], id);
+      if (!known) added.push(id);
+    } catch (err) { console.warn('Photo du GEDCOM ignorée :', err.message); }
+    if (!sender.isDestroyed() && (i % 5 === 4 || i === paths.length - 1)) sender.send('gedcom:progress', { done: i + 1, total: paths.length });
+  }
+  return { ids, added };
+}
+ipcMain.handle('genealogy:gedcom-media-folder', async () => {
+  if (!db) return NO_DB;
+  try {
+    if (!pendingGedcom) throw new Error(tr("Choisissez d'abord le fichier GEDCOM."));
+    const pick = await dialog.showOpenDialog(mainWindow, { title: tr("Dossier où se trouvent les photos"), properties: ['openDirectory'] });
+    if (pick.canceled || !pick.filePaths.length) return { success: false, error: 'Annulé' };
+    pendingGedcom.folder = pick.filePaths[0];
+    pendingGedcom.located = locateGedcomMedia(pendingGedcom.file, pendingGedcom.folder);
+    return { success: true, media: gedcomMedia.summary(pendingGedcom.located) };
+  } catch (err) { return { success: false, error: err.message }; }
+});
 ipcMain.handle('genealogy:gedcom-preview', async () => {
   if (!db) return NO_DB;
   try {
@@ -1204,15 +1265,15 @@ ipcMain.handle('genealogy:gedcom-preview', async () => {
     if (fs.statSync(file).size > MAX_GEDCOM_BYTES) throw new Error(tr("Fichier trop volumineux (100 Mo maximum)"));
     const preview = db.gen.previewGedcom(fs.readFileSync(file));
     if (!preview.individuals) throw new Error(tr("Aucune personne trouvée : ce fichier ne ressemble pas à un GEDCOM."));
-    pendingGedcom = file;
-    return { success: true, preview: { ...preview, fileName: path.basename(file) } };
+    pendingGedcom = { file, folder: null, located: locateGedcomMedia(file) };
+    return { success: true, preview: { ...preview, fileName: path.basename(file), media: gedcomMedia.summary(pendingGedcom.located) } };
   } catch (err) { pendingGedcom = null; return { success: false, error: err.message }; }
 });
 ipcMain.handle('genealogy:import-gedcom', async (e, input) => {
   if (!db) return NO_DB;
   try {
-    let file;
-    if (obj(input).confirmPreview === true && pendingGedcom) { file = pendingGedcom; }
+    let file, located = null;
+    if (obj(input).confirmPreview === true && pendingGedcom) { file = pendingGedcom.file; if (obj(input).photos === true) located = pendingGedcom.located; }
     else {
       const pick = await dialog.showOpenDialog(mainWindow, {
         title: tr("Importer un fichier GEDCOM"),
@@ -1224,8 +1285,35 @@ ipcMain.handle('genealogy:import-gedcom', async (e, input) => {
     }
     pendingGedcom = null;
     if (fs.statSync(file).size > MAX_GEDCOM_BYTES) throw new Error(tr("Fichier trop volumineux (100 Mo maximum)"));
-    const report = db.gen.importGedcom(fs.readFileSync(file));
-    return { success: true, report, ...(report.skipped === 'already-imported' ? {} : treeModel()) };
+    const buffer = fs.readFileSync(file);
+    const { ids, added } = located ? await indexGedcomMedia(located, e.sender) : { ids: new Map(), added: [] };
+    // À partir d'ici tout est synchrone : fiches et photos forment un seul lot de l'historique, même si l'interface a fait d'autres appels entre-temps.
+    db.history.beginBatch('genealogy:import-gedcom');
+    const attachWith = (refs) => gedcomMedia.attach({ db: db.sqlite, gen: db.gen, acts: db.acts }, located, ids, refs);
+    let report;
+    try {
+      report = db.gen.importGedcom(buffer, located ? { onMedia: attachWith } : {});
+      if (report.skipped === 'already-imported' && located) {              // personnes importées une autre fois : on ajoute seulement les photos
+        const people = db.gen.importedPeople(buffer);
+        report.media = attachWith({ personOf: (x) => people.get(x) || null });
+      }
+    } catch (err) {
+      const drop = db.sqlite.prepare('DELETE FROM afiles WHERE id = ?');
+      added.forEach((id) => drop.run(id));                                 // import annulé : la bibliothèque redevient ce qu'elle était
+      throw err;
+    }
+    if (report.media) {
+      const { photoIds, ...media } = report.media;
+      if (photoIds.length) {
+        const name = tr("Photos de « {0} »", path.parse(file).name).slice(0, 80);
+        const album = db.listValbums().find((v) => v.name === name && !v.rule) || db.createValb(name);
+        db.addFilesToValb(album.id, photoIds);
+        media.album = album.name;
+      }
+      report.media = media;
+      startHashing(e.sender);
+    }
+    return { success: true, report, ...(report.skipped === 'already-imported' && !report.media ? {} : treeModel()) };
   } catch (err) {
     return { success: false, error: err.message };
   }

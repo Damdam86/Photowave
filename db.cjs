@@ -655,6 +655,8 @@ function listValbFiles(albumId) {
 function getStats() {
   const photos = db.prepare(`SELECT COUNT(*) as n FROM afiles f WHERE ${NOT_ACT}`).get().n;
   const albums = db.prepare('SELECT COUNT(*) as n FROM albums WHERE path <> ?').get(LOOSE).n;
+  // Photos ajoutées sans leur dossier (depuis un GEDCOM, par exemple) : elles ne sont comptées dans aucun dossier de la bibliothèque.
+  const loose = db.prepare(`SELECT COUNT(*) as n FROM afiles f WHERE f.album_id IN (SELECT id FROM albums WHERE path = ?) AND ${NOT_ACT}`).get(LOOSE).n;
   const persons = gen.countPeople();
   const tags = db.prepare('SELECT COUNT(*) as n FROM atags').get().n;
   const cameras = db.prepare(
@@ -671,7 +673,7 @@ function getStats() {
   const topRated = db.prepare(
     `SELECT id, name, rating FROM afiles f WHERE rating >= 4 AND ${NOT_ACT} ORDER BY rating DESC, taken_date DESC LIMIT 5`
   ).all();
-  return { photos, albums, persons, tags, cameras, byMonth, recentFiles, topRated };
+  return { photos, albums, loose, persons, tags, cameras, byMonth, recentFiles, topRated };
 }
 
 // ─── Tags ─────────────────────────────────────────────────────────────────────
