@@ -827,7 +827,7 @@ function createGenealogy(db) {
     legacyStatus, importLegacyTree,
     listEvents, createEvent, updateEvent, deleteEvent, listUnionsFor, updateUnion, removeUnion,
     setFilePeople, linkFile, suggest, listSuggestions, reviewSuggestion, listFilesWithLinks,
-    exportJson, exportGedcom, exportGedcomReport, importGedcom, previewGedcom, livingStatus,
+    exportJson, exportGedcom, exportGedcomReport, importGedcom, previewGedcom, livingStatus, branchIds,
   };
   Object.assign(api, require('./genealogyTools.cjs')(db, api, { tx }));
   Object.assign(api, require('./genealogySources.cjs')(db, api, { tx }));

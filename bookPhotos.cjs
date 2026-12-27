@@ -44,6 +44,44 @@ function createPhotoTools(db) {
   return { isGroup, dateOf, peopleOf: (id) => peopleRows.all(id), facesOf: (id) => faceRows.all(id) };
 }
 
+/** Un commentaire très long suit la photo comme un texte courant, sans être coupé. */
+const isLong = (f) => !f.act && f.comment.length > 170;
+/** Légende d'une photo en grand : sans les noms, déjà donnés par « qui est qui », ni le long commentaire, écrit dessous. */
+function featureCaption(f, group) {
+  if (!isLong(f) && !(group && !f.comment)) return f.caption;
+  const when = f.caption.text.slice(0, f.caption.bold);
+  return { text: [when, f.place].filter(Boolean).join(' · '), bold: when.length };
+}
+/** Légende avec les noms seuls (« Léa Moreau, Paul Moreau »), au-delà de cinq personnes aucun. */
+function namesCaption(f) {
+  const who = f.people.length <= 5 ? f.people.map((q) => q.name) : [], c = photoCaption({ ...f, others: who });
+  if (!f.comment && who.length) c.text = c.text.replace(tr("Avec {0}", who.join(', ')), who.join(', '));
+  return c;
+}
+
+/** « Qui est qui » : un numéro posé sous chaque visage, et la liste des noms avec les âges. `faces` va de gauche à droite. */
+function whoIsWho(f, faces, width) {
+  const byId = new Map((f.people || []).map((q) => [q.id, q]));
+  const seen = faces.filter((x) => byId.has(x.id)), others = faces.length ? f.people.filter((q) => !seen.some((x) => x.id === q.id)) : [];
+  const nameOf = (q) => { const a = ageAt(q, f.from, f.to); return `${q.name}${a ? `, ${tr("{0} an{1}", a, plural(a))}` : ''}`; };
+  const colW = (width - 10) / 2, key = seen.map((x) => wrap(nameOf(byId.get(x.id)), colW - 9, 10));
+  const half = Math.ceil(key.length / 2), colH = (list) => list.reduce((n, l) => n + l.length * 5 + 1.2, 0);
+  const keyH = key.length ? Math.max(colH(key.slice(0, half)), colH(key.slice(half))) + 3 : 0;
+  const also = others.length ? wrap(tr("Aussi sur la photo : {0}", others.map((q) => q.name).join(', ')), width - 6, 9) : [], S = 6.4;
+  return {
+    h: keyH + also.length * 4.5,
+    tags: (x0, y0, w, h) => seen.map((x, i) => box(x0 + Math.min(w - S, Math.max(0, (x.x + x.w / 2) * w - S / 2)), y0 + Math.min(h - S, (x.y + x.h) * h - 1), S, S, String(i + 1), 'tag')).join(''),
+    html(x0, y0) {
+      let html = '';
+      [key.slice(0, half), key.slice(half)].forEach((list, col) => {
+        let ky = y0 + 3;
+        list.forEach((l, i) => { const x = x0 + col * (colW + 10); html += box(x, ky, 8, null, String(col * half + i + 1), '', 'font-size:10pt;line-height:5mm;font-weight:600') + box(x + 7, ky, colW, null, lines(l), '', 'font-size:10pt;line-height:5mm'); ky += l.length * 5 + 1.2; });
+      });
+      return html + (also.length ? box(x0, y0 + 2 + keyH, width, null, lines(also), 'm', 'font-size:9pt;line-height:4.5mm') : '');
+    },
+  };
+}
+
 /** Pose les photos dans un livre. `doc` vient de bookLayout.createPages. */
 function createFlow(doc, { isGroup, facesOf }) {
   let flip = false, scale = 1;
@@ -76,36 +114,18 @@ function createFlow(doc, { isGroup, facesOf }) {
 
   /** Photo en grand : un groupe avec « qui est qui », ou une photo accompagnée d'un long commentaire. */
   function feature(f, group) {
-    const faces = group ? facesOf(f.id) : [];
-    const byId = new Map((f.people || []).map((q) => [q.id, q]));
-    const seen = faces.filter((x) => byId.has(x.id));
-    const others = group ? f.people.filter((q) => !seen.some((x) => x.id === q.id)) : [];
-    const nameOf = (q) => { const a = ageAt(q, f.from, f.to); return `${q.name}${a ? `, ${tr("{0} an{1}", a, plural(a))}` : ''}`; };
-    const colW = (WIDTH - 10) / 2, key = seen.map((x) => wrap(nameOf(byId.get(x.id)), colW - 9, 10));
-    const half = Math.ceil(key.length / 2), colH = (list) => list.reduce((n, l) => n + l.length * 5 + 1.2, 0);
-    const keyH = key.length ? Math.max(colH(key.slice(0, half)), colH(key.slice(half))) + 3 : 0;
-    const also = others.length ? wrap(tr("Aussi sur la photo : {0}", others.map((q) => q.name).join(', ')), WIDTH - 6, 9) : [];
-    // Un commentaire très long suit la photo comme un texte courant, sans être coupé.
-    const when = f.caption.text.slice(0, f.caption.bold);
-    const long = !f.act && f.comment.length > 170;
-    const cap = long ? { text: [when, f.place].filter(Boolean).join(' · '), bold: when.length } : group && !f.comment ? { text: [when, f.place].filter(Boolean).join(' · '), bold: when.length } : f.caption;
-    const textH = L.caption(cap, 0, 0, WIDTH).h + 4 + keyH + also.length * 4.5;
+    const key = whoIsWho(f, group ? facesOf(f.id) : [], WIDTH), cap = featureCaption(f, group), long = isLong(f);
+    const textH = L.caption(cap, 0, 0, WIDTH).h + 4 + key.h;
     const max = PAGE.bottom - PAGE.top - textH - 6;
     let h = Math.min(140 * scale, max, WIDTH / f.ratio);
     if (doc.room() < h + textH) { if (doc.room() >= h * 0.75 + textH && h * 0.75 >= 60) h = doc.room() - textH; else doc.fresh(); }
-    const w = h * f.ratio, y = doc.y(), S = 6.4;
-    const tags = seen.map((x, i) => box(PAGE.left + Math.min(w - S, Math.max(0, (x.x + x.w / 2) * w - S / 2)), y + Math.min(h - S, (x.y + x.h) * h - 1), S, S, String(i + 1), 'tag')).join('');
+    const w = h * f.ratio, y = doc.y();
     const c = L.caption(cap, PAGE.left, y + h + 2, WIDTH);
-    let html = picture(f.src, PAGE.left, y, w, h) + tags + c.html;
-    [key.slice(0, half), key.slice(half)].forEach((list, col) => {
-      let ky = y + h + 2 + c.h + 3;
-      list.forEach((l, i) => { const x = PAGE.left + col * (colW + 10); html += box(x, ky, 8, null, String(col * half + i + 1), '', 'font-size:10pt;line-height:5mm;font-weight:600') + box(x + 7, ky, colW, null, lines(l), '', 'font-size:10pt;line-height:5mm'); ky += l.length * 5 + 1.2; });
-    });
-    if (also.length) html += box(PAGE.left, y + h + 2 + c.h + 2 + keyH, WIDTH, null, lines(also), 'm', 'font-size:9pt;line-height:4.5mm');
+    const html = picture(f.src, PAGE.left, y, w, h) + key.tags(PAGE.left, y, w, h) + c.html + key.html(PAGE.left, y + h + 2 + c.h);
     doc.put(html, h + textH + 5);
     if (long) { doc.text(f.comment, { pt: 10.5, lh: 5.7 }); doc.skip(4); }
   }
   return { photosFlow, compose, heading, scale: () => scale, side: () => (flip = !flip) };
 }
 
-module.exports = { yearOf, isExact, plural, readable, ageAt, ageText, photoCaption, createPhotoTools, createFlow };
+module.exports = { yearOf, isExact, plural, readable, ageAt, ageText, photoCaption, namesCaption, featureCaption, isLong, whoIsWho, createPhotoTools, createFlow };

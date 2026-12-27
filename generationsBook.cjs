@@ -5,7 +5,7 @@ const { tr, locale } = require('./i18n.cjs');
 const { ordinal } = require('./reports.cjs');
 const { createBook, introTexts, truncatedText, legalText, genTitle } = require('./book.cjs');
 const L = require('./bookLayout.cjs');
-const { yearOf, plural, readable, photoCaption, createPhotoTools, createFlow } = require('./bookPhotos.cjs');
+const { yearOf, plural, readable, namesCaption, createPhotoTools, createFlow } = require('./bookPhotos.cjs');
 const { E, PAGE, WIDTH, mm, wrap, box, lines, picture } = L;
 
 const MAX_PHOTOS = 200, SUGGESTED = 100, PER_GROUP = 4, SHARP_PORTRAITS = 150;
@@ -70,9 +70,6 @@ function createGenerationsBook(gen, db, reports) {
     };
   }
 
-  const caption = (f) => photoCaption({ ...f, others: f.people.length <= 5 ? f.people.map((q) => q.name) : [], comment: f.comment });
-  const names = (f) => { const c = caption(f); if (!f.comment && f.people.length && f.people.length <= 5) { const w = f.people.map((q) => q.name).join(', '); c.text = c.text.replace(tr("Avec {0}", w), w); } return c; };
-
   /** Compose le livre. `imageOf(id, px)` et `portraitOf(personId, net)` rendent { src, w, h } ou null. */
   async function build(personId, { mode = 'ascendants', generations = 4, photoIds = null, coverId = null, titles = {}, title = '', author = '', hideLiving = false, imageOf = () => null, portraitOf = () => null, generatedOn = new Date() } = {}) {
     const desc = mode === 'descendants';
@@ -90,7 +87,7 @@ function createGenerationsBook(gen, db, reports) {
       const im = await imageOf(f.id, 1400);
       if (!im) { missing++; continue; }
       used++;
-      groups.find((g) => g.key === f.group.key).photos.push({ ...f, src: im.src, ratio: Math.min(4, Math.max(0.25, im.w / im.h)), px: Math.max(im.w, im.h), caption: names(f) });
+      groups.find((g) => g.key === f.group.key).photos.push({ ...f, src: im.src, ratio: Math.min(4, Math.max(0.25, im.w / im.h)), px: Math.max(im.w, im.h), caption: namesCaption(f) });
     }
 
     const doc = L.createPages(), { photosFlow, compose, heading } = createFlow(doc, tools);

@@ -49,6 +49,7 @@ Le projet est jeune (version 0.x). Gardez une sauvegarde de vos données importa
 - Dates approximatives (« vers 1950 »), calendrier républicain, sources et documents
 - Lien de parenté entre deux personnes, ancêtres communs, recensements
 - Import et export GEDCOM, rapports PDF, livre de famille au format Word
+- Livre « L'album » : de grandes photos par période, album, événement ou branche, avec « qui est qui » sur les groupes (PDF)
 - Livre « Les générations » : l'arbre en double page, puis un chapitre par génération avec portraits, récits et photos (PDF)
 - Livre « Une vie » : la frise d'une personne en double page, puis ses moments avec leurs photos (PDF)
 

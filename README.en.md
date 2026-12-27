@@ -51,6 +51,7 @@ The project is young (version 0.x). Keep a backup of any data that matters to yo
 - Approximate dates ("about 1950"), French Republican calendar, sources and documents
 - Relationship between two people, common ancestors, censuses
 - GEDCOM import and export, PDF reports, family book in Word format
+- “The album” book: large photos by period, album, event or branch, with a who's who for group photos (PDF)
 - “The generations” book: the tree across two pages, then one chapter per generation with portraits, stories and photos (PDF)
 - “One life” book: a person's timeline across two pages, then the moments of their life with their photos (PDF)
 

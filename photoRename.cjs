@@ -395,4 +395,4 @@ function createRenamer(db, { fsImpl = fs, sidecarMove = xmp.moveSidecar, acts = 
   return { plan, apply, runMoves, undo, history, recover };
 }
 
-module.exports = { createRenamer, dateLabel, cleanPart, normalizeOptions, DEFAULTS, PIECES };
+module.exports = { createRenamer, eventLabels, dateLabel, cleanPart, normalizeOptions, DEFAULTS, PIECES };

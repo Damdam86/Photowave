@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { api } from '@/lib/api';
+import { AlbumBookForm } from '@/components/family/AlbumBookForm';
 import { GenerationsBookForm } from '@/components/family/GenerationsBookForm';
 import { LifeBookForm } from '@/components/family/LifeBookForm';
 
@@ -18,7 +19,7 @@ interface Props { open: boolean; onOpenChange: (o: boolean) => void; currentPers
 export function ExportReports({ open, onOpenChange, currentPersonId }: Props) {
   const [people, setPeople] = useState<{ id: string; name: string }[]>([]);
   const [tab, setTab] = useState<'report' | 'book' | 'export'>('report');
-  const [bookKind, setBookKind] = useState<'life' | 'generations'>('life');
+  const [bookKind, setBookKind] = useState<'life' | 'generations' | 'album'>('life');
   // rapport
   const [type, setType] = useState('pedigree');
   const [personId, setPersonId] = useState('');
@@ -82,14 +83,14 @@ export function ExportReports({ open, onOpenChange, currentPersonId }: Props) {
 
         {tab === 'book' ? (
           <div className="space-y-3">
-            <div role="radiogroup" aria-label={tr("Quel livre ?")} className="grid grid-cols-2 gap-2">
-              {([['life', tr("Une vie"), tr("Une personne : sa frise en double page, puis ses moments avec leurs photos.")], ['generations', tr("Les générations"), tr("Une famille : son arbre en double page, puis un chapitre par génération.")]] as const).map(([k, name, what]) => (
+            <div role="radiogroup" aria-label={tr("Quel livre ?")} className="grid sm:grid-cols-3 gap-2">
+              {([['life', tr("Une vie"), tr("Une personne : sa frise en double page, puis ses moments avec leurs photos.")], ['generations', tr("Les générations"), tr("Une famille : son arbre en double page, puis un chapitre par génération.")], ['album', tr("L'album"), tr("De grandes photos, très peu de texte : une période, un album, un événement ou une branche.")]] as const).map(([k, name, what]) => (
                 <button key={k} type="button" role="radio" aria-checked={bookKind === k} onClick={() => setBookKind(k)} className={`rounded-lg border p-3 text-left ${bookKind === k ? 'border-brand bg-muted/50' : 'border-border hover:bg-muted/30'}`}>
                   <span className="block text-sm font-semibold">{name}</span><span className="block text-xs text-muted-foreground mt-0.5">{what}</span>
                 </button>
               ))}
             </div>
-            {bookKind === 'life' ? <LifeBookForm personId={chosen} options={options} onPerson={setPersonId} /> : <GenerationsBookForm personId={chosen} options={options} onPerson={setPersonId} />}
+            {bookKind === 'life' ? <LifeBookForm personId={chosen} options={options} onPerson={setPersonId} /> : bookKind === 'album' ? <AlbumBookForm personId={chosen} options={options} onPerson={setPersonId} /> : <GenerationsBookForm personId={chosen} options={options} onPerson={setPersonId} />}
           </div>
         ) : tab === 'report' ? (
           <div className="space-y-3">

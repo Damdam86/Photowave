@@ -14,6 +14,7 @@ const fuzzyDate = require('./fuzzyDate.cjs');
 const { createReports, renderHtml: renderReportHtml } = require('./reports.cjs');
 const { createBook } = require('./book.cjs');
 const { createGenerationsBook } = require('./generationsBook.cjs');
+const { createAlbumBook } = require('./albumBook.cjs');
 const { createLifeBook } = require('./lifeBook.cjs');
 const { searchLinks, isAllowedSearchUrl } = require('./searchLinks.cjs');
 const fm = require('./faces/faceMath.cjs');
@@ -793,7 +794,7 @@ async function askBookPath(title, ext) {
   return r.filePath.toLowerCase().endsWith(`.${ext}`) ? r.filePath : `${r.filePath}.${ext}`;
 }
 
-// ─── Livres illustrés (PDF) : « Une vie » et « Les générations » ──────────────
+// ─── Livres illustrés (PDF) : « Une vie », « Les générations » et « L'album » ──────────────
 const lifeBook = () => createLifeBook(db.gen, db.sqlite, createReports(db.gen, db.sqlite));
 /** Image à l'endroit pour l'impression ; un acte en PDF est représenté par la vignette de sa première page. */
 const bookImage = async (fileId, px) => {
@@ -826,7 +827,7 @@ const bookFace = async (personId, sharp = true) => {
   const src = bookPortrait(personId);
   return src ? { src } : null;
 };
-/** Choix communs aux deux livres, vérifiés ici avant usage. */
+/** Choix communs aux livres, vérifiés ici avant usage. */
 const bookChoices = (o) => ({
   photoIds: Array.isArray(o.photoIds) ? o.photoIds.filter(Number.isInteger).slice(0, 2000) : null, coverId: Number.isInteger(o.coverId) ? o.coverId : null,
   titles: Object.fromEntries(Object.entries(obj(o.titles)).slice(0, 40).map(([k, v]) => [k, String(v ?? '').slice(0, 80)])),
@@ -857,6 +858,23 @@ ipcMain.handle('book:life-generate', async (e, input) => {
     const o = obj(input), p = bookSubject(o.personId), choices = bookChoices(o);
     const friezeKeys = Array.isArray(o.friezeKeys) ? o.friezeKeys.filter((k) => typeof k === 'string').slice(0, 40) : null;
     return await saveIllustratedBook(choices.title.trim() || p.name, async () => lifeBook().build(p.id, { ...choices, friezeKeys, portrait: (await bookFace(p.id))?.src }));
+  } catch (err) { return { success: false, error: err.message }; }
+});
+
+const albumBook = () => createAlbumBook(db.gen, db.sqlite, createReports(db.gen, db.sqlite), { albums: db.listValbums, albumFiles: db.listValbFiles });
+const albumSource = (v) => {
+  const o = obj(v), year = (n) => (Number.isInteger(n) && n > 0 && n < 10000 ? n : null);
+  return { kind: ['album', 'event', 'branch'].includes(o.kind) ? o.kind : 'period', from: year(o.from), to: year(o.to), albumId: Number.isInteger(o.albumId) ? o.albumId : null,
+    eventId: typeof o.eventId === 'string' ? o.eventId : null, personId: typeof o.personId === 'string' ? o.personId : null, mode: String(o.mode ?? '') };
+};
+ipcMain.handle('book:album-sources', safe(() => ({ success: true, ...albumBook().sources() }), NO_DB));
+ipcMain.handle('book:album-prepare', safe((input) => ({ success: true, ...albumBook().prepare(albumSource(obj(input).source), { hideLiving: obj(input).hideLiving === true }) }), NO_DB));
+ipcMain.handle('book:album-chapters', safe((input) => ({ success: true, chapters: albumBook().chapters(albumSource(obj(input).source), { hideLiving: obj(input).hideLiving === true, photoIds: bookChoices(obj(input)).photoIds || [] }) }), NO_DB));
+ipcMain.handle('book:album-generate', async (e, input) => {
+  if (!db) return NO_DB;
+  try {
+    const o = obj(input), choices = bookChoices(o), source = albumSource(o.source);
+    return await saveIllustratedBook(choices.title.trim() || String(o.proposed ?? '').slice(0, 120) || tr("Album de famille"), () => albumBook().build(source, { ...choices, spreads: o.spreads !== false }));
   } catch (err) { return { success: false, error: err.message }; }
 });
 

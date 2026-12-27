@@ -6,7 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Calendar, Users, MapPin, Pencil, Trash2, Check, X, FolderPlus, Images, FolderOpen, Sparkles, Search } from "lucide-react";
+import { Calendar, Users, MapPin, Pencil, Trash2, Check, X, FolderPlus, Images, FolderOpen, Sparkles, Search, BookOpen } from "lucide-react";
+import { AlbumBookForm } from "@/components/family/AlbumBookForm";
 import { describeRule } from "@/lib/smartRule";
 import { api, LibraryFile, Person, VirtualAlbum, detectGender } from "@/lib/api";
 import { toast } from "sonner";
@@ -20,6 +21,7 @@ export default function Collections() {
   // Recherche et « tout afficher » par colonne : on montre d'abord les plus fréquents (top 20).
   const [query, setQuery] = useState<Record<Col, string>>({ years: '', persons: '', locations: '' });
   const [expanded, setExpanded] = useState<Record<Col, boolean>>({ years: false, persons: false, locations: false });
+  const [bookOf, setBookOf] = useState<VirtualAlbum | null>(null);   // album à transformer en livre
   const pick = <T,>(col: Col, list: T[], nameOf: (x: T) => string) => {
     const q = norm(query[col].trim());
     const found = q ? list.filter(x => norm(nameOf(x)).includes(q)) : list;
@@ -414,7 +416,10 @@ export default function Collections() {
                         </div>
                       </div>
                     </NavLink>
-                    <div className="px-3 pb-3 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                    <div className="px-3 pb-3 flex gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+                      {v.file_count > 0 && <Button size="sm" variant="ghost" className="h-6 gap-1 text-xs text-muted-foreground hover:text-foreground px-2" onClick={() => setBookOf(v)}>
+                        <BookOpen className="w-3 h-3" />{tr("En faire un livre")}
+                      </Button>}
                       <Button
                         size="sm" variant="ghost" className="h-6 gap-1 text-xs text-muted-foreground hover:text-foreground px-2"
                         onClick={() => startEditValb(v)}
@@ -435,6 +440,13 @@ export default function Collections() {
           </div>
         )}
       </section>
+
+      <Dialog open={!!bookOf} onOpenChange={() => setBookOf(null)}>
+        <DialogContent className="max-w-3xl max-h-[92vh] overflow-y-auto">
+          <DialogHeader><DialogTitle>{tr("Faire un livre de cet album")}</DialogTitle></DialogHeader>
+          {bookOf && <AlbumBookForm albumId={bookOf.id} />}
+        </DialogContent>
+      </Dialog>
 
       {/* Delete person confirmation dialog */}
       <Dialog open={!!deleteConfirm} onOpenChange={() => setDeleteConfirm(null)}>
