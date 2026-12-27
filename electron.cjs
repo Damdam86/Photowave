@@ -12,7 +12,8 @@ const { rotateOrientation } = require('./orientation.cjs');
 const { selectFrames } = require('./faces/evolution.cjs');
 const fuzzyDate = require('./fuzzyDate.cjs');
 const { createReports, renderHtml: renderReportHtml } = require('./reports.cjs');
-const { createBook, renderBookHtml } = require('./book.cjs');
+const { createBook } = require('./book.cjs');
+const { createGenerationsBook } = require('./generationsBook.cjs');
 const { createLifeBook } = require('./lifeBook.cjs');
 const { searchLinks, isAllowedSearchUrl } = require('./searchLinks.cjs');
 const fm = require('./faces/faceMath.cjs');
@@ -770,28 +771,29 @@ const bookPhotos = (personId, n) => {
   }
   return out;
 };
-ipcMain.handle('book:generate', async (e, input) => {
+ipcMain.handle('book:generate', async (e, input) => {                // version Word, à compléter soi-même
   if (!db) return NO_DB;
   try {
     const o = obj(input);
-    const personId = needId(o.personId);
-    const reports = createReports(db.gen, db.sqlite);
-    const book = createBook(db.gen, db.sqlite, reports, { portraitOf: bookPortrait, photosOf: bookPhotos }).buildBook(personId, {
-      mode: o.mode === 'descendants' ? 'descendants' : 'ascendants', generations: Math.min(12, Math.max(1, Math.trunc(Number(o.generations)) || 5)),
-      hideLiving: o.hideLiving === true, title: String(o.title ?? '').slice(0, 120), author: String(o.author ?? '').slice(0, 120), photos: o.photos !== false,
+    const book = createBook(db.gen, db.sqlite, createReports(db.gen, db.sqlite), { portraitOf: bookPortrait, photosOf: bookPhotos }).buildBook(needId(o.personId), {
+      ...generationsInput(o), title: String(o.title ?? '').slice(0, 120), author: String(o.author ?? '').slice(0, 120), photos: o.photos !== false,
     });
-    const safeName = book.title.replace(/[^\p{L}\p{N} _.-]/gu, '').trim().slice(0, 60) || tr("livre-de-famille");
-    const word = o.format === 'docx', ext = word ? 'docx' : 'pdf';
-    const result = await dialog.showSaveDialog(mainWindow, { title: tr("Enregistrer le livre de famille"), defaultPath: path.join(app.getPath('documents'), `${safeName}.${ext}`), filters: [word ? { name: 'Document Word', extensions: ['docx'] } : { name: 'PDF', extensions: ['pdf'] }] });
-    if (result.canceled || !result.filePath) return { success: false, error: 'Annulé' };
-    const pdf = word ? require('./docx.cjs').renderBookDocx(book) : await htmlToPdf(renderBookHtml(book), { outline: true });
-    const target = result.filePath.toLowerCase().endsWith(`.${ext}`) ? result.filePath : `${result.filePath}.${ext}`;
-    fs.writeFileSync(target, pdf);
-    return { success: true, filePath: target, title: book.title, bytes: pdf.length, stats: book.stats };
+    const target = await askBookPath(book.title, 'docx');
+    if (!target) return { success: false, error: 'Annulé' };
+    const data = require('./docx.cjs').renderBookDocx(book);
+    fs.writeFileSync(target, data);
+    return { success: true, filePath: target, title: book.title, bytes: data.length, stats: book.stats };
   } catch (err) { return { success: false, error: err.message }; }
 });
+const generationsInput = (o) => ({ mode: o.mode === 'descendants' ? 'descendants' : 'ascendants', generations: Math.min(12, Math.max(1, Math.trunc(Number(o.generations)) || 4)), hideLiving: o.hideLiving === true });
+async function askBookPath(title, ext) {
+  const safeName = title.replace(/[^\p{L}\p{N} _.-]/gu, '').trim().slice(0, 60) || tr("livre");
+  const r = await dialog.showSaveDialog(mainWindow, { title: tr("Enregistrer le livre"), defaultPath: path.join(app.getPath('documents'), `${safeName}.${ext}`), filters: [ext === 'docx' ? { name: 'Document Word', extensions: ['docx'] } : { name: 'PDF', extensions: ['pdf'] }] });
+  if (r.canceled || !r.filePath) return null;
+  return r.filePath.toLowerCase().endsWith(`.${ext}`) ? r.filePath : `${r.filePath}.${ext}`;
+}
 
-// ─── Livre « Une vie » (une seule personne, les photos au centre) ───────────
+// ─── Livres illustrés (PDF) : « Une vie » et « Les générations » ──────────────
 const lifeBook = () => createLifeBook(db.gen, db.sqlite, createReports(db.gen, db.sqlite));
 /** Image à l'endroit pour l'impression ; un acte en PDF est représenté par la vignette de sa première page. */
 const bookImage = async (fileId, px) => {
@@ -803,27 +805,58 @@ const bookImage = async (fileId, px) => {
   const { width: w, height: h } = nativeImage.createFromBuffer(Buffer.from(jpeg)).getSize();
   return w && h ? { src: `data:image/jpeg;base64,${Buffer.from(jpeg).toString('base64')}`, w, h } : null;
 };
+/** Portrait net, recadré autour du visage dans la photo d'origine ; à défaut, la petite vignette du visage. */
+const bookFace = async (personId, sharp = true) => {
+  await new Promise((r) => setImmediate(r));
+  if (sharp) {
+    const rows = db.sqlite.prepare(`SELECT f.id, f.path, COALESCE(f.orientation, 1) AS o, x.x, x.y, x.w, x.h FROM faces x JOIN afiles f ON f.id = x.file_id
+      WHERE x.person_id = ? AND x.status = 'confirmed' ORDER BY (x.quality >= 0.4) DESC, x.h * COALESCE(f.height, 1000) DESC LIMIT 3`).all(personId);
+    for (const r of rows) {
+      const j = fs.existsSync(r.path) ? orientedJpeg(r.path, r.o, 3600, 92) : null;
+      if (!j) continue;
+      const img = nativeImage.createFromBuffer(j.jpeg), { width: W, height: H } = img.getSize();
+      const h = Math.min(H, W / 0.8, r.h * H * 2.3), w = h * 0.8;
+      if (h < 180) continue;                                         // trop petit pour être imprimé : la vignette fera aussi bien
+      const at = (v, size, max) => Math.round(Math.min(max - size, Math.max(0, v - size / 2)));
+      const cut = img.crop({ x: at((r.x + r.w / 2) * W, w, W), y: at((r.y + r.h * 0.6) * H, h, H), width: Math.floor(w), height: Math.floor(h) });
+      const out = h > 1100 ? cut.resize({ height: 1100, quality: 'best' }) : cut, s = out.getSize();
+      return { src: `data:image/jpeg;base64,${out.toJPEG(88).toString('base64')}`, w: s.width, h: s.height, closeUp: r.h >= 0.28 ? r.id : null };
+    }
+  }
+  const src = bookPortrait(personId);
+  return src ? { src } : null;
+};
+/** Choix communs aux deux livres, vérifiés ici avant usage. */
+const bookChoices = (o) => ({
+  photoIds: Array.isArray(o.photoIds) ? o.photoIds.filter(Number.isInteger).slice(0, 2000) : null, coverId: Number.isInteger(o.coverId) ? o.coverId : null,
+  titles: Object.fromEntries(Object.entries(obj(o.titles)).slice(0, 40).map(([k, v]) => [k, String(v ?? '').slice(0, 80)])),
+  title: String(o.title ?? '').slice(0, 120), author: String(o.author ?? '').slice(0, 120), hideLiving: o.hideLiving === true, imageOf: bookImage,
+});
+async function saveIllustratedBook(name, build) {
+  const target = await askBookPath(name, 'pdf');
+  if (!target) return { success: false, error: 'Annulé' };
+  const book = await build();
+  const pdf = await htmlToPdf(book.html, { outline: true, fullPage: true });
+  fs.writeFileSync(target, pdf);
+  return { success: true, filePath: target, title: book.title, bytes: pdf.length, stats: book.stats };
+}
+const bookSubject = (id) => { const p = db.gen.getPerson(needId(id)); if (!p) throw new Error(tr("Personne introuvable")); return p; };
+const generationsBook = () => createGenerationsBook(db.gen, db.sqlite, createReports(db.gen, db.sqlite));
+ipcMain.handle('book:generations-prepare', safe((input) => ({ success: true, ...generationsBook().prepare(needId(obj(input).personId), generationsInput(obj(input))) }), NO_DB));
+ipcMain.handle('book:generations-generate', async (e, input) => {
+  if (!db) return NO_DB;
+  try {
+    const o = obj(input), p = bookSubject(o.personId), choices = bookChoices(o);
+    return await saveIllustratedBook(choices.title.trim() || tr("Livre de famille de {0}", p.name), () => generationsBook().build(p.id, { ...choices, ...generationsInput(o), portraitOf: bookFace }));
+  } catch (err) { return { success: false, error: err.message }; }
+});
 ipcMain.handle('book:life-prepare', safe((input) => ({ success: true, ...lifeBook().prepare(needId(obj(input).personId), { hideLiving: obj(input).hideLiving === true }) }), NO_DB));
 ipcMain.handle('book:life-generate', async (e, input) => {
   if (!db) return NO_DB;
   try {
-    const o = obj(input), personId = needId(o.personId);
-    const ids = (v) => (Array.isArray(v) ? v.filter(Number.isInteger).slice(0, 2000) : null);
-    const titles = Object.fromEntries(Object.entries(obj(o.titles)).slice(0, 40).map(([k, v]) => [k, String(v ?? '').slice(0, 80)]));
-    const hideLiving = o.hideLiving === true, person = db.gen.getPerson(personId);
-    if (!person) throw new Error(tr("Personne introuvable"));
-    const title = String(o.title ?? '').slice(0, 120);
-    const safeName = (title.trim() || person.name).replace(/[^\p{L}\p{N} _.-]/gu, '').trim().slice(0, 60) || tr("livre");
-    const pick = await dialog.showSaveDialog(mainWindow, { title: tr("Enregistrer le livre"), defaultPath: path.join(app.getPath('documents'), `${safeName}.pdf`), filters: [{ name: 'PDF', extensions: ['pdf'] }] });
-    if (pick.canceled || !pick.filePath) return { success: false, error: 'Annulé' };
-    const book = await lifeBook().build(personId, {
-      photoIds: ids(o.photoIds), friezeKeys: Array.isArray(o.friezeKeys) ? o.friezeKeys.filter((k) => typeof k === 'string').slice(0, 40) : null,
-      coverId: Number.isInteger(o.coverId) ? o.coverId : null, titles, title, author: String(o.author ?? '').slice(0, 120), hideLiving, imageOf: bookImage, portrait: bookPortrait(personId),
-    });
-    const pdf = await htmlToPdf(book.html, { outline: true, fullPage: true });
-    const target = pick.filePath.toLowerCase().endsWith('.pdf') ? pick.filePath : `${pick.filePath}.pdf`;
-    fs.writeFileSync(target, pdf);
-    return { success: true, filePath: target, title: book.title, bytes: pdf.length, stats: book.stats };
+    const o = obj(input), p = bookSubject(o.personId), choices = bookChoices(o);
+    const friezeKeys = Array.isArray(o.friezeKeys) ? o.friezeKeys.filter((k) => typeof k === 'string').slice(0, 40) : null;
+    return await saveIllustratedBook(choices.title.trim() || p.name, async () => lifeBook().build(p.id, { ...choices, friezeKeys, portrait: (await bookFace(p.id))?.src }));
   } catch (err) { return { success: false, error: err.message }; }
 });
 

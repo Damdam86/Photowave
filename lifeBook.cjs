@@ -1,29 +1,15 @@
 // « Une vie » : le livre d'une seule personne. Couverture en photo, présentation, frise en double page, puis les moments de sa vie
 // dans l'ordre, chacun avec ses photos et ses actes. Rien n'est inventé : tout vient de l'arbre et des photos reliées à la personne.
 const { tr, locale } = require('./i18n.cjs');
-const { parseDate, toText } = require('./fuzzyDate.cjs');
+const { parseDate } = require('./fuzzyDate.cjs');
 const { actLabels } = require('./acts.cjs');
 const L = require('./bookLayout.cjs');
+const { yearOf, isExact, plural, readable, ageAt, ageText, photoCaption, createPhotoTools, createFlow } = require('./bookPhotos.cjs');
 const { E, PAGE, WIDTH, mm, wrap, box, lines, picture } = L;
 
 const MAX_PHOTOS = 200, SUGGESTED = 80, FRIEZE_MAX = 12;
-const yearOf = (n) => (n == null ? null : Math.floor(n / 10000));
-const isExact = (from, to) => from != null && from === to && from % 100 !== 0;
-const readable = (t) => (t ? toText(t) || t : '');        // « 20 juin 1959 » → « 20 June 1959 » si l'application est en anglais
-const plural = (n) => (n > 1 ? 's' : '');
-
 function createLifeBook(gen, db, reports) {
-  /** Âge à une date ; null si inconnu ou hors de la vie de la personne. */
-  function ageAt(p, from, to) {
-    const by = yearOf(p.birth_from ?? p.birth_to), y = yearOf(from ?? to);
-    if (by == null || y == null) return null;
-    let age = y - by;
-    if (isExact(p.birth_from, p.birth_to) && isExact(from, to) && from % 10000 < p.birth_from % 10000) age -= 1;
-    const end = p.death_to ?? p.death_from;
-    return age < 0 || (end != null && y > yearOf(end)) ? null : age;
-  }
-  const ageText = (age) => (age == null ? '' : age === 0 ? '' : tr("à {0} an{1}", age, plural(age)));
-
+  const tools = createPhotoTools(db), { dateOf, isGroup } = tools;
   /** Les moments datés de sa vie. Avec hideLiving, ceux qui concernent une autre personne vivante sont retirés. */
   function momentsOf(p, hideLiving) {
     const raw = gen.lifeTimeline(p.id).items;
@@ -61,8 +47,6 @@ function createLifeBook(gen, db, reports) {
   const photoRows = db.prepare(`SELECT DISTINCT f.id, f.name, f.taken_date, f.date_text, f.date_source, f.modified_at, f.comments, f.location, f.rating, f.is_favorite, f.width, f.height
     FROM afiles f WHERE f.id NOT IN (SELECT file_id FROM acts) AND COALESCE(f.file_type, '') <> 'pdf'
       AND (f.id IN (SELECT file_id FROM media_people WHERE person_id = ? AND status = 'confirmed') OR f.id IN (SELECT ef.file_id FROM event_files ef JOIN json_each(?) j ON j.value = ef.event_id))`);
-  const peopleRows = db.prepare(`SELECT p.id, p.name, p.birth_from, p.birth_to, p.death_from, p.death_to FROM media_people mp JOIN people p ON p.id = mp.person_id WHERE mp.file_id = ? AND mp.status = 'confirmed' ORDER BY p.name COLLATE NOCASE`);
-  const faceRows = db.prepare(`SELECT person_id AS id, x, y, w, h FROM faces WHERE file_id = ? AND status = 'confirmed' AND person_id IS NOT NULL ORDER BY x + w / 2`);
   const linkRows = db.prepare('SELECT event_id FROM event_files WHERE file_id = ?');
 
   /** Toutes les photos utilisables, avec leur moment, leur date fiable et leur légende. */
@@ -70,16 +54,10 @@ function createLifeBook(gen, db, reports) {
     const eventIds = [...new Set(moments.flatMap((m) => m.eventIds))];
     const out = [];
     for (const f of photoRows.all(p.id, JSON.stringify(eventIds))) {
-      const people = peopleRows.all(f.id);
+      const people = tools.peopleOf(f.id);
       if (hideLiving && people.some((q) => q.id !== p.id && reports.isLiving(gen.getPerson(q.id)))) continue;
       const links = linkRows.all(f.id).map((r) => r.event_id);
-      const source = f.date_source ?? (f.taken_date === f.modified_at ? 'file' : 'exif');
-      let from = null, to = null, date = '';
-      if (f.taken_date != null && (source === 'exif' || source === 'user')) {
-        const typed = f.date_text ? parseDate(f.date_text) : null;
-        if (typed && (typed.from ?? typed.to) != null) { from = typed.from ?? typed.to; to = typed.to ?? typed.from; date = readable(f.date_text); }
-        else { const d = new Date(f.taken_date); from = to = d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); date = d.toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' }); }
-      }
+      let { from, to, date } = dateOf(f);
       const linked = moments.find((m) => m.eventIds.some((id) => links.includes(id)));
       const moment = linked || (isExact(from, to) && moments.find((m) => m.exact && m.from === from)) || null;
       if (linked && from == null) { from = to = linked.from; date = linked.date || String(linked.year); }
@@ -134,7 +112,6 @@ function createLifeBook(gen, db, reports) {
   const photoMoments = (photos) => photos.filter((f) => !f.moment && !f.odd && f.year != null && !isGroup(f) && ((f.comment && f.comment.length <= 70) || f.others.length))
     .sort((a, b) => b.score - a.score || a.id - b.id).slice(0, 30).sort((a, b) => a.from - b.from)
     .map((f) => ({ key: `photo-${f.id}`, kind: 'photo', label: f.comment && f.comment.length <= 70 ? f.comment.replace(/\.$/, '') : tr("Avec {0}", f.others.slice(0, 3).join(', ')), from: f.from, year: f.year, date: f.date, age: f.age, place: f.place, photoId: f.id, score: f.score }));
-  const isGroup = (f) => !f.act && f.people.length >= 3 && faceRows.all(f.id).length >= 3;
   /** Moments proposés pour la frise : les plus importants d'abord, et de préférence ceux qui ont une photo. */
   function suggestFrieze(moments, photos) {
     const has = new Set(photos.map((f) => f.moment));
@@ -172,11 +149,6 @@ function createLifeBook(gen, db, reports) {
     };
   }
 
-  function photoCaption(f) {
-    const when = [f.date, ageText(f.age)].filter(Boolean).join(', ');
-    const what = f.comment || (f.others.length ? tr("Avec {0}", f.others.join(', ')) : '');
-    return { text: [when, what, f.place && !what.includes(f.place) ? f.place : ''].filter(Boolean).join(' · '), bold: when.length };
-  }
   const actCaption = (a) => { const parts = [a.label, a.date, a.place].filter(Boolean); return { text: parts.join(' · '), bold: a.label.length }; };
 
   /**
@@ -198,30 +170,19 @@ function createLifeBook(gen, db, reports) {
     };
     const cover = coverId != null && photos.some((f) => f.id === coverId) ? await imageOf(coverId, 2400) : null;
     const pics = await load(photos.filter((f) => wanted.has(f.id)).slice(0, MAX_PHOTOS)), docs = await load(acts.slice(0, 40));
-    const doc = L.createPages();
+    const doc = L.createPages(), { photosFlow, compose, heading, scale, side: turn } = createFlow(doc, tools);
     const born = yearOf(p.birth_from ?? p.birth_to), died = yearOf(p.death_to ?? p.death_from);
     const life = born == null && died == null ? '' : died == null ? (p.gender === 'M' ? tr("Né en {0}", born) : p.gender === 'F' ? tr("Née en {0}", born) : tr("Naissance en {0}", born)) : `${born ?? '?'} – ${died}`;
     const bookTitle = title.trim() || p.name;
 
-    // Page 1 : couverture. La photo garde ses proportions, elle n'est jamais recadrée.
-    if (cover) {
-      const r = cover.w / cover.h, h = Math.min(205, PAGE.w / r), w = h * r;
-      const t = wrap(bookTitle, WIDTH, 34, 3), y = Math.max(h + 16, h + (297 - h - t.length * 13.5 - 24) / 2);
-      doc.add(picture(cover.src, 0, 0, w, h) + box(PAGE.left, y, WIDTH + 10, null, lines(t), '', 'font-size:34pt;font-weight:600;line-height:13.5mm')
-        + box(PAGE.left, y + t.length * 13.5 + 4, WIDTH, null, lines([life, author.trim()].filter(Boolean)), 'm', 'font-size:13pt;line-height:7mm'), { bare: true });
-    } else {
-      const t = wrap(bookTitle, WIDTH, 42, 4);
-      doc.add(box(PAGE.left, 90, WIDTH + 10, null, lines(t), '', 'font-size:42pt;font-weight:600;line-height:17mm') + box(PAGE.left, 90 + t.length * 17 + 5, WIDTH, null, lines([life, author.trim()].filter(Boolean)), 'm', 'font-size:14pt;line-height:8mm'), { bare: true });
-    }
-    // Page 2 : verso de la couverture, avec la seule mention d'origine.
     const day = generatedOn.toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' });
-    doc.add(box(PAGE.left, 262, 120, null, lines(wrap(tr("Livre établi le {0} avec PhotoWave Nexus, à partir de l'arbre et des photos de son auteur.", day), 110, 8.5)), 'm', 'font-size:8.5pt;line-height:4.2mm'), { bare: true });
+    L.coverPages(doc, { cover, title: bookTitle, under: [life, author.trim()].filter(Boolean), note: tr("Livre établi le {0} avec PhotoWave Nexus, à partir de l'arbre et des photos de son auteur.", day) });
 
     // Page 3 : présentation.
     doc.fresh();
     const side = portrait ? 46 : 0, head = wrap(p.name, WIDTH - side, 26, 3);
-    doc.put((portrait ? picture(portrait, PAGE.left, doc.y(), 38, 38) : '') + box(PAGE.left + side, doc.y(), WIDTH - side + 8, null, `<h1>${lines(head)}</h1>`, '', 'font-size:26pt')
-      + (life ? box(PAGE.left + side, doc.y() + head.length * 10.3 + 3, WIDTH - side, null, E(life), 'm', 'font-size:12.5pt') : ''), Math.max(portrait ? 38 : 0, head.length * 10.3 + 10) + 12);
+    doc.put((portrait ? L.portrait(portrait, PAGE.left, doc.y(), 36, 45) : '') + box(PAGE.left + side, doc.y(), WIDTH - side + 8, null, `<h1>${lines(head)}</h1>`, '', 'font-size:26pt')
+      + (life ? box(PAGE.left + side, doc.y() + head.length * 10.3 + 3, WIDTH - side, null, E(life), 'm', 'font-size:12.5pt') : ''), Math.max(portrait ? 45 : 0, head.length * 10.3 + 10) + 12);
     const bio = reports.biography(p.id, { hideLiving }).blocks;
     const block = (name) => bio.find((b) => b.title === name);
     doc.text((block(tr("Biographie")) || {}).text);
@@ -240,7 +201,6 @@ function createLifeBook(gen, db, reports) {
 
     // Chapitres.
     const used = new Set();
-    let flip = false, scale = 1;
     const all = [...moments.map((m) => ({ m, from: m.from, year: m.year })), ...pics.filter((f) => !f.moment && f.year != null).map((f) => ({ f, from: f.from, year: f.year })), ...docs.filter((a) => !a.moment && a.year != null).map((f) => ({ f, from: f.from ?? f.year * 10000, year: f.year }))]
       .sort((a, b) => a.from - b.from || (a.m ? 0 : 1) - (b.m ? 0 : 1));
     for (const c of chapters) {
@@ -279,21 +239,9 @@ function createLifeBook(gen, db, reports) {
 
     return { html: L.document(bookTitle, doc.html()), title: bookTitle, stats: { pages: doc.count(), photos: pics.length, acts: docs.length, moments: moments.length, missing, friezeAt, friezeDropped: dropped } };
 
-    /** Compose avec des photos un peu plus petites si cela évite une page presque vide ; sinon, elles gardent leur taille. */
-    function compose(flow) {
-      const start = doc.mark(), side0 = flip;
-      let best = null;
-      for (const s of [1, 0.92, 0.84, 0.76, 0.68]) {
-        doc.back(start); flip = side0; scale = s; flow();
-        if (!best || doc.count() < best.n) best = { s, n: doc.count() };
-      }
-      doc.back(start); flip = side0; scale = best.s; flow(); scale = 1;
-    }
-    function heading(t) { doc.put(box(PAGE.left, doc.y(), WIDTH, null, `<h1>${lines(wrap(t, WIDTH, 24, 2))}</h1>`, '', 'font-size:24pt'), 18); }
-
     /** Un moment et sa photo côte à côte, une fois à gauche, une fois à droite. */
     function beside(m, f) {
-      const w = Math.min(108, 92 * f.ratio) * scale, h = w / f.ratio, col = WIDTH - w - 9, right = (flip = !flip);
+      const w = Math.min(108, 92 * f.ratio) * scale(), h = w / f.ratio, col = WIDTH - w - 9, right = turn();
       const label = wrap(m.label, col, 14), detail = wrap([m.date && m.date !== String(m.year) ? m.date : '', ageText(m.age), m.place].filter(Boolean).join(' · '), col, 10);
       // Sous la photo, seulement ce que le moment ne dit pas déjà.
       const cap = f.act ? f.caption : { text: [f.comment || (f.others.length && !m.otherId ? tr("Avec {0}", f.others.join(', ')) : ''), m.place ? '' : f.place].filter(Boolean).join(' · '), bold: 0 };
@@ -318,52 +266,6 @@ function createLifeBook(gen, db, reports) {
       doc.skip(4);
     }
 
-    function photosFlow(files) {
-      let run = [];
-      const flush = () => {
-        if (run.length === 1) { const f = run[0], h = Math.min(98, 146 / f.ratio) * scale, w = h * f.ratio; flip = !flip; doc.row({ h, cells: [{ photo: f, x: flip ? 0 : WIDTH - w, w }] }); }
-        else L.rows(run, { target: 62 * scale }).forEach((r) => doc.row(r));
-        run = [];
-      };
-      for (const f of files) {
-        const group = isGroup(f);
-        if (!group && f.caption.text.length <= 170) { run.push(f); continue; }
-        flush(); feature(f, group);
-      }
-      flush();
-    }
-
-    /** Photo en grand : un groupe avec « qui est qui », ou une photo accompagnée d'un long commentaire. */
-    function feature(f, group) {
-      const faces = group ? faceRows.all(f.id) : [];
-      const byId = new Map((f.people || []).map((q) => [q.id, q]));
-      const seen = faces.filter((x) => byId.has(x.id));
-      const others = group ? f.people.filter((q) => !seen.some((x) => x.id === q.id)) : [];
-      const nameOf = (q) => { const a = ageAt(q, f.from, f.to); return `${q.name}${a ? `, ${tr("{0} an{1}", a, plural(a))}` : ''}`; };
-      const colW = (WIDTH - 10) / 2, key = seen.map((x) => wrap(nameOf(byId.get(x.id)), colW - 9, 10));
-      const half = Math.ceil(key.length / 2), colH = (list) => list.reduce((n, l) => n + l.length * 5 + 1.2, 0);
-      const keyH = key.length ? Math.max(colH(key.slice(0, half)), colH(key.slice(half))) + 3 : 0;
-      const also = others.length ? wrap(tr("Aussi sur la photo : {0}", others.map((q) => q.name).join(', ')), WIDTH - 6, 9) : [];
-      // Un commentaire très long suit la photo comme un texte courant, sans être coupé.
-      const when = f.caption.text.slice(0, f.caption.bold);
-      const long = !f.act && f.comment.length > 170;
-      const cap = long ? { text: [when, f.place].filter(Boolean).join(' · '), bold: when.length } : group && !f.comment ? { text: [when, f.place].filter(Boolean).join(' · '), bold: when.length } : f.caption;
-      const textH = L.caption(cap, 0, 0, WIDTH).h + 4 + keyH + also.length * 4.5;
-      const max = PAGE.bottom - PAGE.top - textH - 6;
-      let h = Math.min(140 * scale, max, WIDTH / f.ratio);
-      if (doc.room() < h + textH) { if (doc.room() >= h * 0.75 + textH && h * 0.75 >= 60) h = doc.room() - textH; else doc.fresh(); }
-      const w = h * f.ratio, y = doc.y(), S = 6.4;
-      const tags = seen.map((x, i) => box(PAGE.left + Math.min(w - S, Math.max(0, (x.x + x.w / 2) * w - S / 2)), y + Math.min(h - S, (x.y + x.h) * h - 1), S, S, String(i + 1), 'tag')).join('');
-      const c = L.caption(cap, PAGE.left, y + h + 2, WIDTH);
-      let html = picture(f.src, PAGE.left, y, w, h) + tags + c.html;
-      [key.slice(0, half), key.slice(half)].forEach((list, col) => {
-        let ky = y + h + 2 + c.h + 3;
-        list.forEach((l, i) => { const x = PAGE.left + col * (colW + 10); html += box(x, ky, 8, null, String(col * half + i + 1), '', 'font-size:10pt;line-height:5mm;font-weight:600') + box(x + 7, ky, colW, null, lines(l), '', 'font-size:10pt;line-height:5mm'); ky += l.length * 5 + 1.2; });
-      });
-      if (also.length) html += box(PAGE.left, y + h + 2 + c.h + 2 + keyH, WIDTH, null, lines(also), 'm', 'font-size:9pt;line-height:4.5mm');
-      doc.put(html, h + textH + 5);
-      if (long) { doc.text(f.comment, { pt: 10.5, lh: 5.7 }); doc.skip(4); }
-    }
   }
 
   return { prepare, build };

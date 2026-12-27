@@ -7,7 +7,7 @@ const require = createRequire(import.meta.url);
 const { migrate } = require("../migrations.cjs");
 const createGenealogy = require("../genealogy.cjs");
 const { createReports } = require("../reports.cjs");
-const { createBook, renderBookHtml, MAX_PEOPLE } = require("../book.cjs");
+const { createBook, MAX_PEOPLE } = require("../book.cjs");
 
 let db: any, gen: any, reports: any;
 beforeEach(() => { db = new Database(":memory:"); db.pragma("foreign_keys = ON"); db.exec(PHOTO_DDL); migrate(db); gen = createGenealogy(db); reports = createReports(gen, db); });
@@ -49,7 +49,7 @@ describe("livre d'ascendance", () => {
     const { moi } = family();
     const photoOf = (id: string) => `data:image/jpeg;base64,SECRET-${id}`;
     const b = createBook(gen, db, reports, { portraitOf: photoOf, photosOf: () => [photoOf("g")] }).buildBook(moi.id, { generations: 3, hideLiving: true });
-    const html = renderBookHtml(b);
+    const html = JSON.stringify(b);
     expect(html).not.toContain("Léa Durand"); expect(html).not.toContain("Anne Martin"); expect(html).not.toContain("Lyon");
     expect(html).toContain("Personne vivante");
     expect(html).toContain("Louis Durand");                                    // décédé en 2001 : conservé
@@ -68,27 +68,7 @@ describe("livre d'ascendance", () => {
   });
 });
 
-describe("mise en page", () => {
-  it("contient couverture, sommaire, introduction, tableau, chapitres, index et mention de prudence", () => {
-    const { moi } = family();
-    const html = renderBookHtml(createBook(gen, db, reports).buildBook(moi.id, { generations: 3, title: "Les Durand", author: "Léa" }));
-    for (const part of ["Les Durand", "Sommaire", "Introduction", "Tableau des ancêtres", "1. La personne de départ", "2. Les parents", "3. Les grands-parents", "Index des noms", "peuvent contenir des erreurs"]) expect(html).toContain(part);
-    expect(html).toContain("Sosa-Stradonitz");
-    expect(html).not.toContain("<script");
-  });
-  it("échappe tout texte saisi (nom, titre, auteur, notes) et n'autorise que les images intégrées", () => {
-    const evil = P({ name: "<img src=x onerror=alert(1)> Piège", gender: "M", notes: "<script>alert(2)</script>" });
-    const html = renderBookHtml(createBook(gen, db, reports).buildBook(evil.id, { generations: 1, title: "<b>T</b>", author: "\"><script>" }));
-    expect(html).not.toMatch(/<img src=x/); expect(html).not.toContain("<script>alert"); expect(html).not.toContain("<b>T</b>");
-    expect(html).toContain("&lt;img src=x");
-    expect(html).toContain("img-src data:");
-    expect(html).toContain("default-src 'none'");
-  });
-  it("une image non « data: » insérée par erreur n'est pas chargeable (politique de sécurité)", () => {
-    const { moi } = family();
-    const html = renderBookHtml(createBook(gen, db, reports, { portraitOf: () => "https://evil.example/x.jpg" }).buildBook(moi.id, { generations: 1 }));
-    expect(html).toMatch(/Content-Security-Policy" content="[^"]*img-src data:/);   // le navigateur refusera cette adresse
-  });
+describe("contenu", () => {
   it("sources citées regroupées avec leur nombre d'occurrences", () => {
     const { moi, pere } = family();
     const s = gen.createSource({ title: "Registre de Mâcon 1960", kind: "acte" });
@@ -96,7 +76,6 @@ describe("mise en page", () => {
     gen.addCitation({ source_id: s.id, target_type: "person", target_id: moi.id, quality: 3 });
     const b = createBook(gen, db, reports).buildBook(moi.id, { generations: 2 });
     expect(b.sources[0]).toEqual({ label: "Registre de Mâcon 1960", n: 2 });
-    expect(renderBookHtml(b)).toContain("Sources citées");
   });
   it("limite le livre à un nombre raisonnable de personnes et le signale", () => {
     let child = P({ name: "Racine" });

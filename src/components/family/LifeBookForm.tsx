@@ -1,41 +1,17 @@
 // Préparer le livre « Une vie » : photo de couverture, photos à garder, moments de la frise, titres des chapitres.
 
 import { tr } from "@/lib/i18n";
-import React, { useEffect, useRef, useState } from 'react';
-import { BookOpen, Check, Star } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { BookOpen } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
-import { api } from '@/lib/api';
+import { BookPhotos, flip, type Photo } from '@/components/family/BookPhotos';
 
 const invoke = (channel: string, ...args: unknown[]) => window.electronAPI!.invoke(channel, ...args);
 const fieldClass = 'h-9 w-full rounded-md border border-input bg-background px-2 text-sm';
 
-interface Photo { id: number; name: string; year: number | null; date: string; age: number | null; favorite: boolean; odd: boolean; selected: boolean }
 interface Moment { key: string; label: string; year: number; age: number | null; selected: boolean }
 interface Plan { name: string; coverId: number | null; maxPhotos: number; friezeMax: number; photos: Photo[]; moments: Moment[]; chapters: { key: string; years: string }[]; acts: number; undated: number; missing: string[] }
-
-function Thumb({ photo, kept, cover, onToggle, onCover }: { photo: Photo; kept: boolean; cover: boolean; onToggle: () => void; onCover: () => void }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [src, setSrc] = useState<string | null>(null);
-  useEffect(() => {
-    const el = ref.current; if (!el) return;
-    let off = false;
-    const seen = new IntersectionObserver((e) => { if (e.some((x) => x.isIntersecting)) { seen.disconnect(); api.getThumbnail(photo.id).then((s) => { if (!off && s) setSrc(`data:image/jpeg;base64,${s}`); }).catch(() => {}); } }, { rootMargin: '200px' });
-    seen.observe(el);
-    return () => { off = true; seen.disconnect(); };
-  }, [photo.id]);
-  const when = photo.date || tr("Sans date");
-  return (
-    <div ref={ref} className="relative">
-      <button type="button" aria-pressed={kept} aria-label={tr("Mettre dans le livre : {0}, {1}", photo.name, when)} onClick={onToggle} className={`relative block w-full aspect-square overflow-hidden rounded-md bg-muted ${kept ? 'ring-2 ring-brand' : 'opacity-50 hover:opacity-80'}`}>
-        {src && <img src={src} alt="" className="h-full w-full object-contain" />}
-        {kept && <span className="absolute left-1 top-1 rounded-full bg-brand p-0.5 text-white"><Check size={11} aria-hidden /></span>}
-      </button>
-      <button type="button" aria-pressed={cover} title={tr("Choisir pour la couverture")} aria-label={tr("Choisir pour la couverture : {0}", photo.name)} onClick={onCover} className={`absolute right-1 top-1 rounded-full p-1 ${cover ? 'bg-brand text-white' : 'bg-black/50 text-white/80 hover:text-white'}`}><Star size={11} fill={cover ? 'currentColor' : 'none'} aria-hidden /></button>
-      <span className={`block truncate text-[11px] mt-0.5 ${photo.odd ? 'text-destructive' : 'text-muted-foreground'}`} title={photo.odd ? tr("Cette date est en dehors de sa vie : à vérifier.") : undefined}>{when}</span>
-    </div>
-  );
-}
 
 export function LifeBookForm({ personId, options, onPerson }: { personId: string; options: React.ReactNode; onPerson: (id: string) => void }) {
   const [plan, setPlan] = useState<Plan | null>(null);
@@ -65,7 +41,6 @@ export function LifeBookForm({ personId, options, onPerson }: { personId: string
     return () => { off = true; };
   }, [personId, hideLiving]);
 
-  const flip = <T,>(set: Set<T>, v: T) => { const n = new Set(set); if (n.has(v)) n.delete(v); else n.add(v); return n; };
   const create = async () => {
     setBusy(true); setInfo('');
     try {
@@ -98,20 +73,7 @@ export function LifeBookForm({ personId, options, onPerson }: { personId: string
               {plan.missing.includes('moments') && <li>{tr("Peu de moments datés sur sa fiche : ajoutez-en pour une frise plus riche.")}</li>}
             </ul>
           )}
-          {plan.photos.length > 0 && (
-            <section>
-              <div className="flex items-baseline gap-3 mb-1.5">
-                <h3 className="text-sm font-semibold">{tr("Photos")}</h3>
-                <span className={`text-xs ${tooMany ? 'text-destructive' : 'text-muted-foreground'}`} role="status">{tooMany ? tr("{0} choisies : {1} au maximum", kept.size, plan.maxPhotos) : tr("{0} sur {1} dans le livre", kept.size, plan.photos.length)}</span>
-                <button type="button" className="ml-auto text-xs hover:text-brand" onClick={() => setKept(new Set(plan.photos.map((p) => p.id)))}>{tr("Toutes")}</button>
-                <button type="button" className="text-xs hover:text-brand" onClick={() => setKept(new Set())}>{tr("Aucune")}</button>
-              </div>
-              <div className="grid grid-cols-6 gap-2 max-h-64 overflow-y-auto p-1">
-                {plan.photos.map((p) => <Thumb key={p.id} photo={p} kept={kept.has(p.id)} cover={coverId === p.id} onToggle={() => setKept((s) => flip(s, p.id))} onCover={() => setCoverId((c) => (c === p.id ? null : p.id))} />)}
-              </div>
-              <p className="text-[11px] text-muted-foreground mt-1">{tr("Cliquez sur une photo pour la garder ou l'enlever. L'étoile choisit la couverture.")}</p>
-            </section>
-          )}
+          <BookPhotos photos={plan.photos} kept={kept} setKept={setKept} coverId={coverId} setCoverId={setCoverId} max={plan.maxPhotos} />
           {plan.moments.length > 0 && (
             <section>
               <h3 className="text-sm font-semibold mb-1.5">{tr("Sur la frise")}</h3>

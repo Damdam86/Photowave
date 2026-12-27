@@ -33,9 +33,20 @@ function wrap(text, width, pt, max = Infinity) {
   return cut;
 }
 
+/** Même nombre de lignes, mais de longueurs proches : pas de mot seul sur la dernière ligne d'un titre. */
+function balance(text, width, pt, max) {
+  const n = wrap(text, width, pt, max).length;
+  let w = width;
+  while (w > width * 0.45 && wrap(text, w - 4, pt).length === n) w -= 4;
+  return wrap(text, w, pt, max);
+}
+
 const box = (x, y, w, h, html, cls = '', style = '') => `<div class="b ${cls}" style="left:${mm(x)};top:${mm(y)};width:${mm(w)};${h == null ? '' : `height:${mm(h)};`}${style}">${html}</div>`;
 const lines = (list) => list.map((l) => `<span class="l">${E(l)}</span>`).join('');
 const picture = (src, x, y, w, h) => `<img class="b" src="${E(src)}" alt="" style="left:${mm(x)};top:${mm(y)};width:${mm(w)};height:${mm(h)}">`;
+
+/** Portrait : remplit son cadre (le visage est déjà centré dans l'image fournie). */
+const portrait = (src, x, y, w, h) => `<img class="b fill" src="${E(src)}" alt="" style="left:${mm(x)};top:${mm(y)};width:${mm(w)};height:${mm(h)}">`;
 
 // Légende : la date en gras au début, puis le texte. `bold` = nombre de caractères en gras.
 const CAP = { pt: 8.5, lh: 3.9 };
@@ -102,11 +113,25 @@ function createPages() {
     put(html, measure(k) + 6);
   }
   return {
-    add, fresh, room, need, put, text, row, count: () => pages.length, y: () => y, skip: (h) => { y += h; }, close: () => { open = false; },
+    add, fresh, room, need, put, text, row, count: () => pages.length, set: (n, html) => { pages[n - 1].html = html; }, y: () => y, skip: (h) => { y += h; }, close: () => { open = false; },
     /** Repère pour revenir en arrière et recomposer autrement. */
     mark: () => ({ pages: pages.map((p) => ({ ...p })), y, open }), back: (m) => { pages.length = 0; pages.push(...m.pages.map((p) => ({ ...p }))); y = m.y; open = m.open; },
     html: () => pages.map((p, i) => `<section class="pg">${p.html}${p.bare ? '' : box(i % 2 ? PAGE.left : PAGE.right - 30, 283, 30, null, String(i + 1), `no ${i % 2 ? '' : 'r'}`)}</section>`).join(''),
   };
+}
+
+/** Pages 1 et 2 : la couverture (la photo garde ses proportions, elle n'est jamais recadrée), puis son verso avec la mention d'origine. */
+function coverPages(doc, { cover, title, under, note }) {
+  if (cover) {
+    const r = cover.w / cover.h, h = Math.min(205, PAGE.w / r), w = h * r;
+    const t = balance(title, WIDTH, 34, 3), y = Math.max(h + 16, h + (297 - h - t.length * 13.5 - 24) / 2);
+    doc.add(picture(cover.src, 0, 0, w, h) + box(PAGE.left, y, WIDTH + 10, null, lines(t), '', 'font-size:34pt;font-weight:600;line-height:13.5mm')
+      + box(PAGE.left, y + t.length * 13.5 + 4, WIDTH, null, lines(under), 'm', 'font-size:13pt;line-height:7mm'), { bare: true });
+  } else {
+    const t = balance(title, WIDTH, 42, 4);
+    doc.add(box(PAGE.left, 90, WIDTH + 10, null, lines(t), '', 'font-size:42pt;font-weight:600;line-height:17mm') + box(PAGE.left, 90 + t.length * 17 + 5, WIDTH, null, lines(under), 'm', 'font-size:14pt;line-height:8mm'), { bare: true });
+  }
+  doc.add(box(PAGE.left, 262, 120, null, lines(wrap(note, 110, 8.5)), 'm', 'font-size:8.5pt;line-height:4.2mm'), { bare: true });
 }
 
 const CSS = `
@@ -121,9 +146,12 @@ const CSS = `
   .m { color: #6b6456; } .r { text-align: right; } .no { font-size: 8.5pt; color: #8a8272; }
   .cap { font-size: ${CAP.pt}pt; line-height: ${mm(CAP.lh)}; font-style: italic; color: #5c5850; }
   .yr { font-size: 17pt; font-weight: 600; line-height: 1; }
+  .fill { object-fit: cover; object-position: 50% 30%; }
   .tag { width: 6.4mm; height: 6.4mm; border-radius: 50%; background: #fffdf8; color: #1c1a17; font-size: 9pt; font-weight: 600; line-height: 6.4mm; text-align: center; border: .2mm solid #1c1a17; }
-  .act { border: .25mm solid #cfc4a8; }
+  .fam { color: #c23b22; border-bottom: .2mm solid #cfc4a8; padding-bottom: 1.5mm; }
+  .init { background: #efe8d8; color: #b3a582; text-align: center; }
+  .th { font-weight: 600; }
 `;
 const document = (title, body) => `<!doctype html><html lang="${getLang()}"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:"><title>${E(title)}</title><style>${CSS}</style></head><body>${body}</body></html>`;
 
-module.exports = { E, PAGE, WIDTH, mm, wrap, textW, box, lines, picture, caption, rows, createPages, document };
+module.exports = { E, PAGE, WIDTH, mm, wrap, textW, box, lines, picture, portrait, caption, rows, createPages, coverPages, document };

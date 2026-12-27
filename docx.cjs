@@ -4,7 +4,7 @@
 
 const { tr, getLang, locale } = require('./i18n.cjs');
 const { ordinal } = require('./reports.cjs');
-const { introTexts, truncatedText, legalText } = require('./book.cjs');
+const { introTexts, truncatedText, legalText, genTitle } = require('./book.cjs');
 const zlib = require('zlib');
 
 // ─── Archive ZIP minimale (méthode « deflate ») ──────────────────────────────────────────
@@ -84,7 +84,6 @@ function renderBookDocx(book, { generatedOn = new Date() } = {}) {
   };
 
   const s = book.stats;
-  const genTitle = (g) => [tr("La personne de départ"), tr("Les parents"), tr("Les grands-parents"), tr("Les arrière-grands-parents"), tr("Les arrière-arrière-grands-parents")][g] || tr("{0} génération", ordinal(g + 1));
   const byDepth = new Map();
   for (const p of book.people) { if (!byDepth.has(p.depth)) byDepth.set(p.depth, []); byDepth.get(p.depth).push(p); }
   const depths = [...byDepth.keys()].sort((a, b) => a - b);
@@ -101,7 +100,7 @@ function renderBookDocx(book, { generatedOn = new Date() } = {}) {
 
   // Sommaire
   body.push(para(run(tr("Sommaire")), { style: 'Heading1', pageBreakBefore: true }));
-  const toc = ['Introduction', (desc ? tr("Tableau des descendants") : tr("Tableau des ancêtres")), ...depths.map((d, i) => `${i + 1}. ${genTitle(d)} (${byDepth.get(d).length})`), tr("Index des noms"), ...(book.sources.length ? [tr("Sources citées")] : [])];
+  const toc = ['Introduction', (desc ? tr("Tableau des descendants") : tr("Tableau des ancêtres")), ...depths.map((d, i) => `${i + 1}. ${genTitle(d, desc)} (${byDepth.get(d).length})`), tr("Index des noms"), ...(book.sources.length ? [tr("Sources citées")] : [])];
   for (const t of toc) body.push(text(t));
 
   // Introduction
@@ -112,14 +111,14 @@ function renderBookDocx(book, { generatedOn = new Date() } = {}) {
   // Tableau
   body.push(para(run((desc ? tr("Tableau des descendants") : tr("Tableau des ancêtres"))), { style: 'Heading1', pageBreakBefore: true }));
   for (const d of depths) {
-    body.push(para(run(genTitle(d)), { style: 'Heading3', keepNext: true }));
+    body.push(para(run(genTitle(d, desc)), { style: 'Heading3', keepNext: true }));
     body.push(table([tr("N°"), tr("Nom"), tr("Années")], byDepth.get(d).map((p) => [p.num, p.name, p.years]), [1100, 5600, 2300]));
   }
 
   // Chapitres
   depths.forEach((d, i) => {
     const list = byDepth.get(d);
-    body.push(para(run(`${i + 1}. ${genTitle(d)}`), { style: 'Heading1', pageBreakBefore: true }));
+    body.push(para(run(`${i + 1}. ${genTitle(d, desc)}`), { style: 'Heading1', pageBreakBefore: true }));
     body.push(text(`${desc ? tr("Numéros") : 'Sosa'} ${list.length > 1 ? tr("{0} à {1}", list[0].num, list[list.length - 1].num) : list[0].num}`, { run: { color: '6B7570' } }));
     for (const p of list) {
       body.push(para(run(`${p.num}. ${p.name}`) + (p.years ? run(`  ${p.years}`, { color: '6B7570', size: 20 }) : ''), { style: 'Heading2', keepNext: true }));
