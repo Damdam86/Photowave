@@ -51,13 +51,15 @@ jobs:
         env:
           CI: "true"
       - run: npm run build
-      - name: Fabriquer l'installeur (non signé)
-        run: CSC_IDENTITY_AUTO_DISCOVERY=false npx electron-builder --config electron-builder.config.cjs --mac --publish never
+      - name: Fabriquer l'installeur (signature locale, sans certificat Apple)
+        # « identity=- » scelle l'application sans certificat : sinon les Mac à puce Apple la déclarent « endommagée ».
+        run: npx electron-builder --config electron-builder.config.cjs --mac --publish never -c.mac.identity=-
       - name: Contrôler les deux applications
         run: |
           # Une puce Apple refuse de lancer une application dont la signature locale est absente ou abîmée.
           file release/mac*/*.app/Contents/MacOS/*
-          codesign --verify --deep --verbose=2 release/mac-arm64/*.app
+          for APP in release/mac*/*.app; do codesign --verify --deep --strict --verbose=2 "$APP"; done
+          codesign -d --verbose=2 --entitlements - release/mac-arm64/*.app
       - name: Démarrer l'application empaquetée (celle du processeur de la machine)
         run: |
           if [ "$(uname -m)" = arm64 ]; then APP="$(ls -d release/mac-arm64/*.app)"; else APP="$(ls -d release/mac/*.app)"; fi

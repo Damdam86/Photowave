@@ -80,8 +80,10 @@ jobs:
             unset CSC_LINK CSC_KEY_PASSWORD
             export CSC_IDENTITY_AUTO_DISCOVERY=false
             echo "Pas de certificat de signature : installeur non signé."
+            # Mac : on scelle l'application sans certificat, sinon les puces Apple la déclarent « endommagée ».
+            if [ "$RUNNER_OS" = macOS ]; then SCELLE=-c.mac.identity=-; fi
           fi
-          npx electron-builder --config electron-builder.config.cjs ${{ matrix.builder }} --publish never
+          npx electron-builder --config electron-builder.config.cjs ${{ matrix.builder }} --publish never ${SCELLE:-}
 
       # Démarre VRAIMENT l'application empaquetée : base de données, SQLite et ONNX Runtime natifs, modèles, interface.
       - name: Vérifier l'application empaquetée (Linux)
@@ -95,6 +97,7 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           APP="$(ls -d release/mac-arm64/*.app | head -1)"
+          codesign --verify --deep --strict --verbose=2 "$APP"
           PHOTOWAVE_SMOKE_REQUIRE_MODELS=1 PHOTOWAVE_SMOKE_REPORT="$RUNNER_TEMP/smoke.json" \
             "$APP/Contents/MacOS/$(basename "$APP" .app)" --smoke-test --user-data-dir="$RUNNER_TEMP/pw-data"
           cat "$RUNNER_TEMP/smoke.json"
