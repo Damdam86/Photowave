@@ -45,7 +45,8 @@ function createDocuments(db, gen, { fsImpl = fs } = {}) {
   /** Documents d'une cible, avec « missing » si le fichier a été déplacé ou supprimé depuis. */
   function listDocuments(targetType, targetId) {
     must(TARGETS[targetType], tr("Type de cible inconnu"));
-    return db.prepare('SELECT id, path, label, ext, size, added_at FROM documents WHERE target_type = ? AND target_id = ? ORDER BY added_at, rowid').all(targetType, targetId)
+    return db.prepare(`SELECT id, path, label, ext, size, added_at, (SELECT a.file_id FROM acts a JOIN afiles f ON f.id = a.file_id WHERE f.path = documents.path) AS actFileId
+      FROM documents WHERE target_type = ? AND target_id = ? ORDER BY added_at, rowid`).all(targetType, targetId)
       .map((d) => ({ ...d, isImage: IMAGE_EXT.has(d.ext), missing: !fsImpl.existsSync(d.path) }));
   }
   const documentCounts = (personId) => {

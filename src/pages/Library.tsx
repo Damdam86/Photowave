@@ -17,10 +17,11 @@ import {
   FolderOpen, RefreshCw, Star, Tag, Users, MapPin, X, Sparkles, Plus, Grid3X3, Grid2X2, Rows3,
   ZoomIn, ZoomOut, Maximize, Play, Pause, RotateCcw, RotateCw, CalendarClock, FilePen, ScrollText, Undo2, ChevronDown, ChevronLeft, ChevronUp, ChevronRight, Wand2, AlertTriangle, PartyPopper, ScanFace,
 } from "lucide-react";
-import { api, Album, LibraryFile, FileMetadata, FaceTag, VirtualAlbum, SmartRule, Facets, PersonOnFile, LifeEventInfo, Person, ActView } from "@/lib/api";
+import { api, Album, LibraryFile, FileMetadata, FaceTag, VirtualAlbum, SmartRule, Facets, PersonOnFile, LifeEventInfo, Person, ActView, ActType, ActCounts } from "@/lib/api";
 import { describeRule } from "@/lib/smartRule";
+import { ActCard } from "@/components/ActCard";
 import { ActDetails } from "@/components/ActDetails";
-import { actSummary } from "@/lib/acts";
+import { ACT_LABELS, actSummary } from "@/lib/acts";
 import { closePdf, pdfPage } from "@/lib/pdf";
 
 const PAGE_SIZE = 120;
@@ -38,7 +39,7 @@ interface ScanProgress {
 }
 
 /** Filtres de l'écran → filtres appliqués par la base (sur TOUTE la bibliothèque, pas seulement sur ce qui est affiché). */
-function toServerFilter(f: SearchFilters, extra: { undated?: boolean; noPeople?: boolean; eventId?: string | null; acts?: ActView | null }): Record<string, any> {
+function toServerFilter(f: SearchFilters, extra: { undated?: boolean; noPeople?: boolean; eventId?: string | null; acts?: ActView | null; actType?: ActType | null }): Record<string, any> {
   const s: Record<string, any> = {};
   if (f.query.trim()) s.query = f.query.trim();
   if (f.rating[0] > 0) s.rating = f.rating[0];
@@ -54,6 +55,7 @@ function toServerFilter(f: SearchFilters, extra: { undated?: boolean; noPeople?:
   if (extra.undated) s.undated = true;
   if (extra.noPeople) s.noPeople = true;
   if (extra.acts) s.acts = extra.acts;
+  if (extra.actType && extra.acts !== 'suggest') s.actType = extra.actType;
   if (extra.eventId) s.eventId = extra.eventId;
   return s;
 }
@@ -145,7 +147,8 @@ export default function Library({ acts = false }: { acts?: boolean }) {
 
   // Actes et documents : même écran, autre contenu (voir acts.cjs)
   const [actView, setActView] = useState<ActView>('acts');
-  const [actCounts, setActCounts] = useState({ acts: 0, todo: 0, suggest: 0 });
+  const [actCounts, setActCounts] = useState<ActCounts>({ acts: 0, todo: 0, suggest: 0, types: [], years: [], people: [] });
+  const [actType, setActType] = useState<ActType | null>(null);
   const [actIds, setActIds] = useState<number[]>([]);
 
   // Dialogues
@@ -154,7 +157,7 @@ export default function Library({ acts = false }: { acts?: boolean }) {
   const [dateOpen, setDateOpen] = useState(false);
   const [dateValue, setDateValue] = useState('');
 
-  const serverFilter = useMemo(() => toServerFilter(filters, { undated: undatedMode, noPeople: noPeopleMode, eventId, acts: acts ? actView : null }), [filters, undatedMode, noPeopleMode, eventId, acts, actView]);
+  const serverFilter = useMemo(() => toServerFilter(filters, { undated: undatedMode, noPeople: noPeopleMode, eventId, acts: acts ? actView : null, actType }), [filters, undatedMode, noPeopleMode, eventId, acts, actView, actType]);
   const filterKey = JSON.stringify(serverFilter);
   const allPhotosView = !crossAlbumMode && (acts || (showAll && albums.length > 1));
   const scopeAll = crossAlbumMode || allPhotosView;
@@ -228,6 +231,7 @@ export default function Library({ acts = false }: { acts?: boolean }) {
     }
     setCurrentValbId(null);
     setCrossAlbumMode(true);
+    setActType(null); setActView('acts');
     setFilters({
       ...EMPTY_FILTERS,
       ...(year ? { dateRange: { from: new Date(parseInt(year), 0, 1), to: new Date(parseInt(year), 11, 31, 23, 59, 59) } } : {}),
@@ -596,7 +600,7 @@ export default function Library({ acts = false }: { acts?: boolean }) {
     if (!previewItem) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
-      if (isTyping(e.target)) return;
+      if (isTyping(e.target) || actIds.length > 0) return;       // la description d'un acte est ouverte par-dessus
       // Sur un bouton, Espace et Entrée gardent leur sens habituel (activer le bouton).
       if ((e.target as HTMLElement | null)?.tagName === 'BUTTON' && (e.key === ' ' || e.key === 'Enter')) return;
       switch (e.key) {
@@ -617,7 +621,7 @@ export default function Library({ acts = false }: { acts?: boolean }) {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [previewItem, stepViewer, isPdf]);
+  }, [previewItem, stepViewer, isPdf, actIds]);
 
   // ─── Rendu ─────────────────────────────────────────────────────────────────
 
@@ -670,7 +674,7 @@ export default function Library({ acts = false }: { acts?: boolean }) {
     : noPeopleMode ? tr("Photos à identifier")
     : undatedMode ? tr("Photos à dater")
     : crossAlbumMode ? tr("Recherche") : allPhotosView ? tr("Toutes les photos") : (currentAlbum?.name || tr("Bibliothèque"));
-  const hasActiveFilters = JSON.stringify(filters) !== JSON.stringify(EMPTY_FILTERS);
+  const hasActiveFilters = !!actType || JSON.stringify(filters) !== JSON.stringify(EMPTY_FILTERS);
 
   return (
     <div className="min-h-screen bg-background">
@@ -726,10 +730,11 @@ export default function Library({ acts = false }: { acts?: boolean }) {
                 className="text-xs text-brand underline mt-0.5"
                 onClick={() => {
                   setCrossAlbumMode(false); setCurrentValbId(null); setUndatedMode(false); setNoPeopleMode(false); setEventId(null); setFilters(EMPTY_FILTERS);
+                  if (acts) { navigate('/acts'); return; }
                   if (searchParams.toString()) window.history.replaceState(null, '', window.location.pathname + '#/library');
                 }}
               >
-                {tr("Retour à la bibliothèque")}
+                {acts ? tr("Voir tous les actes") : tr("Retour à la bibliothèque")}
               </button>
             )}
           </div>
@@ -762,8 +767,8 @@ export default function Library({ acts = false }: { acts?: boolean }) {
             >
               <SelectTrigger className="w-28"><SelectValue placeholder={tr("Année")} /></SelectTrigger>
               <SelectContent>
-                <SelectItem value="_all">{tr("Toutes")}</SelectItem>
-                {facets.years.map(y => <SelectItem key={y} value={String(y)}>{y}</SelectItem>)}
+                <SelectItem value="_all">{acts ? tr("Années") : tr("Toutes")}</SelectItem>
+                {(acts && actView !== 'suggest' ? actCounts.years : facets.years).map(y => <SelectItem key={y} value={String(y)}>{y}</SelectItem>)}
               </SelectContent>
             </Select>
 
@@ -779,9 +784,9 @@ export default function Library({ acts = false }: { acts?: boolean }) {
             <Select value={sortBy} onValueChange={setSortBy}>
               <SelectTrigger className="w-40"><SelectValue /></SelectTrigger>
               <SelectContent>
-                <SelectItem value="taken_date">{tr("Date de prise")}</SelectItem>
+                <SelectItem value="taken_date">{acts ? tr("Date de l'acte") : tr("Date de prise")}</SelectItem>
                 <SelectItem value="name">{tr("Nom")}</SelectItem>
-                <SelectItem value="rating">{tr("Note")}</SelectItem>
+                {!acts && <SelectItem value="rating">{tr("Note")}</SelectItem>}
                 <SelectItem value="modified_at">{tr("Modifié")}</SelectItem>
               </SelectContent>
             </Select>
@@ -802,8 +807,9 @@ export default function Library({ acts = false }: { acts?: boolean }) {
         <AdvancedSearch
           filters={filters}
           onFiltersChange={setFilters}
+          placeholder={acts ? tr("Rechercher une personne, un type d'acte, un lieu…") : undefined}
           availableCameras={facets.cameras}
-          availablePeople={facets.people}
+          availablePeople={acts ? actCounts.people : facets.people}
           availableLocations={facets.locations}
         />
 
@@ -812,6 +818,15 @@ export default function Library({ acts = false }: { acts?: boolean }) {
             {([['acts', tr("Tous ({0})", actCounts.acts)], ['todo', tr("À décrire ({0})", actCounts.todo)], ['suggest', tr("Peut-être des actes ({0})", actCounts.suggest)]] as [ActView, string][]).map(([v, label]) => (
               <Button key={v} size="sm" variant={actView === v ? 'default' : 'outline'} aria-pressed={actView === v} onClick={() => { setSelectedIds(new Set()); setActView(v); }}>{label}</Button>
             ))}
+            {actView !== 'suggest' && actCounts.types.length > 0 && (
+              <Select value={actType ?? '_all'} onValueChange={v => setActType(v === '_all' ? null : v as ActType)}>
+                <SelectTrigger className="h-9 w-52" aria-label={tr("Type d'acte")}><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="_all">{tr("Tous les types")}</SelectItem>
+                  {(Object.keys(ACT_LABELS) as ActType[]).map(t => { const n = actCounts.types.find(x => x.type === t)?.n; return n ? <SelectItem key={t} value={t}>{ACT_LABELS[t]} ({n})</SelectItem> : null; })}
+                </SelectContent>
+              </Select>
+            )}
             {actView === 'suggest' && <p className="basis-full text-sm text-muted-foreground">{tr("Les PDF de vos dossiers, et les images qui ressemblent à des actes d'après leur nom, leur dossier ou parce qu'elles sont jointes à une fiche. Sélectionnez ceux qui en sont.")}</p>}
           </div>
         )}
@@ -823,7 +838,7 @@ export default function Library({ acts = false }: { acts?: boolean }) {
               : undatedMode ? tr("Toutes vos photos ont une date. Bravo !")
               : noPeopleMode ? tr("Toutes vos photos ont une personne identifiée. Bravo !")
               : eventId ? tr("Aucune photo n’est encore rattachée à cet événement.")
-              : hasActiveFilters ? tr("Aucune photo ne correspond à ces filtres.")
+              : hasActiveFilters ? acts ? tr("Aucun acte ne correspond à cette recherche.") : tr("Aucune photo ne correspond à ces filtres.")
               : currentValb?.rule ? tr("Aucune photo ne correspond (encore) à la règle de cet album.")
               : tr("Aucune photo ici pour l’instant.")}
           </div>
@@ -1146,7 +1161,7 @@ export default function Library({ acts = false }: { acts?: boolean }) {
                       {previewItem.width && previewItem.height && ` • ${previewItem.width}×${previewItem.height}`}
                     </p>
                     <div className="flex items-center gap-2 mt-1">
-                      {acts ? previewItem.act_date && <p className="text-sm text-muted-foreground">{previewItem.act_date}</p> : (<>
+                      {!acts && (<>
                       {previewItem.taken_date && (
                         <p className="text-sm text-muted-foreground">{previewItem.date_text || new Date(previewItem.taken_date).toLocaleString(LOCALE)}</p>
                       )}
@@ -1159,6 +1174,8 @@ export default function Library({ acts = false }: { acts?: boolean }) {
                       </Button>
                     </div>
                   </div>
+
+                  {acts && <div className="px-6 pt-5 empty:hidden"><ActCard fileId={previewItem.id} version={reloadTick} onLeave={closeViewer} /></div>}
 
                   {peopleInfo.length > 0 && (
                     <div className="px-6 pt-5" aria-label={tr("Personnes sur cette photo")}>

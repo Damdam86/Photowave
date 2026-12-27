@@ -8,9 +8,10 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { AiActReader } from './AiActReader';
 import { pdfPage } from '@/lib/pdf';
+import { DocumentDialog } from './DocumentDialog';
 
 const invoke = (channel: string, ...args: unknown[]) => window.electronAPI!.invoke(channel, ...args);
-interface Doc { id: string; label: string; ext: string; size: number; isImage: boolean; missing: boolean }
+interface Doc { id: string; label: string; ext: string; size: number; isImage: boolean; missing: boolean; actFileId: number | null }
 const fmtSize = (n: number) => (n > 1048576 ? tr("{0} Mo", (n / 1048576).toFixed(1)) : tr("{0} Ko", Math.max(1, Math.round(n / 1024))));
 
 function Thumb({ id, pdf }: { id: string; pdf: boolean }) {
@@ -22,6 +23,7 @@ function Thumb({ id, pdf }: { id: string; pdf: boolean }) {
 export function Documents({ targetType, targetId, count, onChanged, title = tr("Documents joints") }: { targetType: 'person' | 'event' | 'union' | 'source'; targetId: string; count?: number; onChanged?: () => void; title?: string }) {
   const [open, setOpen] = useState(false);
   const [docs, setDocs] = useState<Doc[]>([]);
+  const [viewing, setViewing] = useState<Doc | null>(null);
   const [reading, setReading] = useState<Doc | null>(null);
   const load = useCallback(async () => { const r = await invoke('documents:list', { type: targetType, id: targetId }); setDocs(r?.documents ?? []); }, [targetType, targetId]);
   useEffect(() => { if (open) load().catch(() => {}); }, [open, load]);
@@ -51,7 +53,7 @@ export function Documents({ targetType, targetId, count, onChanged, title = tr("
           {docs.map((d) => (
             <li key={d.id} className="flex items-center gap-2 text-sm">
               <Thumb id={!d.missing && (d.isImage || d.ext === 'pdf') ? d.id : ''} pdf={d.ext === 'pdf'} />
-              <button type="button" disabled={d.missing} onClick={() => openDoc(d)} className="hover:text-brand text-left truncate disabled:opacity-60" title={d.missing ? tr("Fichier déplacé ou supprimé") : tr("Ouvrir avec le programme par défaut")}>{d.label}</button>
+              <button type="button" disabled={d.missing} onClick={() => (d.isImage || d.ext === 'pdf' ? setViewing(d) : void openDoc(d))} className="hover:text-brand text-left truncate disabled:opacity-60" title={d.missing ? tr("Fichier déplacé ou supprimé") : d.isImage || d.ext === 'pdf' ? tr("Lire le document") : tr("Ouvrir avec le programme par défaut")}>{d.label}</button>
               <span className="text-xs text-muted-foreground">{d.missing ? tr("introuvable") : fmtSize(d.size)}</span>
               {d.isImage && !d.missing && (
                 <Button size="sm" variant="ghost" className="h-6 px-2 text-xs ml-auto" title={tr("Lire l'acte avec l'IA (facultatif, avec votre propre clé)")} aria-label={tr("Lire {0} avec l'IA", d.label)} onClick={() => setReading(d)}>{tr("Lire (IA)")}</Button>
@@ -61,6 +63,7 @@ export function Documents({ targetType, targetId, count, onChanged, title = tr("
           ))}
         </ul>
       )}
+      {viewing && <DocumentDialog doc={viewing} onClose={() => setViewing(null)} onExternal={() => openDoc(viewing)} onChanged={() => { load().catch(() => {}); onChanged?.(); }} />}
       {reading && <AiActReader documentId={reading.id} label={reading.label} onClose={() => setReading(null)} />}
     </div>
   );

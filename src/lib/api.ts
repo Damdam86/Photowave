@@ -54,8 +54,12 @@ export interface LibraryFile {
 export type ActType = 'birth' | 'baptism' | 'marriage' | 'contract' | 'death' | 'burial' | 'census' | 'military' | 'family-book' | 'other';
 export interface ActInfo {
   file_id: number; type: ActType | null; title: string | null; date_text: string | null; place: string | null;
-  people: { id: string; name: string }[]; others: { id: string; name: string; role: string | null }[];
+  /** Date et lieu connus de l'arbre, utilisés quand l'acte ne les précise pas. */
+  tree: { date: string | null; place: string | null };
+  people: ActPerson[]; others: ActPerson[];
 }
+export interface ActPerson { id: string; name: string; role: string | null; linked: boolean; acts: number }
+export interface ActCounts { acts: number; todo: number; suggest: number; types: { type: ActType; n: number }[]; years: number[]; people: string[] }
 export type ActView = 'acts' | 'todo' | 'suggest';
 
 export type RenamePiece = 'date' | 'event' | 'place' | 'people' | 'original';
@@ -373,8 +377,9 @@ export const api = {
   actAddFiles: (): Promise<{ success: boolean; ids: number[]; errors: string[]; error?: string }> => inv('acts:add-files'),
   pdfData: (fileId: number): Promise<{ success: boolean; data?: Uint8Array }> => inv('files:pdf-data', fileId),
   documentPdfData: (id: string): Promise<{ success: boolean; data?: Uint8Array }> => inv('documents:pdf-data', id),
+  documentPreview: (id: string): Promise<{ success: boolean; jpeg?: string | null }> => inv('documents:preview', id),
   storePdfThumb: (id: number, jpeg: string): Promise<{ success: boolean }> => inv('files:store-pdf-thumb', { id, jpeg }),
-  actCounts: (): Promise<{ success: boolean; acts: number; todo: number; suggest: number }> => inv('acts:counts'),
+  actCounts: (): Promise<{ success: boolean } & ActCounts> => inv('acts:counts'),
   actGet: (fileId: number): Promise<{ success: boolean; act: ActInfo | null }> => inv('acts:get', fileId),
   actKnown: (type: ActType, people: string[]): Promise<{ success: boolean; date?: string | null; place?: string | null }> => inv('acts:known', { type, people }),
   actSetAside: (fileIds: number[]): Promise<{ success: boolean; count: number; error?: string }> => inv('acts:set-aside', fileIds),

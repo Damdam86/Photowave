@@ -2193,5 +2193,22 @@
  "Page précédente": "Previous page",
  "Page suivante (Page suiv.)": "Next page (Page Down)",
  "Page suivante": "Next page",
- "Page {0} sur {1}": "Page {0} of {1}"
+ "Page {0} sur {1}": "Page {0} of {1}",
+ "Document affiché": "Displayed document",
+ "Ce document ne peut pas être affiché : il est protégé, abîmé ou introuvable.": "This document cannot be displayed: it is protected, damaged or missing.",
+ "Outils de lecture": "Reading tools",
+ "Fichier précédent": "Previous file",
+ "Fichier suivant": "Next file",
+ "Fichier {0} sur {1}": "File {0} of {1}",
+ "Voir les {0} actes de {1}": "See the {0} records of {1}",
+ "{0} actes": "{0} records",
+ "L'acte": "The record",
+ "Document joint, avec zoom et pages": "Attached document, with zoom and pages",
+ "Modifier la description": "Edit the description",
+ "Ouvrir dans un autre logiciel": "Open in another program",
+ "Lire le document": "Read the document",
+ "Voir tous les actes": "See all records",
+ "Tous les types": "All types",
+ "Aucun acte ne correspond à cette recherche.": "No record matches this search.",
+ "Rechercher une personne, un type d'acte, un lieu…": "Search for a person, a type of record, a place…"
 }

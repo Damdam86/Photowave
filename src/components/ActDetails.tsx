@@ -2,6 +2,7 @@ import { tr } from "@/lib/i18n";
 import { useEffect, useMemo, useState } from "react";
 import { api, ActInfo, ActType } from "@/lib/api";
 import { ACT_LABELS } from "@/lib/acts";
+import { DocumentViewer } from "@/components/DocumentViewer";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -111,7 +112,9 @@ export function ActDetails({ fileIds, open, onOpenChange, onSaved }: { fileIds: 
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto">
+      <DialogContent className="flex h-[90vh] max-w-6xl flex-col gap-0 overflow-hidden p-0 md:flex-row">
+        <DocumentViewer sources={fileIds.map(file => ({ file }))} className="min-h-0 flex-1" />
+        <div className="flex min-h-0 w-full shrink-0 flex-col gap-4 overflow-y-auto border-l border-border p-6 md:w-[420px]">
         <DialogHeader><DialogTitle>{fileIds.length > 1 ? tr("Décrire cet acte de {0} pages", fileIds.length) : tr("Décrire cet acte")}</DialogTitle></DialogHeader>
         <DialogDescription>
           {fileIds.length > 1 ? tr("Les mêmes informations seront données à tous les fichiers choisis. Pour des actes différents, décrivez-les un par un.") : tr("L'acte sera joint à la fiche de chaque personne citée. Le fichier reste à sa place.")}
@@ -124,7 +127,7 @@ export function ActDetails({ fileIds, open, onOpenChange, onSaved }: { fileIds: 
           {type === "other" && <Input value={title} maxLength={60} onChange={e => setTitle(e.target.value)} placeholder={tr("Nom du document (carte d'identité, faire-part…)")} aria-label={tr("Nom du document")} />}
           {type && (
             <>
-              <div className={`grid gap-3 ${labels.length > 1 ? "sm:grid-cols-2" : ""}`}>
+              <div className="grid gap-3">
                 {labels.map((l, i) => (
                   <PersonField key={`${type}-${i}`} label={l} known={known} value={mains[i]}
                     onPick={p => setMains(m => m.map((x, j) => (j === i ? { id: p.id, name: p.name } : x)))} onClear={() => setMains(m => m.map((x, j) => (j === i ? null : x)))} />
@@ -160,10 +163,11 @@ export function ActDetails({ fileIds, open, onOpenChange, onSaved }: { fileIds: 
             </>
           )}
         </div>
-        <DialogFooter>
+        <DialogFooter className="mt-auto pt-2">
           <Button variant="outline" onClick={() => onOpenChange(false)}>{tr("Annuler")}</Button>
           <Button onClick={save} disabled={!type || busy}>{tr("Enregistrer")}</Button>
         </DialogFooter>
+        </div>
       </DialogContent>
     </Dialog>
   );

@@ -118,4 +118,34 @@ describe("actes parmi les photos", () => {
     expect(db.prepare("SELECT COUNT(*) n FROM afiles").get().n).toBe(0);
     expect(fs.existsSync(path.join(dir, "hors-dossier.pdf"))).toBe(true);
   });
+  it("retrouve un acte par personne, témoin, type, lieu ou date, sans accents ni majuscules, trié par date d'acte", () => {
+    const [a, b, c, d] = ["ixw1.jpg", "ixw2.pdf", "ixw3.jpg", "ixw4.jpg"].map(file);
+    const paul = person("Paul Moreau"), anne = person("Anne Lefèvre", { birth_date: "vers 1941" }), zoe = person("Zoé Martin");
+    acts.save({ fileIds: [a], type: "marriage", date: "15 juin 1968", place: "Lyon", people: [paul, anne], others: [{ id: zoe, role: "témoin" }] });
+    acts.save({ fileIds: [b], type: "birth", people: [anne] });
+    acts.save({ fileIds: [c], type: "death", date: "avant 1900", people: [zoe] });
+    acts.setAside([d]);
+    const q = (o: any) => acts.find(o).map((x: any) => x.id);
+    expect(q({})).toEqual([c, b, a, d]);
+    expect(q({ query: "lefevre" })).toEqual([b, a]);
+    expect(q({ query: "mariage MOREAU" })).toEqual([a]);
+    expect(q({ query: "temoin" })).toEqual([a]);
+    expect(q({ query: "lyon" })).toEqual([a]);
+    expect(q({ query: "introuvable" })).toEqual([]);
+    expect(q({ type: "birth" })).toEqual([b]);
+    expect(q({ people: ["Zoé Martin"] })).toEqual([c, a]);
+    expect(q({ from: 19680101, to: 19681231 })).toEqual([a]);
+    expect(q({ sort: "name" })).toEqual([a, b, c, d]);
+    expect(acts.find({ type: "birth" })[0].date).toBe("vers 1941");
+    expect(acts.counts()).toMatchObject({ years: [1899, 1941, 1968], people: ["Anne Lefèvre", "Paul Moreau", "Zoé Martin"] });
+  });
+  it("l'acte dit qui a une fiche à ouvrir, et une pièce jointe sait de quel acte elle vient", () => {
+    const f = file("a.jpg"), paul = person("Paul Moreau"), anne = person("Anne Lefèvre"), zoe = person("Zoé Martin");
+    acts.save({ fileIds: [f], type: "marriage", people: [paul, anne], others: [{ id: zoe, role: "témoin" }] });
+    const act = acts.get(f);
+    expect(act.people.map((p: any) => [p.linked, p.acts])).toEqual([[true, 1], [true, 1]]);
+    expect(act.others.map((p: any) => [p.name, p.role, p.linked])).toEqual([["Zoé Martin", "témoin", false]]);
+    gen.addDocuments("person", paul, [file("autre.pdf") && path.join(dir, "autre.pdf")]);
+    expect(gen.listDocuments("person", paul).map((x: any) => x.actFileId)).toEqual([f, null]);
+  });
 });

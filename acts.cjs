@@ -10,6 +10,7 @@ const actLabels = () => ({
   'family-book': tr("Livret de famille"), other: tr("Autre document"),
 });
 const TWO = new Set(['marriage', 'contract', 'family-book']);
+const plain = (v) => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const clean = (v, max = 120) => { const t = String(v ?? '').trim().slice(0, max); return t || null; };
 
 /** Conditions SQL (alias f) : les photos sans les actes, les actes seulement, ceux à compléter, ou les fichiers qui y ressemblent. */
@@ -34,14 +35,18 @@ const whereFor = (mode) => WHERE[Object.prototype.hasOwnProperty.call(WHERE, mod
 
 function createActs(db, gen) {
   const must = (ok, msg) => { if (!ok) throw new Error(msg); };
-  const peopleOf = db.prepare(`SELECT ap.person_id AS id, p.name, ap.main, ap.role FROM act_people ap JOIN people p ON p.id = ap.person_id
+  // linked : la personne a une place dans l'arbre, donc une fiche à ouvrir ; acts : nombre d'actes où elle est citée.
+  const peopleOf = db.prepare(`SELECT ap.person_id AS id, p.name, ap.main, ap.role,
+                                 (EXISTS (SELECT 1 FROM parent_child pc WHERE pc.parent_id = p.id OR pc.child_id = p.id) OR EXISTS (SELECT 1 FROM unions u WHERE u.a_id = p.id OR u.b_id = p.id)) AS linked,
+                                 (SELECT COUNT(*) FROM act_people z WHERE z.person_id = p.id) AS acts FROM act_people ap JOIN people p ON p.id = ap.person_id
                                WHERE ap.file_id = ? ORDER BY ap.main DESC, ap.position`);
 
   function get(fileId) {
     const a = db.prepare('SELECT file_id, type, title, date_text, place FROM acts WHERE file_id = ?').get(fileId);
     if (!a) return null;
-    const people = peopleOf.all(fileId);
-    return { ...a, people: people.filter((p) => p.main), others: people.filter((p) => !p.main) };
+    const people = peopleOf.all(fileId).map((p) => ({ ...p, linked: !!p.linked }));
+    const mains = people.filter((p) => p.main).map((p) => p.id);
+    return { ...a, tree: a.type ? known(a.type, mains) : { date: null, place: null }, people: people.filter((p) => p.main), others: people.filter((p) => !p.main) };
   }
 
   /** Date et lieu déjà connus de l'arbre pour ce type d'acte : sert de repli, sans rien recopier. */
@@ -149,10 +154,53 @@ function createActs(db, gen) {
     return n;
   })();
 
-  const count = (mode) => db.prepare(`SELECT COUNT(*) AS n FROM afiles f WHERE ${whereFor(mode)}`).get().n;
-  const counts = () => ({ acts: count('acts'), todo: count('todo'), suggest: count('suggest') });
+  /**
+   * Actes répondant à une recherche, dans l'ordre demandé : { id, date, from }. La date est celle de l'acte, sinon celle de l'arbre.
+   * Calculé ici plutôt qu'en SQL : dates approximatives, accents et libellés des types ; il y a au plus quelques milliers d'actes.
+   */
+  function find({ query, type, people, from, to, sort } = {}) {
+    const labels = actLabels();
+    const cited = new Map();
+    for (const r of db.prepare('SELECT ap.file_id, ap.person_id, ap.main, ap.role, p.name FROM act_people ap JOIN people p ON p.id = ap.person_id ORDER BY ap.main DESC, ap.position').all()) {
+      if (!cited.has(r.file_id)) cited.set(r.file_id, []);
+      cited.get(r.file_id).push(r);
+    }
+    const words = plain(query).split(/\s+/).filter(Boolean);
+    const out = [];
+    for (const a of db.prepare(`SELECT a.*, f.name, f.original_name, f.comments, f.modified_at,
+        (SELECT group_concat(t.name, ' ') FROM afile_tags x JOIN atags t ON t.id = x.tag_id WHERE x.file_id = f.id) AS tags FROM acts a JOIN afiles f ON f.id = a.file_id`).all()) {
+      const who = cited.get(a.file_id) || [];
+      if (type && a.type !== type) continue;
+      if (people?.length && !who.some((p) => people.includes(p.name))) continue;
+      const tree = a.type && (!a.date_text || !a.place) ? known(a.type, who.filter((p) => p.main).map((p) => p.person_id)) : {};
+      const date = a.date_text || tree.date || null, place = a.place || tree.place;
+      const d = parseDate(date), start = d.from ?? d.to;
+      if ((from != null || to != null) && (start == null || (from != null && (d.to ?? start) < from) || (to != null && start > to))) continue;
+      if (words.length) {
+        const text = plain([a.name, a.original_name, a.comments, a.tags, a.title, labels[a.type], date, place, ...who.map((p) => `${p.name} ${p.role || ''}`)].filter(Boolean).join(' '));
+        if (!words.every((w) => text.includes(w))) continue;
+      }
+      out.push({ id: a.file_id, date, from: start, name: a.name, modified: a.modified_at || 0 });
+    }
+    const byName = (x, y) => x.name.localeCompare(y.name, undefined, { numeric: true }) || x.id - y.id;
+    if (sort === 'name') out.sort(byName);
+    else if (sort === 'modified_at') out.sort((x, y) => y.modified - x.modified || y.id - x.id);
+    else out.sort((x, y) => (x.from == null) - (y.from == null) || (x.from ?? 0) - (y.from ?? 0) || byName(x, y));   // du plus ancien au plus récent, sans date à la fin
+    return out;
+  }
 
-  return { get, known, setAside, save, remove, counts };
+  /** Ce que proposent les filtres de la page des actes. */
+  function facets() {
+    const types = db.prepare('SELECT type, COUNT(*) AS n FROM acts WHERE type IS NOT NULL GROUP BY type').all();
+    const years = [...new Set(find().filter((a) => a.from != null).map((a) => Math.floor(a.from / 10000)))].sort((a, b) => a - b);
+    const people = db.prepare('SELECT DISTINCT p.name AS v FROM act_people ap JOIN people p ON p.id = ap.person_id ORDER BY v COLLATE NOCASE').all().map((r) => r.v);
+    return { types, years, people };
+  }
+
+  const count = (mode) => db.prepare(`SELECT COUNT(*) AS n FROM afiles f WHERE ${whereFor(mode)}`).get().n;
+  const counts = () => ({ acts: count('acts'), todo: count('todo'), suggest: count('suggest'), ...facets() });
+
+  return { get, find, known, setAside, save, remove, counts };
 }
 
 module.exports = { createActs, whereFor, actLabels, NOT_ACT, LOOSE };

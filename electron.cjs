@@ -1371,6 +1371,14 @@ async function readPdf(p) {
   } catch (err) { console.error('PDF :', err.message); return { success: false }; }
 }
 ipcMain.handle('files:pdf-data', safe(async (id) => { const f = db.getFileById(toIdList([id])[0]); return f ? readPdf(f.path) : { success: false }; }, NO_DB));
+ipcMain.handle('documents:preview', async (e, id) => {
+  if (!db) return NO_DB;
+  try {
+    const p = db.gen.openablePath(needId(id));
+    const t = path.extname(p).toLowerCase() === '.pdf' ? null : orientedJpeg(p, await readOrientation(p), 2400, 85);
+    return { success: !!t, jpeg: t ? t.jpeg.toString('base64') : null };
+  } catch (err) { return { success: false, error: err.message }; }
+});
 ipcMain.handle('documents:pdf-data', safe(async (id) => readPdf(db.gen.openablePath(needId(id))), NO_DB));
 ipcMain.handle('files:store-pdf-thumb', safe((input) => {
   const i = obj(input), f = db.getFileById(toIdList([i.id])[0]);

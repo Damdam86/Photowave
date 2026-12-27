@@ -224,6 +224,15 @@ function listFiles(albumId, { offset = 0, limit = 50, sort = 'taken_date', filte
   const conditions = [whereFor(filter.acts || (filter.eventId ? 'all' : 'photos'))];
   const params = [];
   const byAct = ['acts', 'todo'].includes(filter.acts);
+  // Actes : recherche, personnes, dates et tri portent sur ce que dit l'acte, pas sur le fichier (voir acts.cjs).
+  let found = null;
+  if (byAct) {
+    const day = (ms) => { const d = new Date(ms); return Number.isFinite(ms) ? d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate() : null; };
+    found = acts.find({ query: filter.query, type: filter.actType, people: filter.people, from: day(filter.dateFrom), to: day(filter.dateTo), sort });
+    filter = { ...filter, query: undefined, people: undefined, dateFrom: undefined, dateTo: undefined };
+    conditions.push('f.id IN (SELECT value FROM json_each(?))');
+    params.push(JSON.stringify(found.map((a) => a.id)));
+  }
 
   if (albumId !== null && albumId !== undefined) {
     conditions.push('f.album_id = ?');
@@ -283,7 +292,7 @@ function listFiles(albumId, { offset = 0, limit = 50, sort = 'taken_date', filte
 
   const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
 
-  const files = db.prepare(`
+  let files = db.prepare(`
     SELECT f.*, GROUP_CONCAT(DISTINCT t.name) as tags, ${PEOPLE_JSON} as people${byAct ? `, ${ACT_COLUMNS}` : ''}
     FROM afiles f
     LEFT JOIN afile_tags ft ON ft.file_id = f.id
@@ -292,7 +301,11 @@ function listFiles(albumId, { offset = 0, limit = 50, sort = 'taken_date', filte
     GROUP BY f.id
     ORDER BY ${orderBy}
     LIMIT ? OFFSET ?
-  `).all(...params, limit, offset);
+  `).all(...params, byAct ? -1 : limit, byAct ? 0 : offset);
+  if (byAct) {
+    const rows = new Map(files.map((f) => [f.id, f]));
+    files = found.filter((a) => rows.has(a.id)).slice(offset, offset + limit).map((a) => ({ ...rows.get(a.id), act_date: a.date }));
+  }
 
   return files.map(f => {
     let faceTags = [];

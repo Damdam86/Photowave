@@ -39,6 +39,7 @@ export interface SearchFilters {
 }
 
 interface AdvancedSearchProps {
+  placeholder?: string;
   filters: SearchFilters;
   onFiltersChange: (filters: SearchFilters) => void;
   availableCameras: string[];
@@ -47,6 +48,7 @@ interface AdvancedSearchProps {
 }
 
 export function AdvancedSearch({ 
+  placeholder,
   filters, 
   onFiltersChange, 
   availableCameras, 
@@ -92,7 +94,7 @@ export function AdvancedSearch({
       <div className="relative flex-1">
         <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
         <Input
-          placeholder={tr("Rechercher une photo, un lieu, une légende…")}
+          placeholder={placeholder ?? tr("Rechercher une photo, un lieu, une légende…")}
           value={filters.query}
           onChange={(e) => updateFilter('query', e.target.value)}
           className="pl-9"
