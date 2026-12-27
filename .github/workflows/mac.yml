@@ -1,0 +1,73 @@
+name: Compléter une version (Mac)
+
+# Secours : fabrique SEULEMENT les fichiers Mac d'une version déjà créée, quand GitHub n'avait pas de machine Mac libre
+# au moment de la publication. Onglet Actions › Compléter une version (Mac) › Run workflow.
+# Le code vient de l'étiquette choisie, jamais de la branche principale.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version à compléter
+        required: true
+        default: v0.5.0
+      machine:
+        description: Machine (la Intel a sa propre file d'attente)
+        type: choice
+        options: [macos-15-intel, macos-latest]
+        default: macos-15-intel
+
+permissions:
+  contents: read
+
+concurrency: mac-${{ inputs.version }}
+
+jobs:
+  mac:
+    name: Installeur macOS
+    runs-on: ${{ inputs.machine }}
+    permissions:
+      contents: write
+    env:
+      VERSION_TAG: ${{ inputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ inputs.version }}
+      - name: La version existe et correspond au code
+        run: |
+          gh release view "$VERSION_TAG" --repo "$GITHUB_REPOSITORY" --json tagName
+          test "v$(node -p "require('./package.json').version")" = "$VERSION_TAG"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+      - run: npm run models:fetch -- --require-pinned
+      - run: npm run release:check
+      - run: npm test
+        env:
+          CI: "true"
+      - run: npm run build
+      - name: Fabriquer l'installeur (non signé)
+        run: CSC_IDENTITY_AUTO_DISCOVERY=false npx electron-builder --config electron-builder.config.cjs --mac --publish never
+      - name: Contrôler les deux applications
+        run: |
+          # Une puce Apple refuse de lancer une application dont la signature locale est absente ou abîmée.
+          file release/mac*/*.app/Contents/MacOS/*
+          codesign --verify --deep --verbose=2 release/mac-arm64/*.app
+      - name: Démarrer l'application empaquetée (celle du processeur de la machine)
+        run: |
+          if [ "$(uname -m)" = arm64 ]; then APP="$(ls -d release/mac-arm64/*.app)"; else APP="$(ls -d release/mac/*.app)"; fi
+          PHOTOWAVE_SMOKE_REQUIRE_MODELS=1 PHOTOWAVE_SMOKE_REPORT="$RUNNER_TEMP/smoke.json" \
+            "$APP/Contents/MacOS/$(basename "$APP" .app)" --smoke-test --user-data-dir="$RUNNER_TEMP/pw-data"
+          cat "$RUNNER_TEMP/smoke.json"
+      - name: Déposer les fichiers Mac et les empreintes
+        run: |
+          gh release upload "$VERSION_TAG" release/*.dmg release/*.zip release/*.blockmap release/latest-mac.yml --repo "$GITHUB_REPOSITORY" --clobber
+          mkdir "$RUNNER_TEMP/fichiers" && cd "$RUNNER_TEMP/fichiers"
+          gh release download "$VERSION_TAG" --repo "$GITHUB_REPOSITORY"
+          rm -f SHA256SUMS.txt && shasum -a 256 * > ../SHA256SUMS.txt && cat ../SHA256SUMS.txt
+          gh release upload "$VERSION_TAG" ../SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --clobber
