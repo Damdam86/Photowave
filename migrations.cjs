@@ -483,6 +483,17 @@ function v14(db) {
   return { scans };
 }
 
+/** v15 : une photo retouchée prend la place de l'original dans la bibliothèque et les albums, et garde ses réglages pour être reprise. */
+function v15(db) {
+  if (!columnsOf(db, 'afiles').has('edit_settings')) db.exec('ALTER TABLE afiles ADD COLUMN edit_settings TEXT');
+  if (hasTable(db, 'valb_files')) {
+    const add = db.prepare('INSERT OR IGNORE INTO valb_files (album_id, file_id) SELECT v.album_id, e.id FROM afiles e JOIN valb_files v ON v.file_id = e.edited_from');
+    for (let i = 0; i < 20 && add.run().changes; i++);               // retouche d'une retouche : on descend toute la chaîne
+  }
+  if (columnsOf(db, 'albums').has('total')) db.exec(`UPDATE albums SET total = (SELECT COUNT(*) FROM afiles f WHERE f.album_id = albums.id AND ${require('./acts.cjs').NOT_ACT})`);
+  return {};
+}
+
 const MIGRATIONS = [
   { version: 2, name: 'modele-genealogique-unifie', up: v2 },
   { version: 3, name: 'empreintes-photos-et-imports', up: v3 },
@@ -497,6 +508,7 @@ const MIGRATIONS = [
   { version: 12, name: 'photos-retouchees', up: v12 },
   { version: 13, name: 'informations-privees', up: v13 },
   { version: 14, name: 'dates-de-scan', up: v14 },
+  { version: 15, name: 'retouches-sans-doublon', up: v15 },
 ];
 const LATEST = MIGRATIONS[MIGRATIONS.length - 1].version;
 

@@ -8,6 +8,7 @@ import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
+import { Fold } from './Fold';
 import { Citations } from './Citations';
 import { CustomFields, EventPeople, PersonResearch } from './GenealogistTools';
 import { Documents } from './Documents';
@@ -30,16 +31,6 @@ const UNION_KINDS: Record<string, string> = { marriage: tr("Mariage"), partnersh
 const labelOf = (t: string) => EVENT_LABELS[t] ?? t;
 
 const invoke = (channel: string, ...args: unknown[]) => window.electronAPI!.invoke(channel, ...args);
-const cardStyle: React.CSSProperties = { background: 'hsl(var(--card))', border: '1px solid hsl(var(--border))', borderRadius: 12, padding: 16 };
-
-function Section({ icon, title, children }: { icon: React.ReactNode; title: string; children: React.ReactNode }) {
-  return (
-    <div style={cardStyle}>
-      <div className="flex items-center gap-2 mb-3">{icon}<span className="eyebrow">{title}</span></div>
-      {children}
-    </div>
-  );
-}
 
 export function PersonRecords({ personId, personName }: { personId: string; personName: string }) {
   const [names, setNames] = useState<NameRow[]>([]);
@@ -48,6 +39,7 @@ export function PersonRecords({ personId, personName }: { personId: string; pers
   const [photoCounts, setPhotoCounts] = useState<Record<string, number>>({});
   const [citeCounts, setCiteCounts] = useState<{ person: number; event: Record<string, number> }>({ person: 0, event: {} });
   const [docCounts, setDocCounts] = useState<{ person: number; event: Record<string, number> }>({ person: 0, event: {} });
+  const [more, setMore] = useState({ fields: 0, research: 0 });
   const navigate = useNavigate();
 
   const reload = useCallback(async () => {
@@ -56,6 +48,7 @@ export function PersonRecords({ personId, personName }: { personId: string; pers
       invoke('genealogy:event-counts', personId), invoke('citations:counts', personId),
     ]);
     invoke('documents:counts', personId).then((d) => setDocCounts({ person: d?.counts?.person ?? 0, event: d?.counts?.event ?? {} })).catch(() => {});
+    Promise.all([invoke('genealogy:custom-list', personId), invoke('research:list', { personId })]).then(([f, l]) => setMore({ fields: f?.fields?.length ?? 0, research: l?.items?.length ?? 0 })).catch(() => {});
     setCiteCounts({ person: cc?.counts?.person ?? 0, event: cc?.counts?.event ?? {} });
     setPhotoCounts(c?.counts ?? {});
     setNames(Array.isArray(n) ? n : []); setEvents(Array.isArray(e) ? e : []); setUnions(Array.isArray(u) ? u : []);
@@ -97,40 +90,7 @@ export function PersonRecords({ personId, personName }: { personId: string; pers
   const small = 'h-8 text-sm';
   return (
     <div className="space-y-3" data-testid="person-records" aria-label={tr("Fiche détaillée de {0}", personName)}>
-      <Section icon={<ClipboardList size={13} className="text-brand" />} title={tr("Journal de recherches")}>
-        <PersonResearch personId={personId} />
-      </Section>
-      <Section icon={<ListPlus size={13} className="text-brand" />} title={tr("Rubriques personnelles")}>
-        <CustomFields personId={personId} />
-      </Section>
-      <Section icon={<BookMarked size={13} className="text-brand" />} title={tr("Sources de la fiche")}>
-        <p className="text-xs text-muted-foreground mb-1">{tr("D'où viennent les informations sur {0} (naissance, décès, filiation…) ?", personName.split(' ')[0])}</p>
-        <Citations targetType="person" targetId={personId} label={tr("Sources")} count={citeCounts.person} onChanged={reload} />
-        <Documents targetType="person" targetId={personId} count={docCounts.person} onChanged={reload} title={tr("Actes et documents")} />
-      </Section>
-      <Section icon={<UserRound size={13} className="text-brand" />} title={tr("Autres noms")}>
-        {names.length === 0 && <p className="text-xs text-muted-foreground mb-2">{tr("Nom de naissance, nom d'épouse, surnom…")}</p>}
-        <ul className="space-y-1 mb-2">
-          {names.map((n) => (
-            <li key={n.id} className="flex items-center justify-between text-sm">
-              <span><span className="text-muted-foreground text-xs mr-2">{tr(n.kind ?? "")}</span>{[n.given, n.surname].filter(Boolean).join(' ')}</span>
-              <button className="text-muted-foreground hover:text-destructive" title={tr("Supprimer")}
-                      onClick={() => run('genealogy:name-remove', n.id)}><Trash2 size={13} /></button>
-            </li>
-          ))}
-        </ul>
-        <div className="flex gap-1.5 flex-wrap">
-          <select value={nameForm.kind} onChange={(e) => setNameForm({ ...nameForm, kind: e.target.value })}
-                  className="h-8 rounded-md border border-input bg-background px-2 text-sm">
-            {NAME_KINDS.map((k) => <option key={k} value={k}>{k}</option>)}
-          </select>
-          <Input className={`${small} w-28`} placeholder={tr("Prénom")} value={nameForm.given} onChange={(e) => setNameForm({ ...nameForm, given: e.target.value })} />
-          <Input className={`${small} w-28`} placeholder={tr("Nom")} value={nameForm.surname} onChange={(e) => setNameForm({ ...nameForm, surname: e.target.value })} />
-          <Button size="sm" variant="outline" className="h-8 px-2" onClick={addName} title={tr("Ajouter")}><Plus size={14} /></Button>
-        </div>
-      </Section>
-
-      <Section icon={<CalendarClock size={13} className="text-brand" />} title={tr("Événements de vie")}>
+      <Fold id="evenements" count={events.length} open={events.length > 0} icon={<CalendarClock size={13} />} title={tr("Événements de vie")}>
         {events.length === 0 && <p className="text-xs text-muted-foreground mb-2">{tr("Baptême, résidence, métier, service militaire…")}</p>}
         <ul className="space-y-1.5 mb-3">
           {events.map((e) => (
@@ -180,9 +140,9 @@ export function PersonRecords({ personId, personName }: { personId: string; pers
             {ev.id && <Button size="sm" variant="ghost" className="h-8 px-2" onClick={() => setEv(emptyEvent)} title={tr("Annuler")}><X size={14} /></Button>}
           </div>
         </div>
-      </Section>
+      </Fold>
 
-      <Section icon={<Heart size={13} className="text-brand" />} title={tr("Unions")}>
+      <Fold id="unions" count={unions.length} open={unions.length > 0} icon={<Heart size={13} />} title={tr("Unions")}>
         {unions.length === 0 && <p className="text-xs text-muted-foreground">{tr("Aucune union. Ajoutez une relation « conjoint(e) » depuis l'arbre.")}</p>}
         <ul className="space-y-2">
           {unions.map((u) => (editUnion?.id === u.id ? (
@@ -216,7 +176,39 @@ export function PersonRecords({ personId, personName }: { personId: string; pers
             </li>
           )))}
         </ul>
-      </Section>
+      </Fold>
+      <Fold id="noms" count={names.length} open={names.length > 0} icon={<UserRound size={13} />} title={tr("Autres noms")}>
+        {names.length === 0 && <p className="text-xs text-muted-foreground mb-2">{tr("Nom de naissance, nom d'épouse, surnom…")}</p>}
+        <ul className="space-y-1 mb-2">
+          {names.map((n) => (
+            <li key={n.id} className="flex items-center justify-between text-sm">
+              <span><span className="text-muted-foreground text-xs mr-2">{tr(n.kind ?? "")}</span>{[n.given, n.surname].filter(Boolean).join(' ')}</span>
+              <button className="text-muted-foreground hover:text-destructive" title={tr("Supprimer")}
+                      onClick={() => run('genealogy:name-remove', n.id)}><Trash2 size={13} /></button>
+            </li>
+          ))}
+        </ul>
+        <div className="flex gap-1.5 flex-wrap">
+          <select value={nameForm.kind} onChange={(e) => setNameForm({ ...nameForm, kind: e.target.value })}
+                  className="h-8 rounded-md border border-input bg-background px-2 text-sm">
+            {NAME_KINDS.map((k) => <option key={k} value={k}>{k}</option>)}
+          </select>
+          <Input className={`${small} w-28`} placeholder={tr("Prénom")} value={nameForm.given} onChange={(e) => setNameForm({ ...nameForm, given: e.target.value })} />
+          <Input className={`${small} w-28`} placeholder={tr("Nom")} value={nameForm.surname} onChange={(e) => setNameForm({ ...nameForm, surname: e.target.value })} />
+          <Button size="sm" variant="outline" className="h-8 px-2" onClick={addName} title={tr("Ajouter")}><Plus size={14} /></Button>
+        </div>
+      </Fold>
+      <Fold id="journal" count={more.research} open={more.research > 0} icon={<ClipboardList size={13} />} title={tr("Journal de recherches")}>
+        <PersonResearch personId={personId} />
+      </Fold>
+      <Fold id="rubriques" count={more.fields} open={more.fields > 0} icon={<ListPlus size={13} />} title={tr("Rubriques personnelles")}>
+        <CustomFields personId={personId} />
+      </Fold>
+      <Fold id="sources" count={citeCounts.person + docCounts.person} open={false} icon={<BookMarked size={13} />} title={tr("Sources de la fiche")}>
+        <p className="text-xs text-muted-foreground mb-1">{tr("D'où viennent les informations sur {0} (naissance, décès, filiation…) ?", personName.split(' ')[0])}</p>
+        <Citations targetType="person" targetId={personId} label={tr("Sources")} count={citeCounts.person} onChanged={reload} />
+        <Documents targetType="person" targetId={personId} count={docCounts.person} onChanged={reload} title={tr("Actes et documents")} />
+      </Fold>
     </div>
   );
 }

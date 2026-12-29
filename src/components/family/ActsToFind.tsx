@@ -4,6 +4,7 @@ import { tr } from "@/lib/i18n";
 import React, { useCallback, useEffect, useState } from 'react';
 import { ClipboardPlus, ExternalLink, Landmark } from 'lucide-react';
 import { toast } from 'sonner';
+import { Fold } from './Fold';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 
 const invoke = (channel: string, ...args: unknown[]) => window.electronAPI!.invoke(channel, ...args);
@@ -43,8 +44,7 @@ export function ActsToFind({ personId, refreshKey }: { personId: string; refresh
     if (r?.success) { setNoted((n) => [...n, i.key]); toast.success(tr("Ajouté au journal des recherches")); } else toast.error(r?.error || tr("Enregistrement impossible"));
   };
   return (
-    <section style={{ background: 'hsl(var(--card))', border: '1px solid hsl(var(--border))', borderRadius: 12, padding: 16 }} aria-label={tr("Où chercher l'acte ?")}>
-      <div className="mb-2 flex items-center gap-2"><Landmark size={13} className="text-brand" /><span className="eyebrow">{tr("Où chercher l'acte ?")}</span></div>
+    <Fold id="actes" icon={<Landmark size={13} />} title={tr("Où chercher l'acte ?")} count={data.items.length}>
       <ul className="divide-y divide-border">
         {data.items.map((i) => (
           <li key={i.key} className="space-y-1.5 py-2.5 first:pt-0">
@@ -62,7 +62,7 @@ export function ActsToFind({ personId, refreshKey }: { personId: string; refresh
         {data.extras.length > 0 && <li className="space-y-1 py-2.5 text-xs"><p>{tr("Aussi sur le site des archives du lieu de naissance :")}</p><ul className="list-disc space-y-0.5 pl-4 text-muted-foreground">{data.extras.map((e) => <li key={e}>{e}</li>)}</ul></li>}
       </ul>
       <p className="mt-1 text-[11px] text-muted-foreground">{tr("Le site s'ouvre dans votre navigateur, sans envoyer aucun nom. Les années en ligne varient selon les communes.")}</p>
-    </section>
+    </Fold>
   );
 }
 

@@ -1,9 +1,10 @@
 // PersonPanel — right-hand detail panel for the focused person.
 
+import { Fold } from './Fold';
 import { tr } from "@/lib/i18n";
 import React, { useEffect, useState } from 'react';
 import {
-  Film, Crown, Link2, MoreHorizontal, ChevronDown, Users, Pencil, Trash2, Images, Check, X, CalendarDays, MapPin, FileText, Heart, CheckCheck, Briefcase, UserPlus,
+  Film, Crown, Link2, MoreHorizontal, ChevronDown, Users, Pencil, Trash2, Images, Check, X, CalendarDays, MapPin, FileText, Heart, CheckCheck, UserPlus,
 } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -25,7 +26,7 @@ import { yearOf } from '@/lib/fuzzyDate';
 import { PrivateToggle } from './Private';
 
 export type AddKind = 'father' | 'mother' | 'spouse' | 'child' | 'sibling';
-type Tab = 'identity' | 'photos' | 'life' | 'families' | 'relations';
+type Tab = 'identity' | 'photos' | 'families' | 'relations';
 
 interface PersonPanelProps {
   name: string;
@@ -250,33 +251,18 @@ export function PersonPanel(props: PersonPanelProps) {
           </div>
         </div>
 
-        {/* Completeness bar */}
-        <div className="mt-3">
-          <div className="flex justify-between items-baseline mb-1">
-            <span className="eyebrow">{tr("Profil")}</span>
-            <span className="text-xs tabular-nums font-mono" style={{ color: completenessColor(completeness) }}>{completeness}%</span>
-          </div>
-          <div className="h-1.5 rounded-full bg-muted overflow-hidden">
-            <div style={{ width: `${completeness}%`, background: completenessColor(completeness), height: '100%', borderRadius: 999, transition: 'width .5s ease' }} />
-          </div>
-        </div>
-
-        {/* Gender buttons */}
-        <div className="mt-3">
-          <div className="eyebrow mb-1.5">{tr("Genre")}</div>
-          <div className="flex gap-1">
+        <div className="mt-3 flex items-center gap-3">
+          <div className="flex gap-1" role="group" aria-label={tr("Genre")}>
             {(['M', 'F', null] as const).map(g => (
-              <button key={String(g)} onClick={() => onUpdateGender?.(name, g)}
-                className="text-xs px-2.5 py-1 rounded border transition-colors"
-                style={{
-                  border: `1px solid ${gender === g ? 'hsl(var(--brand))' : 'hsl(var(--border))'}`,
-                  background: gender === g ? 'hsl(var(--brand) / 0.15)' : 'transparent',
-                  color: gender === g ? 'hsl(var(--brand))' : 'hsl(var(--muted-foreground))',
-                  cursor: onUpdateGender ? 'pointer' : 'default',
-                }}>
+              <button key={String(g)} type="button" aria-pressed={gender === g} onClick={() => onUpdateGender?.(name, g)}
+                className={`rounded border px-2 py-0.5 text-xs transition-colors ${gender === g ? 'border-brand bg-brand/15 text-brand' : 'border-border text-muted-foreground'}`} style={{ cursor: onUpdateGender ? 'pointer' : 'default' }}>
                 {g === 'M' ? tr("♂ M") : g === 'F' ? tr("♀ F") : '—'}
               </button>
             ))}
+          </div>
+          <div className="flex min-w-0 flex-1 items-center gap-2" title={tr("Profil")}>
+            <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted"><div style={{ width: `${completeness}%`, background: completenessColor(completeness), height: '100%', borderRadius: 999, transition: 'width .5s ease' }} /></div>
+            <span className="font-mono text-xs tabular-nums" style={{ color: completenessColor(completeness) }}>{completeness}%</span>
           </div>
         </div>
       </div>
@@ -284,8 +270,8 @@ export function PersonPanel(props: PersonPanelProps) {
       {alerts}
 
       {/* Onglets : une fiche courte à la fois plutôt qu'une colonne de 2 000 px */}
-      <div role="tablist" aria-label={tr("Fiche de la personne")} className="grid grid-cols-5 gap-0.5 border border-border rounded-lg p-1 bg-card">
-        {([['identity', tr("Identité")], ['photos', tr("Photos{0}", photos ? ` ${photos}` : '')], ['life', tr("Vie")], ['families', tr("Familles")], ['relations', tr("Proches {0}", parents.length + children.length + siblings.length + (spouse ? 1 : 0))]] as [Tab, string][]).map(([id, label]) => (
+      <div role="tablist" aria-label={tr("Fiche de la personne")} className="grid grid-cols-4 gap-0.5 border border-border rounded-lg p-1 bg-card">
+        {([['identity', tr("Identité")], ['photos', tr("Photos{0}", photos ? ` ${photos}` : '')], ['families', tr("Familles")], ['relations', tr("Proches {0}", parents.length + children.length + siblings.length + (spouse ? 1 : 0))]] as [Tab, string][]).map(([id, label]) => (
           <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
             className="text-[11px] py-1.5 rounded-md transition-colors truncate"
             style={{ background: tab === id ? 'hsl(var(--muted))' : 'transparent', color: tab === id ? 'hsl(var(--foreground))' : 'hsl(var(--muted-foreground))', fontWeight: tab === id ? 600 : 400 }}>
@@ -361,8 +347,20 @@ export function PersonPanel(props: PersonPanelProps) {
               </div>
             )}
           </div>
+
+          <div className="mt-3">
+            <div className="flex items-center gap-1.5 mb-1.5"><span className="text-[11px] font-medium text-muted-foreground">{tr("Profession")}</span>{lock('profession', tr("Profession"))}</div>
+            <Input value={professionValue} onChange={(e) => setProfessionValue(e.target.value)} onBlur={handleProfessionSave} onKeyDown={(e) => { if (e.key === 'Enter') handleProfessionSave(); }}
+              aria-label={tr("Profession")} placeholder={tr("Avocat, agriculteur, institutrice…")} className="text-sm h-8" />
+          </div>
         </div>
       )}
+      {tab === 'identity' && onUpdateDetails && (
+        <Fold id="notes" icon={<FileText size={13} />} title={tr("Notes")} open={!!notes} extra={lock('notes', tr("Notes"))}>
+          <Textarea value={notesValue} onChange={(e) => setNotesValue(e.target.value)} onBlur={handleNotesSave} aria-label={tr("Notes")} placeholder={tr("Biographie, anecdotes, sources…")} className="text-sm resize-y" rows={4} />
+        </Fold>
+      )}
+      {tab === 'identity' && (lifeContent ?? <div style={cardStyle} className="text-xs text-muted-foreground">{tr("Autres noms, événements et unions sont disponibles dans l'application de bureau.")}</div>)}
 
       {/* Photos */}
       {tab === 'photos' && (
@@ -406,47 +404,8 @@ export function PersonPanel(props: PersonPanelProps) {
       {tab === 'identity' && personId && typeof window !== 'undefined' && !!window.electronAPI && <ActsToFind personId={personId} refreshKey={[birthDate, deathDate, birthPlace, deathPlace, isAlive, spouse].join('|')} />}
       {tab === 'identity' && personId && typeof window !== 'undefined' && !!window.electronAPI && <SearchLinks personId={personId} name={name} />}
 
-      {/* Profession */}
-      {tab === 'identity' && onUpdateDetails && (
-        <div style={{ ...cardStyle }}>
-          <div className="flex items-center gap-2 mb-2">
-            <Briefcase size={13} className="text-brand" />
-            <span className="eyebrow">{tr("Profession")}</span>
-            {lock('profession', tr("Profession"))}
-          </div>
-          <Input
-            value={professionValue}
-            onChange={(e) => setProfessionValue(e.target.value)}
-            onBlur={handleProfessionSave}
-            onKeyDown={(e) => { if (e.key === 'Enter') handleProfessionSave(); }}
-            placeholder={tr("Avocat, agriculteur, institutrice…")}
-            className="text-sm h-8"
-          />
-        </div>
-      )}
-
-      {/* Notes */}
-      {tab === 'identity' && onUpdateDetails && (
-        <div style={{ ...cardStyle }}>
-          <div className="flex items-center gap-2 mb-2">
-            <FileText size={13} className="text-brand" />
-            <span className="eyebrow">{tr("Notes")}</span>
-            {lock('notes', tr("Notes"))}
-          </div>
-          <Textarea
-            value={notesValue}
-            onChange={(e) => setNotesValue(e.target.value)}
-            onBlur={handleNotesSave}
-            placeholder={tr("Biographie, anecdotes, sources…")}
-            className="text-sm resize-none"
-            rows={4}
-          />
-        </div>
-      )}
-
       {tab === 'families' && (familiesContent ?? <div style={cardStyle} className="text-xs text-muted-foreground">{tr("Les fiches famille sont disponibles dans l'application de bureau.")}</div>)}
 
-      {tab === 'life' && (lifeContent ?? <div style={cardStyle} className="text-xs text-muted-foreground">{tr("Autres noms, événements et unions sont disponibles dans l'application de bureau.")}</div>)}
 
       {/* Actions */}
       <div className="flex gap-2">

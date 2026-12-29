@@ -36,6 +36,8 @@ export type FamilyRelationship = {
 };
 
 export type FamilyPerson = {
+  gender?: string | null;
+  deadEnd?: boolean;
   name: string;
   generation: number;
   parents: string[];

@@ -184,9 +184,10 @@ function VerticalTree({ familyPeople: map, focusName, rootName, stats = {}, hove
     const t = setTimeout(center, 120);
     return () => { cancelAnimationFrame(raf); clearTimeout(t); };
   }, [focusName, zoom]);
-  const w = 860, h = 680;
+  const w = 860;
   const cx = w / 2;
   const NW = 158, NH = 70, NRX = 3;
+  const SPACE = NW + 18;                               // d'une case à l'autre : les contours et les repères de sélection ne se touchent pas
   const ROW_Y = [64, 200, 336, 472, 608];
 
   const focus = getPerson(map, focusName);
@@ -206,21 +207,19 @@ function VerticalTree({ familyPeople: map, focusName, rootName, stats = {}, hove
   const motherX = cx + 190;
 
   const gpItems: { name: string; x: number }[] = [
-    ...fatherParents.map((n, i) => ({ name: n, x: cx - 330 + i * 155 })),
-    ...motherParents.map((n, i) => ({ name: n, x: cx + 20 + i * 155 })),
+    ...fatherParents.map((n, i) => ({ name: n, x: fatherX + (fatherParents.length > 1 ? (i - 0.5) * SPACE : 0) })),
+    ...motherParents.map((n, i) => ({ name: n, x: motherX + (motherParents.length > 1 ? (i - 0.5) * SPACE : 0) })),
   ];
 
   const childCount = children.length;
-  const childSpacing = Math.min(170, childCount > 1 ? (w - 120) / (childCount - 1) : 0);
-  const childX = (i: number) => childCount === 1 ? cx : cx + (i - (childCount - 1) / 2) * childSpacing;
+  const childX = (i: number) => childCount === 1 ? cx : cx + (i - (childCount - 1) / 2) * SPACE;
 
   const grandchildren: { name: string; parentIdx: number }[] = [];
   children.forEach((c, ci) => {
     childrenOf(map, c).slice(0, 2).forEach(gc => grandchildren.push({ name: gc, parentIdx: ci }));
   });
   const gcCount = grandchildren.length;
-  const gcSpacing = Math.min(140, gcCount > 1 ? (w - 120) / (gcCount - 1) : 0);
-  const gcX = (i: number) => gcCount === 1 ? cx : cx + (i - (gcCount - 1) / 2) * gcSpacing;
+  const gcX = (i: number) => gcCount === 1 ? cx : cx + (i - (gcCount - 1) / 2) * SPACE;
 
   const genderOf = (n: string) => stats[n]?.gender ?? null;
 
@@ -377,10 +376,10 @@ function VerticalTree({ familyPeople: map, focusName, rootName, stats = {}, hove
       })}
       {/* GP spouse lines */}
       {fatherParents.length === 2 && (
-        <line x1={cx - 330 + NW / 2} y1={ROW_Y[0]} x2={cx - 175 - NW / 2} y2={ROW_Y[0]} stroke="hsl(var(--border))" strokeWidth="1" />
+        <line x1={gpItems[0].x + NW / 2} y1={ROW_Y[0]} x2={gpItems[1].x - NW / 2} y2={ROW_Y[0]} stroke="hsl(var(--border))" strokeWidth="1" />
       )}
       {motherParents.length === 2 && (
-        <line x1={cx + 20 + NW / 2} y1={ROW_Y[0]} x2={cx + 175 - NW / 2} y2={ROW_Y[0]} stroke="hsl(var(--border))" strokeWidth="1" />
+        <line x1={gpItems[fatherParents.length].x + NW / 2} y1={ROW_Y[0]} x2={gpItems[fatherParents.length + 1].x - NW / 2} y2={ROW_Y[0]} stroke="hsl(var(--border))" strokeWidth="1" />
       )}
 
       {/* Parent → Focus */}

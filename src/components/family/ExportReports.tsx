@@ -81,7 +81,7 @@ export function ExportReports({ open, onOpenChange, currentPersonId }: Props) {
   const needsGenerations = type === 'ascendants' || type === 'descendants' || type === 'pedigree';
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className={`${tab === 'book' || tab === 'chart' ? 'max-w-3xl' : 'max-w-xl'} max-h-[92vh] overflow-y-auto`}>
+      <DialogContent className={tab === 'chart' ? 'max-w-[min(1500px,96vw)] max-h-[94vh] overflow-y-auto grid-cols-[minmax(0,1fr)] lg:h-[94vh] lg:grid-rows-[auto_auto_auto_minmax(0,1fr)] lg:overflow-hidden' : `${tab === 'book' ? 'max-w-3xl' : 'max-w-xl'} max-h-[92vh] overflow-y-auto grid-cols-[minmax(0,1fr)]`}>
         <DialogHeader><DialogTitle>{tr("Exporter et imprimer")}</DialogTitle></DialogHeader>
         <DialogDescription>{tr("Des documents à lire ou à joindre à un courrier (PDF), et des fichiers pour changer de logiciel ou partager une branche.")}</DialogDescription>
         <div role="tablist" className="grid grid-cols-2 sm:grid-cols-4 gap-1 border border-border rounded-lg p-1">

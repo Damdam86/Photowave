@@ -16,7 +16,11 @@ const clean = (v, max = 120) => { const t = String(v ?? '').trim().slice(0, max)
 /** Conditions SQL (alias f) : les photos sans les actes, les actes seulement, ceux à compléter, ou les fichiers qui y ressemblent. */
 const UNSORTED = 'f.id NOT IN (SELECT file_id FROM acts)';
 // Un PDF n'est jamais une photo : tant qu'il n'est pas classé, il n'apparaît que dans les propositions.
-const NOT_ACT = `${UNSORTED} AND COALESCE(f.file_type, '') <> 'pdf'`;
+// Une photo retouchée prend la place de son original, sauf si quelqu'un a disparu au recadrage : les deux restent alors visibles.
+const REPLACED = `SELECT e.edited_from FROM afiles e WHERE e.edited_from IS NOT NULL AND NOT EXISTS (
+  SELECT 1 FROM media_people m WHERE m.file_id = e.edited_from AND m.status = 'confirmed' AND m.person_id NOT IN (SELECT person_id FROM media_people WHERE file_id = e.id AND status = 'confirmed'))`;
+const NOT_REPLACED = `f.id NOT IN (${REPLACED})`;
+const NOT_ACT = `${UNSORTED} AND COALESCE(f.file_type, '') <> 'pdf' AND ${NOT_REPLACED}`;
 // Fichiers ajoutés un par un, hors des dossiers de la bibliothèque : ils sont rattachés à ce dossier interne, jamais affiché ni analysé.
 const LOOSE = '#documents';
 const like = (col, words) => words.map((w) => `${col} LIKE '%${w}%'`).join(' OR ');
@@ -25,8 +29,8 @@ const INSIDE = "(SELECT al.name || '/' || substr(f.path, length(al.path) + 1) FR
 const WHERE = {
   photos: NOT_ACT,
   all: `(COALESCE(f.file_type, '') <> 'pdf' OR NOT (${UNSORTED}))`,
-  acts: 'f.id IN (SELECT file_id FROM acts)',
-  todo: `f.id IN (SELECT a.file_id FROM acts a WHERE a.type IS NULL OR NOT EXISTS (SELECT 1 FROM act_people ap WHERE ap.file_id = a.file_id AND ap.main = 1))`,
+  acts: `f.id IN (SELECT file_id FROM acts) AND ${NOT_REPLACED}`,
+  todo: `f.id IN (SELECT a.file_id FROM acts a WHERE a.type IS NULL OR NOT EXISTS (SELECT 1 FROM act_people ap WHERE ap.file_id = a.file_id AND ap.main = 1)) AND ${NOT_REPLACED}`,
   suggest: `${UNSORTED} AND f.act_refused = 0 AND (f.file_type = 'pdf' OR f.path IN (SELECT path FROM documents)
     OR (NOT EXISTS (SELECT 1 FROM faces x WHERE x.file_id = f.id) AND (${like(INSIDE, ['acte', 'registre', 'recensement', 'etat civil', 'état civil', 'etat_civil', 'etat-civil'])}
       OR ${like('f.name', ['naissance', 'décès', 'deces', 'matricule', 'livret', 'screenshot', 'capture'])})))`,
@@ -203,4 +207,4 @@ function createActs(db, gen) {
   return { get, find, known, setAside, save, remove, counts };
 }
 
-module.exports = { createActs, whereFor, actLabels, NOT_ACT, LOOSE };
+module.exports = { createActs, whereFor, actLabels, REPLACED, NOT_REPLACED, NOT_ACT, LOOSE };

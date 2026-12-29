@@ -4,7 +4,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 // Add a channel here AND register its handler in electron.cjs.
 const INVOKE = new Set([
   'library:list', 'library:add', 'library:remove', 'library:rescan',
-  'files:list', 'files:get-thumbnail', 'files:get-preview', 'files:count', 'files:facets', 'files:set-date', 'files:rotate', 'retouch:preview', 'retouch:save', 'files:update-metadata', 'files:bulk-update',
+  'files:list', 'files:get-thumbnail', 'files:get-preview', 'files:count', 'files:facets', 'files:set-date', 'files:rotate', 'retouch:open', 'retouch:preview', 'retouch:save', 'retouch:revert', 'files:update-metadata', 'files:bulk-update',
   'files:export', 'files:copy-to', 'files:rename-batch', 'files:rename-plan', 'files:rename-apply', 'files:rename-undo', 'files:rename-history', 'acts:add-files', 'files:pdf-data', 'documents:pdf-data', 'documents:preview', 'files:store-pdf-thumb', 'acts:counts', 'acts:get', 'acts:known', 'acts:set-aside', 'acts:remove', 'acts:save',
   'persons:list', 'persons:create', 'persons:rename', 'persons:delete', 'persons:update-gender',
   'tags:list', 'tags:rename', 'tags:delete',

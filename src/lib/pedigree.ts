@@ -1,8 +1,10 @@
 // Mise en page d'un arbre d'ascendance HORIZONTAL (la personne à gauche, ses parents à droite, puis leurs parents…), comme le graphique
-// classique des logiciels de généalogie. Le père est la première personne de `parents`, la mère la seconde (même convention que la
+// classique des logiciels de généalogie. Le père en haut, la mère en bas (voir fatherMother ; même convention que la
 // numérotation Sosa : père 2n, mère 2n+1). Chaque ancêtre est centré entre ses deux parents ; un parent inconnu ne prend qu'une ligne.
 
-export interface PedigreeSource { parents: string[] }
+import { fatherMother } from './generations';
+
+export interface PedigreeSource { parents: string[]; gender?: string | null }
 export interface PedigreeNode { key: string; name: string; depth: number; sosa: number; y: number; hasMore: boolean }
 export interface PedigreeLayout { nodes: PedigreeNode[]; edges: { from: string; to: string }[]; rows: number; depth: number }
 
@@ -16,7 +18,7 @@ export function layoutPedigree(people: Record<string, PedigreeSource>, rootName:
   const place = (name: string, depth: number, sosa: number, top: number, trail: Set<string>): { height: number; y: number; key: string } => {
     const key = `${sosa}`;
     const p = people[name];
-    const [fa, mo] = p.parents;
+    const [fa, mo] = fatherMother(p.parents, people);
     const hasFa = !!fa && !!people[fa] && !trail.has(fa), hasMo = !!mo && !!people[mo] && !trail.has(mo);
     const canGo = depth + 1 < G && nodes.length < maxNodes;
     if (!canGo || (!hasFa && !hasMo)) {

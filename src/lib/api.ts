@@ -49,6 +49,8 @@ export interface LibraryFile {
   original_name?: string | null;
   /** 'exif' | 'file' (date devinée d'après le fichier) | 'user' (saisie) | null (inconnu). */
   date_source?: string | null;
+  /** Photo retouchée : identifiant de l'original. */
+  edited_from?: number | null;
 }
 
 export type ActType = 'birth' | 'baptism' | 'marriage' | 'contract' | 'death' | 'burial' | 'census' | 'military' | 'family-book' | 'other';

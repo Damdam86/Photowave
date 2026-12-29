@@ -5,6 +5,7 @@ import { tr } from "@/lib/i18n";
 import React, { useEffect, useState } from 'react';
 import { ExternalLink, Search } from 'lucide-react';
 import { toast } from 'sonner';
+import { Fold } from './Fold';
 import { Button } from '@/components/ui/button';
 
 const invoke = (channel: string, ...args: unknown[]) => window.electronAPI!.invoke(channel, ...args);
@@ -33,8 +34,7 @@ export function SearchLinks({ personId, name }: { personId: string; name: string
   const groups = [...new Set(links.map((l) => l.group))];
 
   return (
-    <div style={{ background: 'hsl(var(--card))', border: '1px solid hsl(var(--border))', borderRadius: 12, padding: 16 }}>
-      <div className="flex items-center gap-2 mb-2"><Search size={13} className="text-brand" /><span className="eyebrow">{tr("Chercher {0} ailleurs", name.split(' ')[0])}</span></div>
+    <Fold id="ailleurs" icon={<Search size={13} />} title={tr("Chercher {0} ailleurs", name.split(' ')[0])}>
       {groups.map((g) => (
         <div key={g} className="mb-2">
           <div className="text-[11px] text-muted-foreground mb-1">{g}</div>
@@ -53,6 +53,6 @@ export function SearchLinks({ personId, name }: { personId: string; name: string
           <div className="flex gap-2 justify-end"><Button size="sm" variant="ghost" onClick={() => setPending(null)}>{tr("Annuler")}</Button><Button size="sm" onClick={() => open(pending)}>{tr("Ouvrir {0}", pending.label)}</Button></div>
         </div>
       ) : <p className="text-[11px] text-muted-foreground">{tr("S'ouvre dans votre navigateur. Le nom est envoyé au site choisi, seulement quand vous cliquez.")}</p>}
-    </div>
+    </Fold>
   );
 }

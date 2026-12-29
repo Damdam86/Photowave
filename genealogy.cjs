@@ -1,6 +1,7 @@
 // Couche généalogie : personnes (UUID), relations, événements, liens photo, exports.
 // Toutes les fonctions travaillent sur la base SQLite passée à createGenealogy(db).
 const { tr } = require('./i18n.cjs');
+const { REPLACED } = require('./acts.cjs');
 const crypto = require('crypto');
 const { parseDate, yearOf, toGedcom } = require('./fuzzyDate.cjs');
 
@@ -162,7 +163,7 @@ function createGenealogy(db) {
     return db.prepare(`
       SELECT p.id, p.name, p.given AS first_name, p.surname AS last_name, p.gender,
              p.birth_date, p.death_date, p.notes, COALESCE(p.birth_from, p.birth_to) / 10000 AS birth_year, COALESCE(p.death_from, p.death_to) / 10000 AS death_year,
-             (SELECT COUNT(*) FROM media_people mp WHERE mp.person_id = p.id AND mp.status = 'confirmed') AS photo_count
+             (SELECT COUNT(*) FROM media_people mp WHERE mp.person_id = p.id AND mp.status = 'confirmed' AND mp.file_id NOT IN (${REPLACED})) AS photo_count
       FROM people p
       ORDER BY COALESCE(p.surname, p.name) COLLATE NOCASE, COALESCE(p.given, '') COLLATE NOCASE`).all();
   }
@@ -358,6 +359,7 @@ function createGenealogy(db) {
       const label = labels.get(id);
       idByLabel[label] = id;
       const d = { id, name: p.name };
+      if (p.gender) d.gender = p.gender;
       if (p.birth_date) d.birthDate = p.birth_date;
       if (p.death_date) d.deathDate = p.death_date;
       // Année grégorienne calculée (une date républicaine ou hébraïque n'a pas son année en clair dans le texte saisi).

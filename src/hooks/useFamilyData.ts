@@ -1,7 +1,7 @@
 import { tr } from "@/lib/i18n";
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { toast } from 'sonner';
-import { assignGenerations } from '@/lib/generations';
+import { assignGenerations, assignSosa, fatherMother } from '@/lib/generations';
 import { loadSettings, saveSettings, type Settings, type FamilyRelationship, type FamilyPerson } from '@/lib/storage';
 
 // ─── Source de vérité ────────────────────────────────────────────────────────
@@ -212,6 +212,8 @@ export function useFamilyData() {
     Object.values(people).forEach(p => {
       const saved = savedPeople[p.name];
       if (saved) {
+        if (saved.gender !== undefined) p.gender = saved.gender;
+        if (saved.deadEnd !== undefined) p.deadEnd = saved.deadEnd;
         if (saved.birthDate !== undefined) p.birthDate = saved.birthDate;
         if (saved.deathDate !== undefined) p.deathDate = saved.deathDate;
         if (saved.birthPlace !== undefined) p.birthPlace = saved.birthPlace;
@@ -230,25 +232,14 @@ export function useFamilyData() {
       }
     });
 
+    // Le père à gauche, la mère à droite, quel que soit l'ordre dans lequel les liens ont été enregistrés.
+    for (const p of Object.values(people)) if (p.parents.length === 2) p.parents = fatherMother(p.parents, people).filter((n): n is string => !!n);
     calculateSosa(people, rootPerson);
 
     return people;
   }, [familyRelationships, rootPerson]);
 
-  const calculateSosa = (people: Record<string, FamilyPerson>, root: string) => {
-    Object.values(people).forEach(p => { p.sosaTafel = undefined; });
-    if (!root || !people[root]) return;
-    const queue: { name: string; sosa: number }[] = [{ name: root, sosa: 1 }];
-    while (queue.length) {
-      const { name, sosa } = queue.shift()!;
-      const person = people[name];
-      if (!person) continue;
-      person.sosaTafel = sosa;
-      person.parents.slice(0, 2).forEach((parentName, i) => {
-        if (people[parentName]) queue.push({ name: parentName, sosa: sosa * 2 + i });
-      });
-    }
-  };
+  const calculateSosa = (people: Record<string, FamilyPerson>, root: string) => assignSosa(people, root);
 
   const calculateGenerations = (people: Record<string, FamilyPerson>) => assignGenerations(people, rootPerson || undefined);
 
@@ -342,6 +333,7 @@ export function useFamilyData() {
     const id = idByLabel.current[name];
     if (!id) return false;
     const res = await ipc('genealogy:update-person', { id, patch: { gender } });
+    if (res.success) setFamilyPeople((all) => (all[name] ? { ...all, [name]: { ...all[name], gender } } : all));
     return !!res.success;
   };
 

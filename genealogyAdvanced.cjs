@@ -2,6 +2,7 @@
 // Un acte (naissance, mariage, décès) crée d'un seul geste les personnes, leurs liens, les dates et lieux, les témoins
 // et la citation de la source : tout ou rien (une erreur n'enregistre rien).
 
+const { REPLACED } = require('./acts.cjs');
 const { tr } = require('./i18n.cjs');
 const clean = (v) => (v == null ? null : String(v).trim() || null);
 
@@ -171,7 +172,7 @@ function createAdvanced(db, gen, { tx }) {
     const limit = Math.min(1000, Math.max(1, Math.trunc(Number(c.limit)) || 300));
     const rows = db.prepare(`
       SELECT p.id, p.name, p.gender, p.birth_date, p.death_date, p.profession, p.living, bp.name AS birth_place, dp.name AS death_place,
-             (SELECT COUNT(*) FROM media_people mp WHERE mp.person_id = p.id AND mp.status = 'confirmed') AS photos
+             (SELECT COUNT(*) FROM media_people mp WHERE mp.person_id = p.id AND mp.status = 'confirmed' AND mp.file_id NOT IN (${REPLACED})) AS photos
       FROM people p LEFT JOIN places bp ON bp.id = p.birth_place_id LEFT JOIN places dp ON dp.id = p.death_place_id
       ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
       ORDER BY COALESCE(p.surname, p.name) COLLATE NOCASE, COALESCE(p.given, '') COLLATE NOCASE LIMIT ?`).all(...args, limit + 1);

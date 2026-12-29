@@ -12,7 +12,8 @@ const gedcomMedia = require('./gedcomMedia.cjs');
 const { decodeGedcom, parseGedcom } = require('./gedcomImport.cjs');
 const { rotateOrientation } = require('./orientation.cjs');
 const photoEdit = require('./photoEdit.cjs');
-const { copyPhotoInfo } = require('./photoCopy.cjs');
+const { copyPhotoInfo, reframePhoto, bringBack } = require('./photoCopy.cjs');
+const { NOT_REPLACED } = require('./acts.cjs');
 const { selectFrames } = require('./faces/evolution.cjs');
 const fuzzyDate = require('./fuzzyDate.cjs');
 const { createReports, renderHtml: renderReportHtml } = require('./reports.cjs');
@@ -486,36 +487,97 @@ async function openForRetouch(id, maxDim) {
   return { file: f, px };
 }
 const toJpeg = (img, q) => nativeImage.createFromBitmap(img.data, { width: img.width, height: img.height }).toJPEG(q);
+// Une photo déjà retouchée se reprend depuis l'original avec ses réglages : une seule version, sans perte de qualité d'une retouche à l'autre.
+// Si l'original ou la copie ont bougé depuis (fichier absent, modifié ailleurs, tourné), on repart de la copie telle qu'elle est.
+function retouchBasis(id) {
+  const f = db.sqlite.prepare('SELECT id, path, orientation, edited_from, edit_settings FROM afiles WHERE id = ?').get(Number(id));
+  if (!f) throw new Error(tr("Photo introuvable"));
+  const fresh = { file: f, base: f.id, edits: null };
+  if (!f.edited_from || !f.edit_settings) return fresh;
+  try {
+    const s = JSON.parse(f.edit_settings), o = db.sqlite.prepare('SELECT id, path, orientation FROM afiles WHERE id = ?').get(f.edited_from);
+    if (!o || !fs.existsSync(o.path) || (f.orientation || 1) !== 1 || fs.statSync(f.path).size !== s.size || (o.orientation || 0) !== s.orientation) return fresh;
+    return { file: f, base: o.id, edits: photoEdit.cleanEdits(s.edits), width: s.width, height: s.height };
+  } catch { return fresh; }
+}
+ipcMain.handle('retouch:open', (event, id) => {
+  if (!db) return NO_DB;
+  try { const b = retouchBasis(id); return { success: true, edits: b.edits, copy: !!b.file.edited_from }; } catch (err) { return { success: false, error: err.message }; }
+});
 ipcMain.handle('retouch:preview', async (event, input) => {
   if (!db) return NO_DB;
   try {
-    const o = obj(input), id = Number(o.fileId), edits = photoEdit.cleanEdits(o.edits);
+    const o = obj(input), id = retouchBasis(o.fileId).base, edits = photoEdit.cleanEdits(o.edits);
     if (retouchBase?.id !== id || o.fresh === true) retouchBase = { id, ...(await openForRetouch(id, 1300)) };
     const { px } = retouchBase, out = await photoEdit.applyEdits(px, edits, { whole: true });
     return { success: true, src: `data:image/jpeg;base64,${toJpeg(out, 88).toString('base64')}`, width: out.width, height: out.height };
   } catch (err) { return { success: false, error: err.message }; }
 });
+const retouchError = (err) => (['EACCES', 'EPERM', 'EROFS', 'EBUSY'].includes(err.code) ? tr("Impossible d'écrire dans le dossier de cette photo (lecture seule).") : err.code === 'ENOSPC' ? tr("Il n'y a plus assez de place sur le disque.") : err.message);
+/** `asNew` : une photo de plus dans la bibliothèque, au lieu de remplacer celle qu'on retouche. */
 ipcMain.handle('retouch:save', async (event, input) => {
   if (!db) return NO_DB;
-  let target = null;
+  let target = null, aside = null;
   try {
-    const o = obj(input), edits = photoEdit.cleanEdits(o.edits);
+    const o = obj(input), edits = photoEdit.cleanEdits(o.edits), asNew = o.asNew === true;
     if (photoEdit.isNeutral(edits)) throw new Error(tr("Aucune retouche à enregistrer."));
-    const { file, px } = await openForRetouch(o.fileId, Infinity), out = await photoEdit.applyEdits(px, edits);
+    const basis = retouchBasis(o.fileId), { file, px } = await openForRetouch(basis.base, Infinity), out = await photoEdit.applyEdits(px, edits);
     const jpeg = photoEdit.copyExif(/^jpe?g$/i.test(file.file_type || '') ? fs.readFileSync(file.path) : Buffer.alloc(0), toJpeg(out, 95));
-    const free = uniquePathInDir(path.dirname(file.path), `${path.parse(file.path).name.slice(0, 180)} ${tr("(retouchée)")}`, '.jpg');
-    fs.writeFileSync(free, jpeg, { flag: 'wx' }); target = free;
-    const id = await indexFile(file.album_id, target);
-    copyPhotoInfo(db.sqlite, file.id, id, { move: (b) => photoEdit.moveBox(b, px.width, px.height, edits) });
+    const again = !asNew && !!basis.file.edited_from;                    // on remplace la version retouchée précédente
+    let id;
+    const settings = (size, from) => JSON.stringify({ edits, size, orientation: from.orientation || 0, width: px.width, height: px.height });
+    if (again) {
+      id = basis.file.id; aside = `${basis.file.path}.avant`;
+      fs.writeFileSync(`${basis.file.path}.nouveau`, jpeg); fs.renameSync(basis.file.path, aside); target = basis.file.path;
+      fs.renameSync(`${target}.nouveau`, target);
+      const st = fs.statSync(target), thumb = orientedJpeg(target, 1, 400, 75);
+      if (!thumb) throw new Error(tr("Ce format de photo ne peut pas être retouché ici."));
+      const move = basis.edits ? (b) => photoEdit.moveBox(photoEdit.unmoveBox(b, px.width, px.height, basis.edits), px.width, px.height, edits) : (b) => photoEdit.moveBox(b, px.width, px.height, edits);
+      const back = basis.edits ? { from: basis.base, wasOut: (b) => !photoEdit.moveBox(b, px.width, px.height, basis.edits), move: (b) => photoEdit.moveBox(b, px.width, px.height, edits) } : null;
+      db.sqlite.transaction(() => {
+        db.sqlite.prepare('UPDATE afiles SET size = ?, modified_at = ?, taken_date = CASE WHEN date_source IS NULL AND taken_date = modified_at THEN ? ELSE taken_date END, sha256 = NULL, edit_settings = ? WHERE id = ?')
+          .run(st.size, Math.floor(st.mtimeMs), Math.floor(st.mtimeMs), basis.edits ? settings(st.size, file) : null, id);
+        db.setOrientation(id, 1, out.width, out.height); db.storeThumbnail(id, thumb.jpeg);
+        reframePhoto(db.sqlite, id, { move, back });
+      })();
+      const old = aside; aside = null;
+      try { fs.rmSync(old, { force: true }); } catch { /* fichier de secours laissé sur place */ }
+    } else {
+      const stem = path.parse(basis.file.path).name.replace(/( \((retouchée|retouched)\)( \(\d+\))?)+$/i, '').slice(0, 180);
+      const free = uniquePathInDir(path.dirname(basis.file.path), `${stem} ${tr("(retouchée)")}`, '.jpg');
+      fs.writeFileSync(free, jpeg, { flag: 'wx' }); target = free;
+      id = await indexFile(file.album_id, target);
+      copyPhotoInfo(db.sqlite, file.id, id, { move: (b) => photoEdit.moveBox(b, px.width, px.height, edits) });
+      if (asNew) db.sqlite.prepare('UPDATE afiles SET edited_from = NULL WHERE id = ?').run(id);
+      else db.sqlite.prepare('UPDATE afiles SET edit_settings = ? WHERE id = ?').run(settings(fs.statSync(target).size, file), id);
+    }
     db.updateAlbumStats(file.album_id);
     autoWriteSidecars([id]); startHashing(event.sender);
     retouchBase = null;
-    return { success: true, fileId: id, name: path.basename(target), width: out.width, height: out.height };
+    const both = !asNew && !!db.sqlite.prepare(`SELECT 1 FROM afiles f WHERE f.id = (SELECT edited_from FROM afiles WHERE id = ?) AND ${NOT_REPLACED}`).get(id);
+    return { success: true, fileId: id, name: path.basename(target), width: out.width, height: out.height, again, both };
   } catch (err) {
-    if (target && !db.getFileByPath(target)) fs.rmSync(target, { force: true });          // copie que la bibliothèque n'a pas pu lire
-    const denied = ['EACCES', 'EPERM', 'EROFS'].includes(err.code);
-    return { success: false, error: denied ? tr("Impossible d'écrire dans le dossier de cette photo (lecture seule).") : err.code === 'ENOSPC' ? tr("Il n'y a plus assez de place sur le disque.") : err.message };
+    if (aside && fs.existsSync(aside)) { fs.rmSync(target ?? '', { force: true }); fs.renameSync(aside, aside.slice(0, -6)); }       // la version précédente revient
+    else if (target && !db.getFileByPath(target)) fs.rmSync(target, { force: true });          // copie que la bibliothèque n'a pas pu lire
+    if (target || aside) try { fs.rmSync(`${target ?? aside.slice(0, -6)}.nouveau`, { force: true }); } catch { /* rien à nettoyer */ }
+    return { success: false, error: retouchError(err) };
   }
+});
+/** Revenir à l'original : la ou les versions retouchées vont à la corbeille, l'original reprend sa place avec ce qui a été noté depuis. */
+ipcMain.handle('retouch:revert', async (event, fileId) => {
+  if (!db) return NO_DB;
+  try {
+    const get = db.sqlite.prepare('SELECT id, path, album_id, edited_from FROM afiles WHERE id = ?'), chain = [];
+    let f = get.get(Number(fileId));
+    for (; f?.edited_from && chain.length < 50; f = get.get(f.edited_from)) chain.push(f);
+    if (!chain.length || !f) throw new Error(tr("L'original de cette photo n'est plus dans la bibliothèque."));
+    if (!fs.existsSync(f.path)) throw new Error(tr("L'original n'est plus sur le disque : {0}", f.path));
+    for (const c of chain) if (fs.existsSync(c.path)) await shell.trashItem(c.path);
+    bringBack(db.sqlite, chain[0].id, f.id);
+    for (const c of chain) db.sqlite.prepare('DELETE FROM afiles WHERE id = ?').run(c.id);
+    db.updateAlbumStats(f.album_id); autoWriteSidecars([f.id]); retouchBase = null;
+    return { success: true, fileId: f.id };
+  } catch (err) { return { success: false, error: retouchError(err) }; }
 });
 
 // Grande image pour la visionneuse (2400 px au plus, à l'endroit) : la miniature de 400 px est trop floue pour regarder une photo.

@@ -1,9 +1,9 @@
 // Retoucher une photo : redresser, recadrer, raviver, régler. L'aperçu est calculé par le même code que l'enregistrement (photoEdit.cjs),
-// et le résultat est toujours une copie : l'original n'est pas modifié.
+// et le fichier d'origine n'est jamais modifié. La version retouchée prend sa place dans la bibliothèque ; la reprendre repart des mêmes réglages.
 
 import { tr } from "@/lib/i18n";
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Check, Eye, RotateCcw, Wand2 } from 'lucide-react';
+import { Check, Eye, RotateCcw, Undo2, Wand2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
@@ -24,7 +24,7 @@ function Range({ label, hint, value, min, max, step = 1, unit = '', onChange }: 
   );
 }
 
-export function RetouchDialog({ file, onClose, onSaved }: { file: { id: number; name: string } | null; onClose: () => void; onSaved: (id: number) => void }) {
+export function RetouchDialog({ file, onClose, onSaved, onRevert }: { file: { id: number; name: string } | null; onClose: () => void; onSaved: (id: number) => void; onRevert: () => void }) {
   const [edits, setEdits] = useState<Edits>(NONE);
   const [crop, setCrop] = useState<Crop>(FULL);
   const [ratio, setRatio] = useState<(typeof RATIOS)[number][0]>('free');
@@ -32,6 +32,7 @@ export function RetouchDialog({ file, onClose, onSaved }: { file: { id: number; 
   const [before, setBefore] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [start0, setStart0] = useState<{ edits: Edits; crop: Crop; copy: boolean } | null>(null);      // réglages à l'ouverture
   const frame = useRef<HTMLDivElement>(null);
   const drag = useRef<{ handle: Handle; x: number; y: number; from: Crop } | null>(null);
   const flight = useRef({ running: false, next: null as null | object, open: 0 });
@@ -55,8 +56,18 @@ export function RetouchDialog({ file, onClose, onSaved }: { file: { id: number; 
     })();
   }, []);
 
-  useEffect(() => { flight.current.open++; setEdits(NONE); setCrop(FULL); setRatio('free'); setImage(null); setBefore(null); setError(''); }, [id]);
-  useEffect(() => { if (id != null) render({ fileId: id, edits: { ...edits, crop } }); }, [id, edits, crop, render]);
+  useEffect(() => { flight.current.open++; setEdits(NONE); setCrop(FULL); setRatio('free'); setImage(null); setBefore(null); setError(''); setStart0(null);
+    if (id == null) return;
+    let off = false;
+    invoke('retouch:open', id).then((r) => {
+      if (off) return;
+      if (!r?.success) { setError(r?.error || tr("Photo introuvable")); return; }
+      const { crop: c, ...e } = r.edits ?? { crop: FULL, ...NONE }, first = { edits: { ...NONE, ...e }, crop: c.w > 0.998 && c.h > 0.998 ? FULL : c };
+      setEdits(first.edits); setCrop(first.crop); setStart0({ ...first, copy: r.copy });
+    }).catch((e) => { if (!off) setError(String(e?.message ?? e)); });
+    return () => { off = true; };
+  }, [id]);
+  useEffect(() => { if (id != null && start0) render({ fileId: id, edits: { ...edits, crop } }); }, [id, edits, crop, render, start0]);
 
   const aspect = image ? image.width / image.height : 1;
   const wanted = (r: (typeof RATIOS)[number][0], c: Crop) => {
@@ -83,18 +94,19 @@ export function RetouchDialog({ file, onClose, onSaved }: { file: { id: number; 
     const r = await invoke('retouch:preview', { fileId: id, edits: { angle: edits.angle, crop } });
     if (r?.success) setBefore(r.src);
   };
-  const changed = JSON.stringify([edits, crop]) !== JSON.stringify([NONE, FULL]);
-  const save = async () => {
+  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b), order = (e: Edits) => Object.keys(NONE).map((k) => e[k as keyof Edits]);
+  const plain = same([order(edits), crop], [order(NONE), FULL]);                                        // comme l'original
+  const changed = !!start0 && !same([order(edits), crop], [order(start0.edits), start0.crop]);
+  const save = async (asNew = false) => {
     setBusy(true);
     try {
-      const r = await invoke('retouch:save', { fileId: id, edits: { ...edits, crop } });
+      const r = await invoke('retouch:save', { fileId: id, edits: { ...edits, crop }, asNew });
       if (!r?.success) { toast.error(r?.error || tr("Enregistrement impossible")); return; }
-      toast.success(tr("Copie enregistrée : {0}", r.name), { description: tr("L'original n'a pas changé.") });
+      toast.success(asNew ? tr("Nouvelle photo : {0}", r.name) : tr("Retouche enregistrée"), { description: asNew ? undefined : r.both ? tr("L'original reste visible aussi : une personne au moins n'est plus dans le cadre.") : tr("Elle remplace l'original dans la bibliothèque. Le fichier d'origine est intact.") });
       onSaved(r.fileId);
     } finally { setBusy(false); }
   };
   const pct = (v: number) => `${v * 100}%`;
-  const cropped = crop !== FULL && (crop.w < 0.998 || crop.h < 0.998);
 
   return (
     <Dialog open={!!file} onOpenChange={(o) => { if (!o && !busy) onClose(); }}>
@@ -141,12 +153,15 @@ export function RetouchDialog({ file, onClose, onSaved }: { file: { id: number; 
           </div>
           <div className="p-4 border-t border-border space-y-2">
             <div className="flex gap-2">
-              <Button size="sm" variant="ghost" className="flex-1 gap-1.5 select-none" disabled={!changed} aria-pressed={!!before} onPointerDown={() => compare(true)} onPointerUp={() => compare(false)} onPointerLeave={() => before && compare(false)}
+              <Button size="sm" variant="ghost" className="flex-1 gap-1.5 select-none" disabled={plain} aria-pressed={!!before} onPointerDown={() => compare(true)} onPointerUp={() => compare(false)} onPointerLeave={() => before && compare(false)}
                 onKeyDown={(e) => { if (e.key === ' ' && !e.repeat) compare(true); }} onKeyUp={(e) => { if (e.key === ' ') compare(false); }} title={tr("Gardez appuyé pour revoir la photo d'avant")}><Eye size={14} />{tr("Avant")}</Button>
-              <Button size="sm" variant="ghost" className="flex-1 gap-1.5" disabled={!changed} onClick={() => { setEdits(NONE); setCrop(FULL); setRatio('free'); }}><RotateCcw size={14} />{tr("Tout annuler")}</Button>
+              <Button size="sm" variant="ghost" className="flex-1 gap-1.5" disabled={plain} onClick={() => { setEdits(NONE); setCrop(FULL); setRatio('free'); }}><RotateCcw size={14} />{tr("Tout annuler")}</Button>
             </div>
-            <Button className="w-full gap-1.5" disabled={!changed || !image || busy} onClick={save}><Check size={14} />{busy ? tr("Enregistrement…") : tr("Enregistrer une copie")}</Button>
-            <p className="text-[11px] text-muted-foreground">{cropped ? tr("La copie est rangée à côté de l'original, avec les personnes encore visibles, la date et la légende.") : tr("La copie est rangée à côté de l'original, avec ses personnes, sa date et sa légende.")}</p>
+            {plain && start0?.copy && changed
+              ? <Button className="w-full gap-1.5" disabled={busy} onClick={onRevert}><Undo2 size={14} />{tr("Revenir à l'original")}</Button>
+              : <Button className="w-full gap-1.5" disabled={!changed || plain || !image || busy} onClick={() => save()}><Check size={14} />{busy ? tr("Enregistrement…") : tr("Enregistrer")}</Button>}
+            <Button size="sm" variant="ghost" className="w-full" disabled={plain || !image || busy} onClick={() => save(true)}>{tr("Enregistrer comme une nouvelle photo")}</Button>
+            <p className="text-[11px] text-muted-foreground">{tr("Une seule photo reste dans la bibliothèque, et vous pourrez reprendre ces réglages ou revenir à l'original. Le fichier d'origine n'est jamais modifié.")}</p>
           </div>
         </div>
       </DialogContent>

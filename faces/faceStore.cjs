@@ -1,6 +1,7 @@
 // Stockage et logique métier des visages : regroupement, suggestions, attribution à une personne.
 // Tout est local ; les empreintes ne sont jamais exportées (ni JSON, ni GEDCOM, ni XMP).
 const { tr } = require('../i18n.cjs');
+const { REPLACED } = require('../acts.cjs');
 const crypto = require('crypto');
 const fm = require('./faceMath.cjs');
 
@@ -287,10 +288,10 @@ function createFaceStore(db, gen, { modelId }) {
   function listClusters({ offset = 0, limit = 30, minSize = 1, samples = 8 } = {}) {
     const heads = db.prepare(`
       SELECT cluster_id, COUNT(*) AS size, COUNT(DISTINCT file_id) AS photos FROM faces
-      WHERE status = 'unassigned' AND cluster_id IS NOT NULL
+      WHERE status = 'unassigned' AND cluster_id IS NOT NULL AND file_id NOT IN (${REPLACED})
       GROUP BY cluster_id HAVING COUNT(*) >= ? ORDER BY size DESC, cluster_id LIMIT ? OFFSET ?`).all(minSize, limit, offset);
     const pick = db.prepare(`SELECT f.id, f.file_id, a.name AS file_name, f.quality, f.thumb FROM faces f JOIN afiles a ON a.id = f.file_id
-                             WHERE f.cluster_id = ? AND f.status = 'unassigned' ORDER BY f.quality DESC LIMIT ?`);
+                             WHERE f.cluster_id = ? AND f.status = 'unassigned' AND f.file_id NOT IN (${REPLACED}) ORDER BY f.quality DESC LIMIT ?`);
     return heads.map((h) => ({
       clusterId: h.cluster_id, size: h.size, photos: h.photos,
       faces: pick.all(h.cluster_id, samples).map((f) => ({ id: f.id, fileId: f.file_id, fileName: f.file_name, quality: f.quality, thumb: dataUrl(f.thumb) })),
@@ -299,7 +300,7 @@ function createFaceStore(db, gen, { modelId }) {
 
   function clusterFaces(clusterId, { offset = 0, limit = 60 } = {}) {
     return db.prepare(`SELECT f.id, f.file_id, a.name AS file_name, f.quality, f.thumb FROM faces f JOIN afiles a ON a.id = f.file_id
-                       WHERE f.cluster_id = ? AND f.status = 'unassigned' ORDER BY f.quality DESC LIMIT ? OFFSET ?`).all(clusterId, limit, offset)
+                       WHERE f.cluster_id = ? AND f.status = 'unassigned' AND f.file_id NOT IN (${REPLACED}) ORDER BY f.quality DESC LIMIT ? OFFSET ?`).all(clusterId, limit, offset)
       .map((f) => ({ id: f.id, fileId: f.file_id, fileName: f.file_name, quality: f.quality, thumb: dataUrl(f.thumb) }));
   }
 
@@ -307,7 +308,7 @@ function createFaceStore(db, gen, { modelId }) {
     return db.prepare(`
       SELECT f.id, f.file_id, a.name AS file_name, f.suggestion_score AS s, f.thumb, p.id AS person_id, p.name AS person_name
       FROM faces f JOIN afiles a ON a.id = f.file_id JOIN people p ON p.id = f.suggested_person_id
-      WHERE f.status = 'suggested' ORDER BY f.suggestion_score DESC, f.id LIMIT ? OFFSET ?`).all(limit, offset)
+      WHERE f.status = 'suggested' AND f.file_id NOT IN (${REPLACED}) ORDER BY f.suggestion_score DESC, f.id LIMIT ? OFFSET ?`).all(limit, offset)
       .map((r) => ({ faceId: r.id, fileId: r.file_id, fileName: r.file_name, personId: r.person_id, personName: r.person_name, percent: fm.toPercent(r.s), thumb: dataUrl(r.thumb) }));
   }
 
@@ -322,7 +323,7 @@ function createFaceStore(db, gen, { modelId }) {
 
   function personFaces(personId, { limit = 80, offset = 0 } = {}) {
     return db.prepare(`SELECT f.id, f.file_id, a.name AS file_name, f.thumb FROM faces f JOIN afiles a ON a.id = f.file_id
-                       WHERE f.person_id = ? AND f.status = 'confirmed' ORDER BY f.quality DESC LIMIT ? OFFSET ?`).all(personId, limit, offset)
+                       WHERE f.person_id = ? AND f.status = 'confirmed' AND f.file_id NOT IN (${REPLACED}) ORDER BY f.quality DESC LIMIT ? OFFSET ?`).all(personId, limit, offset)
       .map((f) => ({ id: f.id, fileId: f.file_id, fileName: f.file_name, thumb: dataUrl(f.thumb) }));
   }
 
@@ -332,7 +333,7 @@ function createFaceStore(db, gen, { modelId }) {
     if (!person) return { person: null, candidates: [] };
     const rows = db.prepare(`SELECT f.id, f.file_id, f.quality, f.landmarks, f.thumb, a.name AS file_name, a.taken_date, a.date_source, a.modified_at
                              FROM faces f JOIN afiles a ON a.id = f.file_id
-                             WHERE f.person_id = ? AND f.status = 'confirmed' AND f.landmarks IS NOT NULL AND a.taken_date IS NOT NULL
+                             WHERE f.person_id = ? AND f.status = 'confirmed' AND f.landmarks IS NOT NULL AND a.taken_date IS NOT NULL AND f.file_id NOT IN (${REPLACED})
                              ORDER BY a.taken_date, f.id`).all(personId);
     const candidates = rows.filter((r) => { try { return JSON.parse(r.landmarks).length === 5; } catch (_) { return false; } }).map((r) => {
       const src = r.date_source ?? (r.taken_date === r.modified_at ? 'file' : 'exif');

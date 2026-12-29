@@ -1,6 +1,8 @@
 // Outils « de généalogiste » : contrôles de cohérence, doublons, fusion, anniversaires, ajout rapide d'un proche.
 // Tout est calculé localement sur la base unifiée (personnes, filiations, unions, photos).
 
+const { REPLACED } = require('./acts.cjs');
+const { withoutLoops } = require('./familyLoops.cjs');
 const { tr, getLang } = require('./i18n.cjs');
 const fuzzy = require('./fuzzyDate.cjs');
 const yearOf = (v) => (v == null ? null : Math.floor(v / 10000));
@@ -33,7 +35,12 @@ function createTools(db, gen, { tx }) {
       if (p.living === 1 && dy != null) add('living-with-death', 'warning', p.id, tr("{0} est marqué(e) vivant(e) mais a une date de décès.", p.name));
     }
 
-    for (const r of db.prepare('SELECT parent_id, child_id FROM parent_child').all()) {
+    const links = db.prepare('SELECT parent_id, child_id FROM parent_child').all();
+    for (const r of withoutLoops(links, (id) => yearOf(byId.get(id)?.birth_from ?? byId.get(id)?.birth_to)).cut) {
+      const par = byId.get(r.parent_id), kid = byId.get(r.child_id);
+      if (par && kid) add('family-loop', 'error', kid.id, tr("{0} est enregistré(e) à la fois comme parent et comme descendant(e) de {1}. L'un des liens est faux, ou deux homonymes ont été fusionnés.", par.name, kid.name), par.id);
+    }
+    for (const r of links) {
       const par = byId.get(r.parent_id), kid = byId.get(r.child_id);
       if (!par || !kid) continue;
       const pb = yearOf(par.birth_from), kb = yearOf(kid.birth_to ?? kid.birth_from);
@@ -487,7 +494,7 @@ function createTools(db, gen, { tx }) {
     const rows = db.prepare(`
       SELECT p.id, p.name, p.gender, p.birth_date, p.birth_from, p.birth_to, p.death_from, p.death_to,
              EXISTS (SELECT 1 FROM external_refs e WHERE e.person_id = p.id) AS imported,
-             (SELECT COUNT(*) FROM media_people mp WHERE mp.person_id = p.id AND mp.status = 'confirmed') AS photos,
+             (SELECT COUNT(*) FROM media_people mp WHERE mp.person_id = p.id AND mp.status = 'confirmed' AND mp.file_id NOT IN (${REPLACED})) AS photos,
              ((SELECT COUNT(*) FROM parent_child c WHERE c.parent_id = p.id OR c.child_id = p.id) + (SELECT COUNT(*) FROM unions u WHERE u.a_id = p.id OR u.b_id = p.id)) AS links
       FROM people p`).all();
     const imported = rows.filter((r) => r.imported).map((r) => ({ ...r, toks: new Set(tokensOf(r.name)) }));
@@ -596,6 +603,7 @@ function createTools(db, gen, { tx }) {
       db.prepare('UPDATE OR IGNORE parent_child SET child_id = ? WHERE child_id = ?').run(keepId, dropId);
       db.prepare('DELETE FROM parent_child WHERE parent_id = ? OR child_id = ?').run(dropId, dropId);
       db.prepare('DELETE FROM parent_child WHERE parent_id = child_id').run();
+      if (gen.isAncestor(keepId, keepId)) throw new Error(tr("Fusion impossible : l'une de ces personnes descend de l'autre. Ce sont sans doute deux homonymes de générations différentes."));
       for (const u of db.prepare('SELECT * FROM unions WHERE a_id = ? OR b_id = ?').all(dropId, dropId)) {
         const other = u.a_id === dropId ? u.b_id : u.a_id;
         if (other === keepId) { db.prepare('DELETE FROM unions WHERE id = ?').run(u.id); continue; }
@@ -765,7 +773,7 @@ function createTools(db, gen, { tx }) {
     const p = db.prepare('SELECT id, name, birth_from, birth_to FROM people WHERE id = ?').get(personId);
     if (!p) return { person: null, photos: [] };
     const rows = db.prepare(`SELECT f.id, f.name, f.taken_date, f.date_source, f.modified_at FROM media_people mp JOIN afiles f ON f.id = mp.file_id
-                             WHERE f.id NOT IN (SELECT file_id FROM acts) AND mp.person_id = ? AND mp.status = 'confirmed' AND f.taken_date IS NOT NULL
+                             WHERE f.id NOT IN (SELECT file_id FROM acts) AND f.id NOT IN (${REPLACED}) AND mp.person_id = ? AND mp.status = 'confirmed' AND f.taken_date IS NOT NULL
                              ORDER BY f.taken_date, f.id LIMIT ?`).all(personId, limit);
     const photos = rows.map((f) => {
       const reliable = reliableDate({ ...f, date_source: f.date_source ?? (f.taken_date === f.modified_at ? 'file' : 'exif') });
@@ -782,11 +790,11 @@ function createTools(db, gen, { tx }) {
     return tx(() => fileIds.reduce((n, id) => n + ins.run(eventId, id).changes, 0))();
   }
   const unlinkEventFile = (eventId, fileId) => db.prepare('DELETE FROM event_files WHERE event_id = ? AND file_id = ?').run(eventId, fileId).changes > 0;
-  const eventPhotoCounts = (personId) => Object.fromEntries(db.prepare(`SELECT e.id, COUNT(ef.file_id) AS n FROM events e LEFT JOIN event_files ef ON ef.event_id = e.id
+  const eventPhotoCounts = (personId) => Object.fromEntries(db.prepare(`SELECT e.id, COUNT(ef.file_id) AS n FROM events e LEFT JOIN event_files ef ON ef.event_id = e.id AND ef.file_id NOT IN (${REPLACED})
                                                                        WHERE e.person_id = ? GROUP BY e.id`).all(personId).map((r) => [r.id, r.n]));
   function eventInfo(eventId) {
     return db.prepare(`SELECT e.id, e.person_id, e.type AS event_type, e.date_text AS event_date, pl.name AS place_label, e.description, p.name AS person_name,
-                              (SELECT COUNT(*) FROM event_files ef WHERE ef.event_id = e.id) AS photo_count
+                              (SELECT COUNT(*) FROM event_files ef WHERE ef.event_id = e.id AND ef.file_id NOT IN (${REPLACED})) AS photo_count
                        FROM events e JOIN people p ON p.id = e.person_id LEFT JOIN places pl ON pl.id = e.place_id WHERE e.id = ?`).get(eventId) || null;
   }
 

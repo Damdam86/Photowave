@@ -5,8 +5,7 @@ const L = require('./bookLayout.cjs');
 const { PAGE, WIDTH, wrap, box, lines, picture } = L;
 
 // Une photo dont il existe une version retouchée montrant les mêmes personnes n'est pas proposée : la version retouchée la remplace.
-const NOT_REPLACED = `f.id NOT IN (SELECT e.edited_from FROM afiles e WHERE e.edited_from IS NOT NULL AND NOT EXISTS (
-  SELECT 1 FROM media_people m WHERE m.file_id = e.edited_from AND m.status = 'confirmed' AND m.person_id NOT IN (SELECT person_id FROM media_people WHERE file_id = e.id AND status = 'confirmed')))`;
+const { NOT_REPLACED } = require('./acts.cjs');
 const yearOf = (n) => (n == null ? null : Math.floor(n / 10000));
 const isExact = (from, to) => from != null && from === to && from % 100 !== 0;
 const readable = (t) => (t ? toText(t) || t : '');        // « 20 juin 1959 » → « 20 June 1959 » si l'application est en anglais

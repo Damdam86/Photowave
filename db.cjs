@@ -111,7 +111,7 @@ const gen = createGenealogy(db);
 const publicDb = require('./publicDb.cjs').createPublicDb(db, gen);     // vue de la base sans ce qui est privé (documents, exports)
 const history = require('./history.cjs').install(db);   // historique + annulation (déclencheurs sur les tables de la généalogie)
 const sidecars = require('./sidecarSync.cjs')(db, gen);
-const { createActs, whereFor, NOT_ACT, LOOSE } = require('./acts.cjs');
+const { createActs, whereFor, NOT_ACT, NOT_REPLACED, LOOSE } = require('./acts.cjs');
 const acts = createActs(db, gen);
 const renamer = require('./photoRename.cjs').createRenamer(db, { acts });
 try { const n = renamer.recover(); if (n) console.log(`✏️ ${n} renommage(s) interrompu(s) terminé(s)`); }
@@ -223,6 +223,7 @@ function listFiles(albumId, { offset = 0, limit = 50, sort = 'taken_date', filte
 
   // Les actes ne se mêlent pas aux photos, sauf demande explicite ou photos d'un événement (où l'acte a sa place).
   const conditions = [whereFor(filter.acts || (filter.eventId ? 'all' : 'photos'))];
+  if (filter.eventId) conditions.push(NOT_REPLACED);
   const params = [];
   const byAct = ['acts', 'todo'].includes(filter.acts);
   // Actes : recherche, personnes, dates et tri portent sur ce que dit l'acte, pas sur le fichier (voir acts.cjs).
@@ -598,9 +599,9 @@ const parseRule = (s) => { try { return s ? normalizeRule(JSON.parse(s)) : null;
 
 function listValbums() {
   const rows = db.prepare(`
-    SELECT v.id, v.name, v.created_at, v.rule, COUNT(vf.file_id) as file_count
+    SELECT v.id, v.name, v.created_at, v.rule, COUNT(f.id) as file_count
     FROM valbums v
-    LEFT JOIN valb_files vf ON vf.album_id = v.id
+    LEFT JOIN valb_files vf ON vf.album_id = v.id LEFT JOIN afiles f ON f.id = vf.file_id AND ${NOT_REPLACED}
     GROUP BY v.id ORDER BY v.name ASC
   `).all();
   return rows.map((v) => {
@@ -650,7 +651,7 @@ function listValbFiles(albumId) {
     JOIN valb_files vf ON vf.file_id = f.id
     LEFT JOIN afile_tags ft ON ft.file_id = f.id
     LEFT JOIN atags t ON t.id = ft.tag_id
-    WHERE vf.album_id = ?
+    WHERE vf.album_id = ? AND ${NOT_REPLACED}
     GROUP BY f.id
     ORDER BY vf.added_at DESC
   `).all(albumId);

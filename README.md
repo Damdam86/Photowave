@@ -55,7 +55,7 @@ Le projet est jeune (version 0.x). Gardez une sauvegarde de vos données importa
 - Livre « Une vie » : la frise d'une personne en double page, puis ses moments avec leurs photos (PDF)
 - Grands arbres avec portraits (ancêtres, descendants, sablier, éventail, famille entière) : une seule grande page, A4 à A0, ou feuilles A4 à assembler (PDF)
 - Rapports de famille : frise des vies, liens de parenté avec une personne, calendrier des anniversaires (PDF)
-- Retouches simples sur une copie, sans IA : recadrer, redresser, raviver une photo pâlie, corriger la teinte, netteté ; l'original n'est jamais modifié
+- Retouches simples, sans IA et réversibles : recadrer, redresser, raviver une photo pâlie, corriger la teinte, netteté ; l'original n'est jamais modifié
 - Photos d'iPhone (HEIC), scans TIFF, WebP, AVIF, GIF et BMP, en plus du JPEG et du PNG
 - Photo de groupe avec les noms : un numéro près de chaque visage, qui est qui dessous, des lignes à compléter pour les inconnus ; en PDF (A4, A3) ou en image
 - Informations privées : une fiche, un champ, un événement ou une union marqués « privé » (ou repris d'un GEDCOM) n'apparaissent ni dans les livres, ni dans les rapports, ni dans les exports GEDCOM, sauf demande

@@ -38,6 +38,12 @@ function moveBox(b, w, h, e) {
   return { x: x0, y: y0, w: Math.min(1, x + bw / 2) - x0, h: Math.min(1, y + bh / 2) - y0 };
 }
 
+/** L'inverse de moveBox : boîte dans la photo retouchée → boîte dans l'original. */
+function unmoveBox(b, w, h, e) {
+  const k = coverScale(w, h, e.angle), [cx, cy] = mapper(w, h, e.angle).toSource(e.crop.x + (b.x + b.w / 2) * e.crop.w, e.crop.y + (b.y + b.h / 2) * e.crop.h), bw = (b.w * e.crop.w) / k, bh = (b.h * e.crop.h) / k;
+  return { x: cx - bw / 2, y: cy - bh / 2, w: bw, h: bh };
+}
+
 const pause = () => new Promise((r) => setImmediate(r));
 
 /** Redresse et recadre. img : { data (4 octets par pixel), width, height }. */
@@ -163,4 +169,4 @@ function copyExif(from, to) {
   return to;
 }
 
-module.exports = { cleanEdits, isNeutral, coverScale, moveBox, applyEdits, copyExif };
+module.exports = { cleanEdits, isNeutral, coverScale, moveBox, unmoveBox, applyEdits, copyExif };

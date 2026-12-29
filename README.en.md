@@ -57,7 +57,7 @@ The project is young (version 0.x). Keep a backup of any data that matters to yo
 - “One life” book: a person's timeline across two pages, then the moments of their life with their photos (PDF)
 - Large trees with portraits (ancestors, descendants, hourglass, fan, whole family): one big page, A4 to A0, or A4 sheets to put together (PDF)
 - Family reports: timeline of lives, relationships with one person, birthday calendar (PDF)
-- Simple retouching on a copy, without AI: crop, straighten, revive a faded photo, correct the tint, sharpen; the original is never changed
+- Simple, reversible retouching, without AI: crop, straighten, revive a faded photo, correct the tint, sharpen; the original is never changed
 - iPhone photos (HEIC), TIFF scans, WebP, AVIF, GIF and BMP, as well as JPEG and PNG
 - Group photo with names: a number next to each face, who is who below, blank lines for unknown people; as a PDF (A4, A3) or an image
 - Private information: a record, field, event or union marked “private” (or imported as such from a GEDCOM) stays out of books, reports and GEDCOM exports unless you ask for it

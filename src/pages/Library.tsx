@@ -434,13 +434,32 @@ export default function Library({ acts = false }: { acts?: boolean }) {
   };
 
   const [retouch, setRetouch] = useState<LibraryFile | null>(null);
+  const [revert, setRevert] = useState<LibraryFile | null>(null);
+  const [original, setOriginal] = useState<{ of: number; src: string } | null>(null);        // l'original, le temps de le comparer
+  const showOriginal = async (on: boolean) => {
+    if (!on || !previewItem?.edited_from) { setOriginal(null); return; }
+    const of = previewItem.id, src = await window.electronAPI?.invoke('files:get-preview', previewItem.edited_from);
+    if (src) setOriginal({ of, src }); else toast.error(tr("L'original n'est plus sur le disque."));
+  };
+  const doRevert = async () => {
+    if (!revert) return;
+    const r = await window.electronAPI?.invoke('retouch:revert', revert.id);
+    setRevert(null);
+    if (!r?.success) { toast.error(r?.error || tr("Action impossible")); return; }
+    toast.success(tr("L'original a repris sa place"));
+    setRetouch(null); closeViewer(); setReloadTick(t => t + 1); void loadAlbums();
+  };
   const [naming, setNaming] = useState<LibraryFile | null>(null);
-  const rotate = async (ids: number[], turns: number) => {
-    const res = await api.rotateFiles(ids, turns);
-    if (!res.success) { toast.error(res.error || tr("Rotation impossible")); return; }
+  /** L'image de ces photos a changé : vignettes et aperçus gardés en mémoire à refaire. */
+  const refreshImages = (ids: number[]) => {
     ids.forEach(forgetThumb);
     setThumbVersion(prev => { const n = { ...prev }; ids.forEach(i => { n[i] = (n[i] || 0) + 1; }); return n; });
     setPreviewImages(prev => { const n = { ...prev }; ids.forEach(i => { delete n[i]; }); return n; });
+  };
+  const rotate = async (ids: number[], turns: number) => {
+    const res = await api.rotateFiles(ids, turns);
+    if (!res.success) { toast.error(res.error || tr("Rotation impossible")); return; }
+    refreshImages(ids);
     if (Math.abs(turns) % 2 === 1) {
       setFiles(prev => prev.map(f => (ids.includes(f.id) ? { ...f, width: f.height, height: f.width } : f)));
       setPreviewItem(prev => (prev && ids.includes(prev.id) ? { ...prev, width: prev.height, height: prev.width } : prev));
@@ -546,7 +565,7 @@ export default function Library({ acts = false }: { acts?: boolean }) {
   // ─── Visionneuse ───────────────────────────────────────────────────────────
 
   const openViewer = (file: LibraryFile) => { setPreviewItem(file); };
-  const closeViewer = () => { closePdf(); setPreviewItem(null); setPlaying(false); setTagMode(false); setZoom(1); setPan({ x: 0, y: 0 }); if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {}); };
+  const closeViewer = () => { closePdf(); setOriginal(null); setPreviewItem(null); setPlaying(false); setTagMode(false); setZoom(1); setPan({ x: 0, y: 0 }); if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {}); };
 
   const stepViewer = useCallback((dir: 1 | -1) => {
     if (!previewItem) return false;
@@ -618,7 +637,7 @@ export default function Library({ acts = false }: { acts?: boolean }) {
     if (!previewItem) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
-      if (isTyping(e.target) || actIds.length > 0 || retouch) return;       // la description d'un acte est ouverte par-dessus
+      if (isTyping(e.target) || actIds.length > 0 || retouch || revert) return;       // la description d'un acte est ouverte par-dessus
       // Sur un bouton, Espace et Entrée gardent leur sens habituel (activer le bouton).
       if ((e.target as HTMLElement | null)?.tagName === 'BUTTON' && (e.key === ' ' || e.key === 'Enter')) return;
       switch (e.key) {
@@ -639,7 +658,7 @@ export default function Library({ acts = false }: { acts?: boolean }) {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [previewItem, stepViewer, isPdf, actIds, retouch]);
+  }, [previewItem, stepViewer, isPdf, actIds, retouch, revert]);
 
   // ─── Rendu ─────────────────────────────────────────────────────────────────
 
@@ -658,7 +677,8 @@ export default function Library({ acts = false }: { acts?: boolean }) {
   useEffect(() => { setTagMode(false); }, [previewItem?.id]);
 
   const namedFaces = useMemo(() => ((previewItem?.face_tags || []) as FaceTag[]).filter(t => t.person), [previewItem?.face_tags]);
-  const viewerSrc = previewItem ? (isPdf ? pdf.image || previewThumb : previewImages[previewItem.id] || previewThumb) : null;
+  const comparing = !!original && original.of === previewItem?.id;
+  const viewerSrc = previewItem ? comparing ? original.src : (isPdf ? pdf.image || previewThumb : previewImages[previewItem.id] || previewThumb) : null;
   const viewerIndex = previewItem ? displayed.findIndex(f => f.id === previewItem.id) : -1;
   const toSavedItem = (f: LibraryFile) => ({
     id: String(f.id), name: f.name, ext: f.file_type, kind: 'image' as const, width: f.width, height: f.height,
@@ -929,7 +949,7 @@ export default function Library({ acts = false }: { acts?: boolean }) {
                   {acts ? (
                     <p className="text-xs text-muted-foreground truncate">{actView === 'suggest' ? '' : file.act_type ? file.act_date || file.name : tr("À décrire")}</p>
                   ) : file.taken_date && (
-                    <p className="text-xs text-muted-foreground">{file.date_text || new Date(file.taken_date).toLocaleDateString(LOCALE)}</p>
+                    <p className="text-xs text-muted-foreground">{file.date_text || (uncertainDate ? tr("Date inconnue") : new Date(file.taken_date).toLocaleDateString(LOCALE))}</p>
                   )}
                 </div>
               </Card>
@@ -1020,7 +1040,14 @@ export default function Library({ acts = false }: { acts?: boolean }) {
           onSaved={() => { setSelectedIds(new Set()); closeViewer(); setReloadTick(t => t + 1); refreshSideData(); }} />
 
         <GroupPhotoDialog file={naming} onClose={() => setNaming(null)} />
-        <RetouchDialog file={retouch} onClose={() => setRetouch(null)} onSaved={() => { setRetouch(null); closeViewer(); setReloadTick(t => t + 1); refreshSideData(); }} />
+        <RetouchDialog file={retouch} onClose={() => setRetouch(null)} onSaved={(id) => { refreshImages([id]); setRetouch(null); closeViewer(); setReloadTick(t => t + 1); void loadAlbums(); }} onRevert={() => setRevert(retouch)} />
+        <Dialog open={!!revert} onOpenChange={(o) => { if (!o) setRevert(null); }}>
+          <DialogContent>
+            <DialogHeader><DialogTitle>{tr("Revenir à l'original ?")}</DialogTitle></DialogHeader>
+            <DialogDescription>{tr("La version retouchée va à la corbeille de l'ordinateur et l'original reprend sa place. Les personnes, la date, la légende et les mots-clés sont gardés.")}</DialogDescription>
+            <DialogFooter><Button variant="outline" onClick={() => setRevert(null)}>{tr("Annuler")}</Button><Button onClick={doRevert}>{tr("Revenir à l'original")}</Button></DialogFooter>
+          </DialogContent>
+        </Dialog>
 
         {/* Dater */}
         <Dialog open={dateOpen} onOpenChange={setDateOpen}>
@@ -1129,7 +1156,7 @@ export default function Library({ acts = false }: { acts?: boolean }) {
                       style={{ left: imgBox.l, top: imgBox.t, width: imgBox.w, height: imgBox.h, pointerEvents: 'none',
                         transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`, transition: dragRef.current ? 'none' : 'transform 120ms ease-out' }} />
                   )}
-                  {viewerSrc && !isPdf && !tagMode && overlayHost && namedFaces.length > 0 && (
+                  {viewerSrc && !isPdf && !tagMode && !comparing && overlayHost && namedFaces.length > 0 && (
                     <FaceBubble tags={namedFaces} people={peopleInfo} overlayHost={overlayHost} zoom={zoom}
                       onOpenPerson={id => { closeViewer(); navigate(`/family?person=${id}`); }} />
                   )}
@@ -1158,7 +1185,7 @@ export default function Library({ acts = false }: { acts?: boolean }) {
                     </>) : (<>
                     <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-white hover:bg-white/20 hover:text-white" title={tr("Tourner à gauche (Maj+R)")} aria-label={tr("Tourner à gauche")} onClick={() => rotate([previewItem.id], -1)}><RotateCcw className="w-4 h-4" /></Button>
                     <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-white hover:bg-white/20 hover:text-white" title={tr("Tourner à droite (R)")} aria-label={tr("Tourner à droite")} onClick={() => rotate([previewItem.id], 1)}><RotateCw className="w-4 h-4" /></Button>
-                    <Button variant="ghost" size="sm" className="h-8 px-2 gap-1.5 text-white hover:bg-white/20 hover:text-white" title={tr("Recadrer, redresser, raviver : sur une copie")} onClick={() => { setPlaying(false); setRetouch(previewItem); }}><SlidersHorizontal className="w-4 h-4" />{tr("Retoucher")}</Button>
+                    <Button variant="ghost" size="sm" className="h-8 px-2 gap-1.5 text-white hover:bg-white/20 hover:text-white" title={tr("Recadrer, redresser, raviver")} onClick={() => { setPlaying(false); setRetouch(previewItem); }}><SlidersHorizontal className="w-4 h-4" />{tr("Retoucher")}</Button>
                     <Button variant="ghost" size="sm" className="h-8 px-2 gap-1.5 text-white hover:bg-white/20 hover:text-white" title={tr("Imprimer ou envoyer la photo avec les noms de chacun")} onClick={() => { setPlaying(false); setNaming(previewItem); }}><ListOrdered className="w-4 h-4" />{tr("Avec les noms")}</Button>
                     </>)}
                     <span className="w-px h-4 bg-white/30 mx-1" />
@@ -1188,6 +1215,12 @@ export default function Library({ acts = false }: { acts?: boolean }) {
                       {previewItem.file_type.toUpperCase()}
                       {previewItem.width && previewItem.height && ` • ${previewItem.width}×${previewItem.height}`}
                     </p>
+                    {!!previewItem.edited_from && (
+                      <div className="mt-1 flex flex-wrap items-center gap-x-1 text-sm text-muted-foreground"><span>{tr("Photo retouchée")}</span>
+                        <Button variant="ghost" size="sm" className="h-6 px-2 text-xs" aria-pressed={comparing} onClick={() => showOriginal(!comparing)}>{comparing ? tr("Voir la retouche") : tr("Voir l'original")}</Button>
+                        <Button variant="ghost" size="sm" className="h-6 px-2 text-xs" onClick={() => setRevert(previewItem)}>{tr("Revenir à l'original")}</Button>
+                      </div>
+                    )}
                     <div className="flex items-center gap-2 mt-1">
                       {!acts && (<>
                       {previewItem.taken_date && (
@@ -1241,7 +1274,7 @@ export default function Library({ acts = false }: { acts?: boolean }) {
                     <QuickActions item={toSavedItem(previewItem)} onUpdate={updatePreviewItem} availablePeople={facets.people} />
                   </div>
 
-                  {viewerSrc && !isPdf && (
+                  {viewerSrc && !isPdf && !comparing && (
                     <div className="p-6 border-t border-border">
                       <h4 className="font-semibold mb-3 flex items-center gap-2 text-sm">
                         <Users className="w-4 h-4 text-brand" />

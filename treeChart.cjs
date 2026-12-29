@@ -1,6 +1,7 @@
 // Grands arbres à imprimer : ascendance, descendance, sablier, éventail ou famille entière, avec les portraits, sur une seule page
 // (à la taille voulue, de l'A4 au rouleau de plusieurs mètres) ou découpés en feuilles A4 à assembler.
 const { tr, locale, getLang } = require('./i18n.cjs');
+const { withoutLoops } = require('./familyLoops.cjs');
 const { layoutTree } = require('./treeLayout.cjs');
 const { E, wrap, textW } = require('./bookLayout.cjs');
 
@@ -14,7 +15,8 @@ const yearOf = (n) => (n == null ? null : Math.floor(n / 10000));
 const r2 = (v) => Math.round(v * 100) / 100;
 
 function createTreeChart(gen, db, reports) {
-  const parentRows = db.prepare('SELECT parent_id, child_id, kind FROM parent_child').all();
+  const births = new Map(db.prepare('SELECT id, COALESCE(birth_from, birth_to) / 10000 AS y FROM people').all().map((p) => [p.id, p.y]));
+  const { rows: parentRows, cut } = withoutLoops(db.prepare('SELECT parent_id, child_id, kind FROM parent_child').all(), (id) => births.get(id) ?? null);
   const unionRows = db.prepare('SELECT a_id, b_id FROM unions').all();
   const parentsOf = new Map(), childrenOf = new Map(), matesOf = new Map();
   const put = (m, k, v) => { if (!m.has(k)) m.set(k, []); if (!m.get(k).includes(v)) m.get(k).push(v); };
@@ -161,12 +163,14 @@ function createTreeChart(gen, db, reports) {
       else { scale = Math.min(1, MAX_SIDE / W, MAX_SIDE / H); page = [W * scale, H * scale]; }
       html = `<section style="display:flex;align-items:center;justify-content:center">${svg(W * scale, H * scale)}</section>`;
     }
+    const inside = cut.length ? select(rootId, type === 'fan' ? 'ancestors' : type, generations) : new Set();
+    const loops = cut.filter((r) => inside.has(r.child_id)).map((r) => ({ parent: describe(r.parent_id, hideLiving).name, child: describe(r.child_id, hideLiving).name }));
     const [pw, ph] = page.map(r2);
     const css = `@page{size:${pw}mm ${ph}mm;margin:0}*{box-sizing:border-box;margin:0;padding:0}body{background:#fffdf8;-webkit-print-color-adjust:exact}section{position:relative;width:${pw}mm;height:${r2(ph - 0.1)}mm;overflow:hidden;break-after:page}section:last-child{break-after:auto}svg{display:block;flex:none}p{position:absolute;left:10mm;bottom:3mm;font:7pt ${SERIF};color:#999}`;
     return {
       title: name, svg: svg(W, H),
       html: `<!doctype html><html lang="${getLang()}"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:"><title>${E(name)}</title><style>${css}</style></head><body>${html}</body></html>`,
-      stats: { people: chart.people, generations: chart.rows, width: Math.round(page[0]), height: Math.round(page[1]), whole: [Math.round(W), Math.round(H)], textPt: Math.round(chart.pt * scale * 10) / 10, sheets, crossings: chart.crossings },
+      stats: { people: chart.people, generations: chart.rows, width: Math.round(page[0]), height: Math.round(page[1]), whole: [Math.round(W), Math.round(H)], textPt: Math.round(chart.pt * scale * 10) / 10, sheets, crossings: chart.crossings, loops },
     };
   }
   return { build, peopleIn };
