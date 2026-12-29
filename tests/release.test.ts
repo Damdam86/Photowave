@@ -46,7 +46,7 @@ describe("installeur : configuration", () => {
   it("dependencies = uniquement ce que le processus principal charge à l'exécution (le reste est dans l'interface empaquetée par Vite)", () => {
     const req = createRequire(import.meta.url);
     const main = ["electron.cjs", "preload.cjs", "updater.cjs", "db.cjs", "genealogy.cjs", "migrations.cjs", "hashing.cjs", "sidecarSync.cjs", "xmp.cjs", "gedcomImport.cjs",
-      "fsSafe.cjs", "fuzzyDate.cjs", "thumbnailCache.cjs", ...fs.readdirSync(path.join(root, "faces")).map((f) => `faces/${f}`).filter((f) => f.endsWith(".cjs")),
+      "fsSafe.cjs", "fuzzyDate.cjs", "imageFiles.cjs", "imageWorker.cjs", "thumbnailCache.cjs", ...fs.readdirSync(path.join(root, "faces")).map((f) => `faces/${f}`).filter((f) => f.endsWith(".cjs")),
       ...fs.readdirSync(path.join(root, "geneart")).map((f) => `geneart/${f}`).filter((f) => f.endsWith(".cjs"))];
     const builtins = new Set(req("module").builtinModules);
     const used = new Set<string>();

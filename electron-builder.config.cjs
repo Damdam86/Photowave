@@ -8,11 +8,13 @@ const APP_FILES = [
   'package.json',
   'dist/**/*',
   'electron.cjs', 'preload.cjs', 'i18n.cjs', 'locales/en.json', 'updater.cjs', 'db.cjs', 'fsSafe.cjs', 'fuzzyDate.cjs', 'migrations.cjs', 'hashing.cjs',
-  'sidecarSync.cjs', 'xmp.cjs', 'photoRename.cjs', 'acts.cjs', 'gedcomImport.cjs', 'gedcomMedia.cjs', 'genealogy.cjs', 'genealogyTools.cjs', 'genealogySources.cjs', 'genealogyExtras.cjs', 'genealogyAdvanced.cjs', 'genealogyDocuments.cjs', 'history.cjs', 'autoBackup.cjs', 'docx.cjs', 'geocode.cjs', 'book.cjs', 'bookLayout.cjs', 'bookPhotos.cjs', 'lifeBook.cjs', 'treeLayout.cjs', 'treeChart.cjs', 'familyReports.cjs', 'generationsBook.cjs', 'albumBook.cjs', 'gazetteer.cjs', 'data/communes.json.gz', 'reports.cjs', 'searchLinks.cjs', 'orientation.cjs', 'photoEdit.cjs', 'photoCopy.cjs', 'calendars.cjs', 'thumbnailCache.cjs',
+  'sidecarSync.cjs', 'xmp.cjs', 'photoRename.cjs', 'acts.cjs', 'gedcomImport.cjs', 'gedcomMedia.cjs', 'genealogy.cjs', 'genealogyTools.cjs', 'genealogySources.cjs', 'genealogyExtras.cjs', 'genealogyAdvanced.cjs', 'genealogyDocuments.cjs', 'history.cjs', 'autoBackup.cjs', 'docx.cjs', 'geocode.cjs', 'book.cjs', 'bookLayout.cjs', 'bookPhotos.cjs', 'lifeBook.cjs', 'treeLayout.cjs', 'treeChart.cjs', 'familyReports.cjs', 'generationsBook.cjs', 'albumBook.cjs', 'gazetteer.cjs', 'data/communes.json.gz', 'reports.cjs', 'searchLinks.cjs', 'orientation.cjs', 'photoEdit.cjs', 'imageFiles.cjs', 'imageWorker.cjs', 'photoCopy.cjs', 'calendars.cjs', 'thumbnailCache.cjs',
   'faces/*.cjs', 'geneart/*.cjs', 'ai/*.cjs',
   'node_modules/**/*',
   // Sources de SQLite (10 Mo) : seul le binaire compilé sert à l'exécution.
   '!node_modules/better-sqlite3/deps/**', '!node_modules/better-sqlite3/src/**',
+  // Décodeur HEIC : une seule des versions fournies sert.
+  '!node_modules/libheif-js/libheif/**', '!node_modules/libheif-js/libheif-wasm/*.{mjs,d.ts,wasm}', '!node_modules/libheif-js/libheif-wasm/libheif.js',
 ];
 
 // ONNX Runtime embarque les binaires des trois systèmes (~210 Mo) : chaque installeur ne garde que le sien.

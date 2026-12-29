@@ -21,6 +21,7 @@ const { createGenerationsBook } = require('./generationsBook.cjs');
 const { createAlbumBook } = require('./albumBook.cjs');
 const { createLifeBook } = require('./lifeBook.cjs');
 const { createFamilyReports } = require('./familyReports.cjs');
+const { createImageFiles, exifBlock } = require('./imageFiles.cjs');
 const { createTreeChart, PAPER } = require('./treeChart.cjs');
 const { searchLinks, isAllowedSearchUrl } = require('./searchLinks.cjs');
 const fm = require('./faces/faceMath.cjs');
@@ -89,7 +90,7 @@ function createWindow() {
   });
 
   mainWindow.once('ready-to-show', () => mainWindow.show());
-  mainWindow.on('closed', () => { mainWindow = null; });
+  mainWindow.on('closed', () => { mainWindow = null; closePageDecoder(); });
 }
 
 // ─── Folder scanning ──────────────────────────────────────────────────────────
@@ -119,20 +120,50 @@ function walkDir(dir, exts, state = { complete: true, rootError: null }, isRoot 
   return results;
 }
 
-/** Orientation EXIF (1 à 8) ; 1 si absente. */
+/** WebP, GIF, BMP, AVIF : lus par Chromium dans une fenêtre cachée, sans réseau ni page. Fermée dès qu'elle ne sert plus. */
+let pageDecoder = null, pageIdle = null;
+const closePageDecoder = () => { clearTimeout(pageIdle); if (pageDecoder && !pageDecoder.isDestroyed()) pageDecoder.destroy(); pageDecoder = null; };
+async function decodeInPage(buffer) {
+  clearTimeout(pageIdle);
+  if (!pageDecoder || pageDecoder.isDestroyed()) {
+    const w = new BrowserWindow({ show: false, webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false } });
+    w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    pageDecoder = w;
+    await w.loadURL('about:blank');
+  }
+  const w = pageDecoder;
+  let timer;
+  try {
+    const b64 = await Promise.race([w.webContents.executeJavaScript(`(async () => {
+      const raw = atob('${buffer.toString('base64')}'), bytes = Uint8Array.from(raw, (c) => c.charCodeAt(0));
+      const img = await createImageBitmap(new Blob([bytes])), c = new OffscreenCanvas(img.width, img.height), g = c.getContext('2d');
+      g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0);
+      const out = new Uint8Array(await (await c.convertToBlob({ type: 'image/jpeg', quality: 0.93 })).arrayBuffer());
+      let s = ''; for (let i = 0; i < out.length; i += 32768) s += String.fromCharCode.apply(null, out.subarray(i, i + 32768));
+      return btoa(s);
+    })()`), new Promise((_, no) => { timer = setTimeout(() => no(new Error('timeout')), 60000); })]);
+    return Buffer.from(b64, 'base64');
+  } catch (err) { closePageDecoder(); throw err; }
+  finally { clearTimeout(timer); pageIdle = setTimeout(closePageDecoder, 5000); }
+}
+/** Toute photo passe par ici : JPEG et PNG tels quels, les autres formats par leur copie convertie (voir imageFiles.cjs). */
+const images = createImageFiles({ dir: path.join(app.getPath('userData'), 'photos-converties'), nativeImage, decodePage: decodeInPage });
+
+/** Orientation EXIF (1 à 8) ; 1 si absente, ou si la photo a été convertie (elle est alors déjà à l'endroit). */
 async function readOrientation(filePath) {
+  if (images.isConverted(filePath)) return 1;
   try { const { default: exifr } = await import('exifr'); return (await exifr.orientation(filePath)) || 1; }
   catch (_) { return 1; }
 }
 
 /**
- * Image redimensionnée À L'ENDROIT : nativeImage ignore l'orientation EXIF, donc une photo de téléphone en mode portrait
+ * Image redimensionnée À L'ENDROIT (faire « await images.prepare(filePath) » avant, pour les formats à convertir) : nativeImage ignore l'orientation EXIF, donc une photo de téléphone en mode portrait
  * s'afficherait couchée. On redimensionne puis on redresse.
  * @returns { jpeg, width, height } (dimensions telles qu'on voit la photo) ou null
  */
 function orientedJpeg(filePath, orientation, maxDim, quality) {
   try {
-    const img = nativeImage.createFromPath(filePath);
+    const img = images.open(filePath);
     if (img.isEmpty()) return null;
     const { width, height } = img.getSize();
     const swap = orientation >= 5;
@@ -174,13 +205,25 @@ async function fixOrientations() {
   finally { fixingOrientation = false; }
 }
 
+/** Photos entrées avant que ce format soit lisible (HEIC, TIFF, WebP…) : miniature, dimensions et recherche de visages refaites en arrière-plan. */
+async function repairMissingThumbs() {
+  if (!db) return;
+  try {
+    for (const f of db.withoutThumbnail()) {
+      if (!db || !images.isConverted(f.path) || !(await images.prepare(f.path))) continue;
+      const t = orientedJpeg(f.path, 1, 400, 75);
+      if (t) db.photoReadable(f.id, t);
+      await new Promise((r) => setImmediate(r));
+    }
+  } catch (err) { console.error('Miniatures :', err.message); }
+}
+
 async function extractExif(filePath) {
   try {
     const { default: exifr } = await import('exifr');
-    const data = await exifr.parse(filePath, {
-      gps: true,
-      pick: ['DateTimeOriginal','CreateDate','Make','Model','LensModel','GPSLatitude','GPSLongitude','GPSLatitudeRef','GPSLongitudeRef'],
-    }).catch(() => null);
+    const wanted = { gps: true, pick: ['DateTimeOriginal','CreateDate','Make','Model','LensModel','GPSLatitude','GPSLongitude','GPSLatitudeRef','GPSLongitudeRef'] };
+    let data = await exifr.parse(filePath, wanted).catch(() => null);
+    if (!data?.DateTimeOriginal && images.isConverted(filePath)) { const block = exifBlock(filePath); data = (block && await exifr.parse(block, wanted).catch(() => null)) || data; }
     if (!data) return {};
 
     let takenDate;
@@ -222,7 +265,8 @@ async function indexFile(albumId, filePath) {
 
   const pdf = ext === 'pdf';           // l'image d'un PDF est fabriquée à l'affichage (src/lib/pdf.ts)
   let width, height;
-  const img = pdf ? null : nativeImage.createFromPath(filePath);
+  if (!pdf) await images.prepare(filePath);
+  const img = pdf ? null : images.open(filePath);
   const orientation = pdf ? 1 : await readOrientation(filePath);
   if (img && !img.isEmpty()) {
     const size = img.getSize();
@@ -403,6 +447,7 @@ ipcMain.handle('files:rotate', async (event, { fileIds, turns }) => {
     for (const id of fileIds) {
       const f = db.getFileById(Number(id));
       if (!f) continue;
+      await images.prepare(f.path);
       const o = rotateOrientation(f.orientation || await readOrientation(f.path), n);
       const t = orientedJpeg(f.path, o, 400, 75);
       if (!t) continue;
@@ -420,7 +465,8 @@ async function openForRetouch(id, maxDim) {
   const f = db.sqlite.prepare('SELECT id, album_id, path, orientation, file_type FROM afiles WHERE id = ?').get(Number(id));
   if (!f || f.file_type === 'pdf') throw new Error(tr("Photo introuvable"));
   const o = f.orientation || await readOrientation(f.path);
-  let img = nativeImage.createFromPath(f.path);
+  await images.prepare(f.path);
+  let img = images.open(f.path);
   if (img.isEmpty()) throw new Error(tr("Ce format de photo ne peut pas être retouché ici."));
   const { width, height } = img.getSize(), k = maxDim / Math.max(width, height);
   if (k < 1) img = img.resize({ width: Math.max(1, Math.round(width * k)), height: Math.max(1, Math.round(height * k)), quality: 'best' });
@@ -466,6 +512,7 @@ ipcMain.handle('files:get-preview', async (event, fileId) => {
   if (!db) return null;
   const f = db.getFileById(Number(fileId));
   if (!f) return null;
+  await images.prepare(f.path);
   const t = orientedJpeg(f.path, f.orientation || await readOrientation(f.path), 2400, 85);
   return t ? t.jpeg.toString('base64') : null;
 });
@@ -647,8 +694,9 @@ ipcMain.handle('select-files-for-import', async () => {
 
 const safe = (fn, empty) => (e, ...args) => {
   if (!db) return empty;
-  try { return fn(...args); }
-  catch (err) { console.error('IPC error:', err.message); return { success: false, error: err.message }; }
+  const fail = (err) => { console.error('IPC error:', err.message); return { success: false, error: err.message }; };
+  try { const r = fn(...args); return r instanceof Promise ? r.catch(fail) : r; }
+  catch (err) { return fail(err); }
 };
 const isId = (v) => typeof v === 'string' && v.length > 0 && v.length <= 64;
 const needId = (v) => { if (!isId(v)) throw new Error(tr("Identifiant invalide")); return v; };
@@ -844,13 +892,14 @@ const bookPortrait = (personId) => {
   const r = db.sqlite.prepare("SELECT thumb FROM faces WHERE person_id = ? AND status = 'confirmed' AND thumb IS NOT NULL ORDER BY quality DESC, score DESC LIMIT 1").get(personId);
   return r && r.thumb ? `data:image/jpeg;base64,${Buffer.from(r.thumb).toString('base64')}` : null;
 };
-const bookPhotos = (personId, n) => {
+const bookPhotos = (toPrepare) => (personId, n) => {
   const rows = db.sqlite.prepare(`SELECT f.path, COALESCE(f.orientation, 1) AS o FROM media_people mp JOIN afiles f ON f.id = mp.file_id
                                   WHERE mp.person_id = ? AND mp.status = 'confirmed' AND f.id NOT IN (SELECT file_id FROM acts) ORDER BY (f.date_source IN ('exif', 'user')) DESC, f.taken_date LIMIT 12`).all(personId);
   const out = [];
   for (const r of rows) {
     if (out.length >= n) break;
     if (!fs.existsSync(r.path)) continue;
+    if (toPrepare && images.isConverted(r.path) && !images.resolve(r.path)) toPrepare.add(r.path);
     const j = orientedJpeg(r.path, r.o, 800, 78);
     if (j) out.push(`data:image/jpeg;base64,${j.jpeg.toString('base64')}`);
   }
@@ -860,9 +909,11 @@ ipcMain.handle('book:generate', async (e, input) => {                // version 
   if (!db) return NO_DB;
   try {
     const o = obj(input);
-    const book = createBook(db.gen, db.sqlite, createReports(db.gen, db.sqlite), { portraitOf: bookPortrait, photosOf: bookPhotos }).buildBook(needId(o.personId), {
+    const toPrepare = new Set(), make = () => createBook(db.gen, db.sqlite, createReports(db.gen, db.sqlite), { portraitOf: bookPortrait, photosOf: bookPhotos(toPrepare) }).buildBook(needId(o.personId), {
       ...generationsInput(o), title: String(o.title ?? '').slice(0, 120), author: String(o.author ?? '').slice(0, 120), photos: o.photos !== false,
     });
+    let book = make();
+    if (toPrepare.size) { for (const p of toPrepare) await images.prepare(p); book = make(); }        // photos d'iPhone, scans… : converties, puis le livre est refait avec elles
     const target = await askBookPath(book.title, 'docx');
     if (!target) return { success: false, error: 'Annulé' };
     const data = require('./docx.cjs').renderBookDocx(book);
@@ -885,6 +936,7 @@ const bookImage = async (fileId, px) => {
   await new Promise((r) => setImmediate(r));                         // l'application reste utilisable pendant la création
   const f = db.sqlite.prepare("SELECT f.path, f.file_type, COALESCE(f.orientation, 1) AS o, t.thumb_data FROM afiles f LEFT JOIN athumbs t ON t.file_id = f.id WHERE f.id = ?").get(fileId);
   if (!f) return null;
+  if (f.file_type !== 'pdf') await images.prepare(f.path);
   const jpeg = f.file_type === 'pdf' ? f.thumb_data : fs.existsSync(f.path) ? orientedJpeg(f.path, f.o, px, 86)?.jpeg : null;
   if (!jpeg) return null;
   const { width: w, height: h } = nativeImage.createFromBuffer(Buffer.from(jpeg)).getSize();
@@ -897,6 +949,7 @@ const bookFace = async (personId, sharp = true) => {
     const rows = db.sqlite.prepare(`SELECT f.id, f.path, COALESCE(f.orientation, 1) AS o, x.x, x.y, x.w, x.h FROM faces x JOIN afiles f ON f.id = x.file_id
       WHERE x.person_id = ? AND x.status = 'confirmed' ORDER BY (x.quality >= 0.4) DESC, x.h * COALESCE(f.height, 1000) DESC LIMIT 3`).all(personId);
     for (const r of rows) {
+      await images.prepare(r.path);
       const j = fs.existsSync(r.path) ? orientedJpeg(r.path, r.o, 3600, 92) : null;
       if (!j) continue;
       const img = nativeImage.createFromBuffer(j.jpeg), { width: W, height: H } = img.getSize();
@@ -1050,14 +1103,14 @@ function getFaceEngine() {
 const FACE_MAX_SIDE = 2560;
 /** Charge une photo à la taille d'analyse, dans le bon sens (orientation EXIF appliquée). */
 async function loadImageForFaces(file) {
-  const img = nativeImage.createFromPath(file.path);
+  await images.prepare(file.path);
+  const img = images.open(file.path);
   if (img.isEmpty()) return null;
   const { width, height } = img.getSize();
   const k = Math.min(1, FACE_MAX_SIDE / Math.max(width, height));
   const small = k < 1 ? img.resize({ width: Math.max(1, Math.round(width * k)), height: Math.max(1, Math.round(height * k)), quality: 'good' }) : img;
   const size = small.getSize();
-  let orientation = 1;
-  try { const { default: exifr } = await import('exifr'); orientation = (await exifr.orientation(file.path)) || 1; } catch (_) { /* pas d'EXIF */ }
+  const orientation = await readOrientation(file.path);
   return fm.applyOrientation({ data: small.toBitmap(), width: size.width, height: size.height, order: 'BGRA' }, orientation);
 }
 
@@ -1232,14 +1285,14 @@ function geneartApi() {
 
 /** Portrait carré 512 px d'un visage confirmé, découpé dans la photo d'origine (orientation EXIF appliquée). */
 async function makePortraitJpeg(face) {
-  const img = nativeImage.createFromPath(face.path);
+  await images.prepare(face.path);
+  const img = images.open(face.path);
   if (img.isEmpty()) throw new Error(tr("Photo illisible"));
   const { width, height } = img.getSize();
   const k = Math.min(1, 6000 / Math.max(width, height));
   const base = k < 1 ? img.resize({ width: Math.round(width * k), height: Math.round(height * k), quality: 'best' }) : img;
   const size = base.getSize();
-  let orientation = 1;
-  try { const { default: exifr } = await import('exifr'); orientation = (await exifr.orientation(face.path)) || 1; } catch (_) { /* pas d'EXIF */ }
+  const orientation = await readOrientation(face.path);
   const oriented = fm.applyOrientation({ data: base.toBitmap(), width: size.width, height: size.height, order: 'BGRA' }, orientation);
   const box = { x: face.x * oriented.width, y: face.y * oriented.height, w: face.w * oriented.width, h: face.h * oriented.height };
   const bytes = nativeImage.createFromBitmap(fm.cropSquareBgra(oriented, box, 512, 1.7), { width: 512, height: 512 }).toJPEG(88);
@@ -1567,10 +1620,10 @@ ipcMain.handle('ai:test', async () => {
   } catch (err) { return { success: false, error: err.message, code: err.code }; }
 });
 /** Image d'un document joint, en JPEG à l'endroit et ≤ 2000 px : c'est CETTE image qui est envoyée, et affichée à côté du résultat. */
-function aiImageOf(filePath) {
-  const ext = path.extname(filePath).slice(1).toLowerCase();
-  if (!['jpg', 'jpeg', 'png'].includes(ext)) throw new Error(tr("Seules les images JPG et PNG peuvent être lues (pas les PDF pour le moment)."));
-  const img = nativeImage.createFromPath(filePath);
+async function aiImageOf(filePath) {
+  if (path.extname(filePath).toLowerCase() === '.pdf') throw new Error(tr("Seules les images peuvent être lues (pas les PDF pour le moment)."));
+  await images.prepare(filePath);
+  const img = images.open(filePath);
   if (img.isEmpty()) throw new Error(tr("Image illisible"));
   const { width, height } = img.getSize();
   const k = Math.min(1, 2000 / Math.max(width, height));
@@ -1585,7 +1638,7 @@ ipcMain.handle('ai:read-act', async (e, input) => {
     if (!cfg.provider) throw new Error(tr("Choisissez d'abord un fournisseur d'IA dans les Préférences."));
     // Rien ne part sans accord : soit l'utilisateur vient de confirmer cet envoi, soit il a choisi de ne plus être interrogé pour ce fournisseur.
     if (i.confirmed !== true && db.gen.meta.get(`ai_consent_${cfg.provider}`) !== '1') return { success: false, code: 'consent_required', error: tr("Confirmation requise avant tout envoi.") };
-    const image = aiImageOf(db.gen.openablePath(needId(i.documentId)));
+    const image = await aiImageOf(db.gen.openablePath(needId(i.documentId)));
     const r = await aiActReader.readAct(aiClient, image);
     return { success: true, result: r.result, draft: aiActReader.toActDraft(r.result), usage: r.usage, truncated: r.truncated, image: `data:${image.mime};base64,${image.data}`, provider: cfg.provider, model: cfg.model || aiProviders.PROVIDERS[cfg.provider].defaultModel };
   } catch (err) { return { success: false, error: err.message, code: err.code }; }
@@ -1652,7 +1705,7 @@ ipcMain.handle('documents:preview', async (e, id) => {
   if (!db) return NO_DB;
   try {
     const p = db.gen.openablePath(needId(id));
-    const t = path.extname(p).toLowerCase() === '.pdf' ? null : orientedJpeg(p, await readOrientation(p), 2400, 85);
+    const t = path.extname(p).toLowerCase() === '.pdf' || !(await images.prepare(p)) ? null : orientedJpeg(p, await readOrientation(p), 2400, 85);
     return { success: !!t, jpeg: t ? t.jpeg.toString('base64') : null };
   } catch (err) { return { success: false, error: err.message }; }
 });
@@ -1690,9 +1743,10 @@ ipcMain.handle('documents:open', async (e, id) => {
     return err ? { success: false, error: err } : { success: true };
   } catch (err) { return { success: false, error: err.message }; }
 });
-ipcMain.handle('documents:thumb', safe((id) => {
+ipcMain.handle('documents:thumb', safe(async (id) => {
   const p = db.gen.openablePath(needId(id));
-  const img = nativeImage.createFromPath(p);
+  if (path.extname(p).toLowerCase() !== '.pdf') await images.prepare(p);
+  const img = images.open(p);
   if (img.isEmpty()) return { success: false };
   const { width, height } = img.getSize();
   const k = Math.min(1, 160 / Math.max(width, height));
@@ -1790,7 +1844,7 @@ app.whenReady().then(() => {
   try { autoBackupService().start(); } catch (err) { console.warn('Sauvegarde automatique non démarrée :', err.message); }
   // Empreintes manquantes (bibliothèque existante) : un peu après le démarrage, sans gêner l'affichage.
   setTimeout(() => startHashing(mainWindow && mainWindow.webContents), 5000);
-  setTimeout(() => fixOrientations(), 3000);
+  setTimeout(() => fixOrientations().then(repairMissingThumbs), 3000);
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();

@@ -1694,7 +1694,7 @@
  "Fournisseur inconnu": "Unknown provider",
  "Nom de modèle invalide": "Invalid model name",
  "Cette clé semble invalide (12 à 400 caractères, sans espace).": "This key looks invalid (12 to 400 characters, no spaces).",
- "Seules les images JPG et PNG peuvent être lues (pas les PDF pour le moment).": "Only JPG and PNG images can be read (no PDF for now).",
+ "Seules les images peuvent être lues (pas les PDF pour le moment).": "Only images can be read (not PDFs for now).",
  "Choisissez d'abord un fournisseur d'IA dans les Préférences.": "First choose an AI provider in Preferences.",
  "Confirmation requise avant tout envoi.": "Confirmation required before anything is sent.",
  "Type de cible inconnu": "Unknown target type",

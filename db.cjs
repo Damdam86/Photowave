@@ -375,6 +375,12 @@ function homeTodo({ today = new Date() } = {}) {
 
 // Orientation EXIF : les téléphones enregistrent les photos « couchées » avec une indication de rotation.
 const pendingOrientation = (limit = 25) => db.prepare('SELECT id, path FROM afiles WHERE orientation IS NULL ORDER BY id LIMIT ?').all(limit);
+/** Images de la bibliothèque sans miniature : leur format n'était pas lisible quand elles sont entrées. */
+const withoutThumbnail = () => db.prepare("SELECT f.id, f.path FROM afiles f LEFT JOIN athumbs t ON t.file_id = f.id WHERE t.file_id IS NULL AND COALESCE(f.file_type, '') <> 'pdf' ORDER BY f.id DESC").all();
+function photoReadable(id, { jpeg, width, height }) {
+  storeThumbnail(id, jpeg);
+  db.prepare('UPDATE afiles SET orientation = 1, width = ?, height = ?, faces_scanned = NULL WHERE id = ?').run(width, height, id);
+}
 const orientationPending = () => db.prepare('SELECT COUNT(*) AS n FROM afiles WHERE orientation IS NULL').get().n;
 /** Enregistre l'orientation et, si elle tourne l'image, les dimensions telles qu'on la voit. */
 function setOrientation(fileId, orientation, width, height) {
@@ -737,7 +743,7 @@ catch (err) { console.warn('Rattachement des dossiers imbriqués ignoré :', err
 module.exports = {
   listAlbums, looseAlbum: () => addAlbum(LOOSE, 'Documents'), addAlbum, updateAlbumStats, removeAlbum, albumOfPath, rehomeNestedAlbums,
   countFilesMatching, homeTodo, filterFacets, listValbums, createValb, setTakenDate, normalizeRule, ruleToFilter, renameValb, deleteValb, addFilesToValb, removeFilesFromValb, listValbFiles,
-  upsertFile, listFiles, getFileByPath, pendingOrientation, orientationPending, setOrientation, getFileById, removeDeletedFiles, updateMetadata, bulkUpdateMetadata,
+  upsertFile, listFiles, getFileByPath, pendingOrientation, withoutThumbnail, photoReadable, orientationPending, setOrientation, getFileById, removeDeletedFiles, updateMetadata, bulkUpdateMetadata,
   getFilesByIds, updateFilePath,
   getThumbnail, storeThumbnail, dropThumbnail, hasThumbnail,
   listPersons, addPerson, renamePerson, deletePerson, updatePersonGender, renamePersonById, deletePersonById,
