@@ -7,6 +7,8 @@
 //   parseDate("entre 1940 et 1945")  -> { kind:'between', from:19400101, to:19451231 }
 //   parseDate("avant 1900")          -> { kind:'before',  from:null,     to:18991231 }
 //   parseDate("été 1987")            -> { kind:'season',  from:19870601, to:19870831 }
+//   parseDate("1850 ?"), ("± 1850")  -> comme « vers 1850 »
+//   parseDate("1850 ou 1851")        -> comme « entre 1850 et 1851 »
 //   parseDate("n'importe quoi")      -> { kind:'text',    from:null,     to:null }
 
 const { tr, getLang } = require('./i18n.cjs');
@@ -191,8 +193,29 @@ function parseDate(input) {
   try { return parseDateInner(text, s, empty); } finally { calendarHint = null; }
 }
 
+/** « 12 ou 13 mai 1850 », « mai ou juin 1850 », « 1850 ou 51 » : ce qui manque d'un côté est repris de l'autre. */
+function completePair(a, b) {
+  let m;
+  if (/^(\d{1,2}|1er)$/.test(a) && (m = b.match(/^\d{1,2} (\D.+)$/))) return [`${a} ${m[1]}`, b];
+  if (/^\d{4}$/.test(a) && /^\d{2}$/.test(b)) return [a, a.slice(0, 2) + b];
+  if ((m = b.match(/ (\d{4})$/)) && !/\d{3,4}$/.test(a)) return [`${a} ${m[1]}`, b];
+  return [a, b];
+}
+
 function parseDateInner(text, s, empty) {
   let m;
+
+  // Doute écrit à la main : « 1850 ? », « 1850 (?) », « ? 1850 ». Une date précise devient approximative, le reste garde son sens.
+  if (s.includes('?')) {
+    const bare = s.replace(/\(\s*\?+\s*\)|\?+/g, ' ').replace(/\s+/g, ' ').trim();
+    const p = bare && /^\(?\?|\?\)?$/.test(s) ? parseDateInner(text, bare, empty) : empty;
+    return p.parts && ['exact', 'month', 'year', 'season'].includes(p.kind) ? { ...p, kind: 'about' } : p;
+  }
+  // Hésitation entre deux dates : « 1850 ou 1851 »
+  if ((m = s.match(/^(.+?) (?:ou|or) (.+)$/))) {
+    const [x, y] = completePair(m[1].replace(/^le /, ''), m[2].replace(/^le /, '')), a = parseSingle(x), b = parseSingle(y);
+    return a && b ? withCalendar({ text, kind: 'between', from: Math.min(a.from, b.from), to: Math.max(a.to, b.to), parts: a.from <= b.from ? [a, b] : [b, a] }) : empty;
+  }
 
   // Intervalle : "entre X et Y" / "BET X AND Y" / "de X à Y"
   if ((m = s.match(/^(?:entre|between|bet|de|from) (.+?) (?:et|and|a|to) (.+)$/))) {
@@ -210,7 +233,7 @@ function parseDateInner(text, s, empty) {
     return a ? withCalendar({ text, kind: 'after', from: dayAfter(a.to), to: null, parts: [a] }) : empty;
   }
   // Approximatif
-  if ((m = s.match(/^(?:vers|environ|env\.?|circa|ca\.?|c\.|abt\.?|about|~) ?(.+)$/))) {
+  if ((m = s.match(/^(?:vers|environ|env\.?|circa|ca\.?|c\.|abt\.?|about|~|±|\+ ?\/? ?-) ?(.+)$/))) {
     const a = parseSingle(m[1]);
     return a ? withCalendar({ text, kind: 'about', from: a.from, to: a.to, parts: [a] }) : empty;
   }

@@ -56,6 +56,7 @@ function convertDate(raw) {
   if (!t) return null;
   t = t.replace(/@#DGREGORIAN@\s*/gi, '').replace(/^\((.*)\)$/, '$1').replace(/^(EST|CAL)\b\.?\s*/i, 'ABT ');
   const p = parseDate(t);
+  if (p.parts && /[?±]|\+\s*\/?\s*-|\bou\b/i.test(t)) return t;   // doute écrit à la main (« 1850 ? », « 1850 ou 1851 ») : compris, et gardé tel quel
   return p.parts ? toText(p) : String(raw).trim(); // non interprétable : texte d'origine conservé
 }
 
