@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { api } from '@/lib/api';
+import { PrivateToggle } from './Private';
 
 const invoke = (channel: string, ...args: unknown[]) => window.electronAPI!.invoke(channel, ...args);
 const ROLES = [tr("témoin"), tr("parrain"), tr("marraine"), tr("conjoint"), tr("père"), tr("mère"), tr("fils"), tr("fille"), tr("frère"), tr("sœur"), tr("déclarant"), tr("autre")];
@@ -70,7 +71,7 @@ export function EventPeople({ eventId, ownerId, count, onChanged }: { eventId: s
 
 // ─── Rubriques personnelles ──────────────────────────────────────────────────
 export function CustomFields({ personId }: { personId: string }) {
-  const [fields, setFields] = useState<{ id: string; label: string; value: string }[]>([]);
+  const [fields, setFields] = useState<{ id: string; label: string; value: string; private: number }[]>([]);
   const [label, setLabel] = useState('');
   const [value, setValue] = useState('');
   const load = useCallback(async () => { const r = await invoke('genealogy:custom-list', personId); setFields(r?.fields ?? []); }, [personId]);
@@ -87,7 +88,8 @@ export function CustomFields({ personId }: { personId: string }) {
         {fields.map((f) => (
           <li key={f.id} className="text-sm flex items-start justify-between gap-2">
             <span><span className="text-muted-foreground">{f.label}{NBSP}: </span>{f.value}</span>
-            <button type="button" className="text-muted-foreground hover:text-destructive shrink-0" aria-label={tr("Supprimer la rubrique {0}", f.label)} onClick={() => invoke('genealogy:custom-delete', f.id).then(load)}><Trash2 size={13} /></button>
+            <span className="flex gap-1.5 shrink-0 items-center"><PrivateToggle on={!!f.private} what={f.label} onChange={(v) => invoke('genealogy:custom-save', { personId, field: { id: f.id, label: f.label, value: f.value, private: v } }).then(load)} />
+            <button type="button" className="text-muted-foreground hover:text-destructive shrink-0" aria-label={tr("Supprimer la rubrique {0}", f.label)} onClick={() => invoke('genealogy:custom-delete', f.id).then(load)}><Trash2 size={13} /></button></span>
           </li>
         ))}
       </ul>

@@ -108,6 +108,7 @@ const migration = migrate(db, {
 if (migration.applied.length) console.log('🗄️ DB: migrations appliquées', JSON.stringify(migration.applied));
 
 const gen = createGenealogy(db);
+const publicDb = require('./publicDb.cjs').createPublicDb(db, gen);     // vue de la base sans ce qui est privé (documents, exports)
 const history = require('./history.cjs').install(db);   // historique + annulation (déclencheurs sur les tables de la généalogie)
 const sidecars = require('./sidecarSync.cjs')(db, gen);
 const { createActs, whereFor, NOT_ACT, LOOSE } = require('./acts.cjs');
@@ -754,6 +755,7 @@ module.exports = {
   renamer, // renommage des photos (aperçu, journal, annulation)
   hasher, // empreintes SHA-256 et doublons
   faces, // reconnaissance faciale locale (visages, regroupements, suggestions)
+  publicDb,
   sqlite: db, // poignée SQLite brute (modules qui exécutent leurs propres requêtes)
   history, gen, // couche généalogie (personnes UUID, relations, événements, liens photo, exports)
 };

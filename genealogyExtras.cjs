@@ -40,7 +40,7 @@ function createExtras(db, gen, { tx }) {
   /** Événements d'une personne : les siens, et ceux auxquels elle participe (avec son rôle). */
   function listEventsShared(personId) {
     return db.prepare(`
-      SELECT e.id, e.person_id, e.type AS event_type, e.date_text AS event_date, pl.name AS place_label, e.description,
+      SELECT e.id, e.person_id, e.type AS event_type, e.date_text AS event_date, pl.name AS place_label, e.description, e.private,
              CASE WHEN e.person_id = @p THEN NULL ELSE ep.role END AS role, op.name AS owner_name,
              (SELECT COUNT(*) FROM event_people x WHERE x.event_id = e.id) AS participants
       FROM events e
@@ -67,21 +67,21 @@ function createExtras(db, gen, { tx }) {
   }
 
   // ─── Rubriques personnelles ──────────────────────────────────────────────
-  const listCustomFields = (personId) => db.prepare('SELECT id, label, value FROM custom_fields WHERE person_id = ? ORDER BY position, rowid').all(personId);
-  function saveCustomField(personId, { id, label, value }) {
+  const listCustomFields = (personId) => db.prepare('SELECT id, label, value, private FROM custom_fields WHERE person_id = ? ORDER BY position, rowid').all(personId);
+  function saveCustomField(personId, { id, label, value, private: priv }) {
     must(gen.getPerson(personId), tr("Personne"));
     const l = clean(label), v = clean(value);
     if (!l || !v) throw new Error(tr("La rubrique et sa valeur sont obligatoires"));
     if (l.length > 60 || v.length > 500) throw new Error(tr("Texte trop long"));
     if (id) {
-      const r = db.prepare('UPDATE custom_fields SET label = ?, value = ? WHERE id = ? AND person_id = ?').run(l, v, id, personId);
+      const r = db.prepare('UPDATE custom_fields SET label = ?, value = ?, private = COALESCE(?, private) WHERE id = ? AND person_id = ?').run(l, v, priv == null ? null : priv ? 1 : 0, id, personId);
       if (!r.changes) throw new Error(tr("Rubrique introuvable"));
       return id;
     }
     const n = db.prepare('SELECT COUNT(*) AS n FROM custom_fields WHERE person_id = ?').get(personId).n;
     if (n >= 50) throw new Error(tr("50 rubriques au plus par personne"));
     const nid = uuid();
-    db.prepare('INSERT INTO custom_fields (id, person_id, label, value, position) VALUES (?,?,?,?,?)').run(nid, personId, l, v, n);
+    db.prepare('INSERT INTO custom_fields (id, person_id, label, value, position, private) VALUES (?,?,?,?,?,?)').run(nid, personId, l, v, n, priv ? 1 : 0);
     return nid;
   }
   const deleteCustomField = (id) => db.prepare('DELETE FROM custom_fields WHERE id = ?').run(id).changes > 0;

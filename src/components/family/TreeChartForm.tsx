@@ -1,6 +1,7 @@
 // Préparer un grand arbre à imprimer : forme, taille du papier, portraits. L'aperçu est le vrai dessin (initiales à la place des photos).
 
 import { LOCALE, tr } from "@/lib/i18n";
+import { useIncludePrivate } from "@/components/family/Private";
 import React, { useEffect, useMemo, useState } from 'react';
 import { Printer } from 'lucide-react';
 import { toast } from 'sonner';
@@ -19,12 +20,13 @@ export function TreeChartForm({ personId, options, onPerson }: { personId: strin
   const [paper, setPaper] = useState('free');
   const [photos, setPhotos] = useState(true);
   const [hideLiving, setHideLiving] = useState(false);
+  const [includePrivate, privateOption] = useIncludePrivate();
   const [title, setTitle] = useState('');
   const [preview, setPreview] = useState<Preview | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [zoom, setZoom] = useState(false);
-  const choices = { personId, type, generations: Number(generations), horizontal: horizontal && type !== 'fan', paper, photos, hideLiving, title };
+  const choices = { personId, type, generations: Number(generations), horizontal: horizontal && type !== 'fan', paper, photos, hideLiving, includePrivate, title };
   const key = JSON.stringify(choices);
 
   useEffect(() => {
@@ -81,6 +83,7 @@ export function TreeChartForm({ personId, options, onPerson }: { personId: strin
         {type !== 'fan' && <label className="flex items-center gap-2"><input type="checkbox" checked={horizontal} onChange={(e) => setHorizontal(e.target.checked)} />{tr("Arbre couché (plus compact quand la famille est grande)")}</label>}
         <label className="flex items-center gap-2"><input type="checkbox" checked={hideLiving} onChange={(e) => setHideLiving(e.target.checked)} />{tr("Masquer les personnes vivantes")}</label>
       </div>
+      {privateOption}
       {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
       {preview && s && (
         <>

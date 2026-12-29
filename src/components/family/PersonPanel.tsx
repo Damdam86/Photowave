@@ -21,6 +21,7 @@ import { SearchLinks } from './SearchLinks';
 import { ExtendedFamily } from './ExtendedFamily';
 import { LifeTimeline } from './LifeTimeline';
 import { yearOf } from '@/lib/fuzzyDate';
+import { PrivateToggle } from './Private';
 
 export type AddKind = 'father' | 'mother' | 'spouse' | 'child' | 'sibling';
 type Tab = 'identity' | 'photos' | 'life' | 'families' | 'relations';
@@ -47,6 +48,8 @@ interface PersonPanelProps {
   profession?: string;
   researchDone?: boolean;
   deadEnd?: boolean;
+  isPrivate?: boolean;
+  privateFields?: string[];
   sosaTafel?: number;
   /** Identifiant de la personne (pour sa frise de photos par âge). */
   personId?: string | null;
@@ -70,7 +73,7 @@ interface PersonPanelProps {
     birthDate?: string; deathDate?: string;
     birthPlace?: string; deathPlace?: string;
     notes?: string; isAlive?: boolean;
-    profession?: string; researchDone?: boolean; deadEnd?: boolean;
+    profession?: string; researchDone?: boolean; deadEnd?: boolean; private?: boolean; privateFields?: string[];
     birthLat?: number; birthLon?: number;
     deathLat?: number; deathLon?: number;
   }) => void;
@@ -81,7 +84,7 @@ export function PersonPanel(props: PersonPanelProps) {
     name, isRoot, generation, gender, photos, completeness,
     parents, children, siblings, spouse,
     birthDate, deathDate, birthYear, deathYear, birthPlace, deathPlace, notes, isAlive,
-    profession, researchDone, deadEnd, sosaTafel, lifeContent, familiesContent, onAddRelative, personId,
+    profession, researchDone, deadEnd, isPrivate, privateFields, sosaTafel, lifeContent, familiesContent, onAddRelative, personId,
     onPick, onOpenById, onChangeRelation, onViewPhotos, onSetRoot, onRename, onDelete, onUpdateGender, onUpdateDetails,
   } = props;
 
@@ -126,6 +129,10 @@ export function PersonPanel(props: PersonPanelProps) {
     setIsRenaming(false);
   };
 
+  /** Cadenas d'un champ ; inutile quand toute la fiche est privée. */
+  const lock = (field: string, what: string) => (isPrivate ? null : (
+    <PrivateToggle on={!!privateFields?.includes(field)} what={what} onChange={(v) => onUpdateDetails?.(name, { privateFields: v ? [...(privateFields ?? []), field] : (privateFields ?? []).filter((f) => f !== field) })} />
+  ));
   const saveDate = (field: 'birthDate' | 'deathDate', value: string) => {
     onUpdateDetails?.(name, { [field]: value || undefined });
   };
@@ -210,6 +217,7 @@ export function PersonPanel(props: PersonPanelProps) {
                       {deadEnd ? tr("Branche close") : tr("Branche ouverte")}
                     </Badge>
                   )}
+                  {onUpdateDetails && <PrivateToggle on={!!isPrivate} what={tr("toute la fiche")} onChange={(v) => onUpdateDetails(name, { private: v })} />}
                   <div className="flex gap-0.5 ml-auto">
                     {onRename && (
                       <Button variant="ghost" size="icon" className="h-7 w-7" title={tr("Renommer")} onClick={() => setIsRenaming(true)}>
@@ -293,6 +301,7 @@ export function PersonPanel(props: PersonPanelProps) {
           <div className="mb-3">
             <div className="flex items-center gap-1.5 mb-1.5">
               <span className="text-[11px] font-medium" style={{ color: 'hsl(var(--brand-accent))' }}>{tr("✦ Naissance")}</span>
+              {lock('birth', tr("Naissance"))}
             </div>
             <div className="flex gap-2">
               <Input
@@ -312,6 +321,7 @@ export function PersonPanel(props: PersonPanelProps) {
             <div className="flex items-center justify-between mb-1.5">
               <div className="flex items-center gap-1.5">
                 <span className="text-[11px] font-medium text-muted-foreground">{tr("† Décès")}</span>
+                {!isAlive && lock('death', tr("Décès"))}
               </div>
               <button
                 onClick={toggleLiving}
@@ -396,6 +406,7 @@ export function PersonPanel(props: PersonPanelProps) {
           <div className="flex items-center gap-2 mb-2">
             <Briefcase size={13} className="text-brand" />
             <span className="eyebrow">{tr("Profession")}</span>
+            {lock('profession', tr("Profession"))}
           </div>
           <Input
             value={professionValue}
@@ -414,6 +425,7 @@ export function PersonPanel(props: PersonPanelProps) {
           <div className="flex items-center gap-2 mb-2">
             <FileText size={13} className="text-brand" />
             <span className="eyebrow">{tr("Notes")}</span>
+            {lock('notes', tr("Notes"))}
           </div>
           <Textarea
             value={notesValue}

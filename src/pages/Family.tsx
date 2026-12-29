@@ -659,6 +659,8 @@ export default function Family() {
               profession={(currentPersonData as any).profession}
               researchDone={(currentPersonData as any).researchDone}
               deadEnd={(currentPersonData as any).deadEnd}
+              isPrivate={currentPersonData.private}
+              privateFields={currentPersonData.privateFields}
               sosaTafel={(currentPersonData as any).sosaTafel}
               onPick={(n) => navigateTo(n)}
               onOpenById={openPersonById}

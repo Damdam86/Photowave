@@ -23,7 +23,7 @@ type TreeModel = {
 const DETAIL_TO_COLUMN: Record<string, string> = {
   birthDate: 'birth_date', deathDate: 'death_date', birthPlace: 'birth_place', deathPlace: 'death_place',
   birthLat: 'birth_lat', birthLon: 'birth_lon', deathLat: 'death_lat', deathLon: 'death_lon',
-  notes: 'notes', isAlive: 'living', profession: 'profession', researchDone: 'research_done', deadEnd: 'dead_end',
+  notes: 'notes', isAlive: 'living', profession: 'profession', researchDone: 'research_done', deadEnd: 'dead_end', private: 'private', privateFields: 'private_fields',
 };
 
 export interface NavigationHistory {
@@ -219,6 +219,8 @@ export function useFamilyData() {
         if (saved.isAlive !== undefined) p.isAlive = saved.isAlive;
         if (saved.profession !== undefined) p.profession = saved.profession;
         if (saved.researchDone !== undefined) p.researchDone = saved.researchDone;
+        if (saved.private !== undefined) p.private = saved.private;
+        if (saved.privateFields !== undefined) p.privateFields = saved.privateFields;
         if (saved.birthLat !== undefined) p.birthLat = saved.birthLat;
         if (saved.birthLon !== undefined) p.birthLon = saved.birthLon;
         if (saved.deathLat !== undefined) p.deathLat = saved.deathLat;
@@ -345,7 +347,7 @@ export function useFamilyData() {
     birthDate?: string; deathDate?: string;
     birthPlace?: string; deathPlace?: string;
     notes?: string; isAlive?: boolean;
-    profession?: string; researchDone?: boolean; deadEnd?: boolean;
+    profession?: string; researchDone?: boolean; deadEnd?: boolean; private?: boolean; privateFields?: string[];
     birthLat?: number; birthLon?: number;
     deathLat?: number; deathLon?: number;
   }) => {

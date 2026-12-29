@@ -9,7 +9,7 @@ export interface GedcomPreviewData {
   fileName: string; version: string | null; generator: string | null; charset: string | null;
   individuals: number; families: number; sources: number; men: number; women: number; noSex: number;
   withBirth: number; withDeath: number; noName: number; events: number; dates: number; unreadableDates: number;
-  dateSamples: { raw: string; read: string | null }[]; placeSamples: string[]; placeLevels: number; mediaRefs: number; warnings: string[]; alreadyImported: boolean;
+  dateSamples: { raw: string; read: string | null }[]; placeSamples: string[]; placeLevels: number; mediaRefs: number; privates?: number; warnings: string[]; alreadyImported: boolean;
   media?: { total: number; found: number; online: number; missing: number; ambiguous: number; unsupported: number; samples: string[] };
 }
 const n = (v: number) => v.toLocaleString(LOCALE);
@@ -40,6 +40,7 @@ export function GedcomPreview({ preview, busy, onConfirm, onFindPhotos, onCancel
             <li>{tr("{0} homme{1}, {2} femme{3}{4}.", n(p.men), p.men > 1 ? 's' : '', n(p.women), p.women > 1 ? 's' : '', p.noSex ? tr(", {0} sans sexe indiqué", n(p.noSex)) : '')}</li>
             <li>{tr("{0} naissance{1} renseignée{2}, {3} décès.", n(p.withBirth), p.withBirth > 1 ? 's' : '', p.withBirth > 1 ? 's' : '', n(p.withDeath))}</li>
             {p.noName > 0 && <li>{tr("{0} personne{1} sans nom (elles seront nommées « Sans nom »).", n(p.noName), p.noName > 1 ? 's' : '')}</li>}
+            {!!p.privates && <li>{tr("{0} {0|information marquée|informations marquées} « privé » : {0|elle le restera|elles le resteront}, et n'{0|apparaîtra|apparaîtront} ni dans les livres, ni dans les rapports, ni dans les exports.", p.privates)}</li>}
           </ul>
           <div className="grid sm:grid-cols-2 gap-3">
             <div className="rounded-lg border border-border p-3">

@@ -453,6 +453,23 @@ function v12(db) {
   return {};
 }
 
+/** v13 : informations « privées » (jamais dans les documents destinés à d'autres), et dates écrites avec un doute relues : elles se trient enfin. */
+function v13(db) {
+  const add = (table, col, def) => { if (!columnsOf(db, table).has(col)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${def}`); };
+  for (const t of ['people', 'events', 'unions', 'custom_fields']) add(t, 'private', 'INTEGER NOT NULL DEFAULT 0');
+  add('people', 'private_fields', 'TEXT');                    // parmi birth, death, profession, notes, séparés par des virgules
+  let dates = 0;
+  for (const [table, text, from, to] of [['people', 'birth_date', 'birth_from', 'birth_to'], ['people', 'death_date', 'death_from', 'death_to'], ['events', 'date_text', 'date_from', 'date_to'],
+    ['unions', 'start_date', 'start_from', 'start_to'], ['unions', 'end_date', 'end_from', 'end_to']]) {
+    const up = db.prepare(`UPDATE ${table} SET ${from} = ?, ${to} = ? WHERE id = ?`);
+    for (const r of db.prepare(`SELECT id, ${text} AS t FROM ${table} WHERE ${text} IS NOT NULL AND ${from} IS NULL AND ${to} IS NULL`).all()) {
+      const d = parseDate(r.t);
+      if (d.from != null || d.to != null) { up.run(d.from, d.to, r.id); dates++; }
+    }
+  }
+  return { dates };
+}
+
 const MIGRATIONS = [
   { version: 2, name: 'modele-genealogique-unifie', up: v2 },
   { version: 3, name: 'empreintes-photos-et-imports', up: v3 },
@@ -465,6 +482,7 @@ const MIGRATIONS = [
   { version: 10, name: 'documents-joints', up: v10 },
   { version: 11, name: 'renommage-des-photos', up: v11 },
   { version: 12, name: 'photos-retouchees', up: v12 },
+  { version: 13, name: 'informations-privees', up: v13 },
 ];
 const LATEST = MIGRATIONS[MIGRATIONS.length - 1].version;
 

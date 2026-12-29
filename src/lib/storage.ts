@@ -53,6 +53,8 @@ export type FamilyPerson = {
   isAlive?: boolean;
   profession?: string;
   researchDone?: boolean;
+  private?: boolean;
+  privateFields?: string[];
   birthLat?: number;
   birthLon?: number;
   deathLat?: number;

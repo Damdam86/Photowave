@@ -12,10 +12,11 @@ import { Citations } from './Citations';
 import { CustomFields, EventPeople, PersonResearch } from './GenealogistTools';
 import { Documents } from './Documents';
 import { PlaceInput } from './PlaceInput';
+import { PrivateToggle } from './Private';
 
 type NameRow = { id: string; kind: string; given: string | null; surname: string | null };
-type EventRow = { id: string; person_id: string; event_type: string; event_date: string | null; place_label: string | null; description: string | null; role: string | null; owner_name: string; participants: number };
-type UnionRow = { id: string; kind: string; start_date: string | null; end_date: string | null; place: string | null; partner_name: string };
+type EventRow = { id: string; person_id: string; event_type: string; event_date: string | null; place_label: string | null; description: string | null; private: number; role: string | null; owner_name: string; participants: number };
+type UnionRow = { id: string; kind: string; start_date: string | null; end_date: string | null; place: string | null; private: number; partner_name: string };
 
 const NAME_KINDS = [tr("naissance"), tr("mariage"), 'alias', tr("surnom"), tr("religieux")];
 const EVENT_TYPES = ['baptism', 'marriage', 'residence', 'occupation', 'military', 'migration', 'education', 'burial', 'other'];
@@ -153,6 +154,7 @@ export function PersonRecords({ personId, personName }: { personId: string; pers
                   <button className="text-muted-foreground hover:text-destructive" title={tr("Me retirer de cet événement")} aria-label={tr("Retirer cette personne de l'événement")}
                           onClick={() => run('genealogy:event-person-remove', { eventId: e.id, personId })}><X size={13} /></button>
                 ) : (<>
+                <PrivateToggle on={!!e.private} what={labelOf(e.event_type)} onChange={(v) => run('genealogy:event-save', { id: e.id, patch: { private: v } })} />
                 <button className="text-muted-foreground hover:text-foreground" title={tr("Modifier")}
                         onClick={() => setEv({ id: e.id, event_type: e.event_type, event_date: e.event_date ?? '', place_label: e.place_label ?? '', description: e.description ?? '' })}><Pencil size={13} /></button>
                 <button className="text-muted-foreground hover:text-destructive" title={tr("Supprimer")}
@@ -207,7 +209,10 @@ export function PersonRecords({ personId, personName }: { personId: string; pers
                 <span className="text-muted-foreground"> · {UNION_KINDS[u.kind] ?? u.kind}
                   {u.start_date && ` · ${u.start_date}`}{u.end_date && ` → ${u.end_date}`}{u.place && ` · ${u.place}`}</span>
               </div>
-              <button className="text-muted-foreground hover:text-foreground" title={tr("Modifier")} onClick={() => setEditUnion(u)}><Pencil size={13} /></button>
+              <div className="flex gap-1.5 shrink-0 items-center">
+                <PrivateToggle on={!!u.private} what={tr("union avec {0}", u.partner_name)} onChange={(v) => run('genealogy:union-update', { id: u.id, patch: { private: v } })} />
+                <button className="text-muted-foreground hover:text-foreground" title={tr("Modifier")} onClick={() => setEditUnion(u)}><Pencil size={13} /></button>
+              </div>
             </li>
           )))}
         </ul>

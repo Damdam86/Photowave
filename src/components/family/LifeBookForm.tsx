@@ -1,6 +1,7 @@
 // Préparer le livre « Une vie » : photo de couverture, photos à garder, moments de la frise, titres des chapitres.
 
 import { tr } from "@/lib/i18n";
+import { useIncludePrivate } from "@/components/family/Private";
 import React, { useEffect, useState } from 'react';
 import { BookOpen } from 'lucide-react';
 import { toast } from 'sonner';
@@ -23,6 +24,7 @@ export function LifeBookForm({ personId, options, onPerson }: { personId: string
   const [title, setTitle] = useState('');
   const [author, setAuthor] = useState('');
   const [hideLiving, setHideLiving] = useState(false);
+  const [includePrivate, privateOption] = useIncludePrivate();
   const [busy, setBusy] = useState(false);
   const [info, setInfo] = useState('');
 
@@ -31,7 +33,7 @@ export function LifeBookForm({ personId, options, onPerson }: { personId: string
     if (!personId) return;
     let off = false;
     setPlan(null); setError(''); setInfo('');
-    invoke('book:life-prepare', { personId, hideLiving }).then((r) => {
+    invoke('book:life-prepare', { personId, hideLiving, includePrivate }).then((r) => {
       if (off) return;
       if (!r?.success) { setError(r?.error || tr("Livre impossible")); return; }
       setPlan(r); setCoverId(r.coverId);
@@ -39,12 +41,12 @@ export function LifeBookForm({ personId, options, onPerson }: { personId: string
       setFrieze(new Set(r.moments.filter((m: Moment) => m.selected).map((m: Moment) => m.key)));
     }).catch((e) => { if (!off) setError(String(e?.message ?? e)); });
     return () => { off = true; };
-  }, [personId, hideLiving]);
+  }, [personId, hideLiving, includePrivate]);
 
   const create = async () => {
     setBusy(true); setInfo('');
     try {
-      const r = await invoke('book:life-generate', { personId, photoIds: [...kept], friezeKeys: [...frieze], coverId, titles, title, author, hideLiving });
+      const r = await invoke('book:life-generate', { personId, photoIds: [...kept], friezeKeys: [...frieze], coverId, titles, title, author, hideLiving, includePrivate });
       if (r?.success) {
         const s = r.stats;
         setInfo([tr("{0} page{1}, {2} photo{3} · {4} Mo", s.pages, s.pages > 1 ? 's' : '', s.photos, s.photos > 1 ? 's' : '', (r.bytes / 1048576).toFixed(1)),
@@ -100,6 +102,7 @@ export function LifeBookForm({ personId, options, onPerson }: { personId: string
         </>
       )}
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={hideLiving} onChange={(e) => setHideLiving(e.target.checked)} />{tr("Masquer les autres personnes vivantes (et les photos où elles sont reconnues)")}</label>
+      {privateOption}
       {info && <p className="text-sm rounded-md bg-muted/50 px-3 py-2" role="status">{info}</p>}
       <div className="flex items-center gap-3 justify-end">
         <span className="text-[11px] text-muted-foreground">{tr("PDF au format A4. Pour voir la frise entière à l'écran, choisissez l'affichage sur deux pages avec couverture.")}</span>

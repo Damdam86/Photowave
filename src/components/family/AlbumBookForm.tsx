@@ -1,6 +1,7 @@
 // Préparer le livre « L'album » : ce qu'il raconte (période, album, événement, branche), photos, couverture, titres des chapitres.
 
 import { tr } from "@/lib/i18n";
+import { useIncludePrivate } from "@/components/family/Private";
 import React, { useEffect, useMemo, useState } from 'react';
 import { BookOpen } from 'lucide-react';
 import { toast } from 'sonner';
@@ -32,15 +33,16 @@ export function AlbumBookForm({ personId = '', options, onPerson, albumId }: { p
   const [author, setAuthor] = useState('');
   const [spreads, setSpreads] = useState(true);
   const [hideLiving, setHideLiving] = useState(false);
+  const [includePrivate, privateOption] = useIncludePrivate();
   const [busy, setBusy] = useState(false);
   const [info, setInfo] = useState('');
 
   useEffect(() => {
-    invoke('book:album-sources').then((r) => {
+    invoke('book:album-sources', { includePrivate }).then((r) => {
       if (!r?.success) { setError(r?.error || tr("Livre impossible")); return; }
-      setSources(r); setAlbum((a) => a ?? r.albums[0]?.id ?? null); setEvent((x) => x ?? r.events[0]?.id ?? null);
+      setSources(r); setAlbum((a) => a ?? r.albums[0]?.id ?? null); setEvent((x) => (r.events.some((v: { id: string }) => v.id === x) ? x : r.events[0]?.id ?? null));
     }).catch((e) => setError(String(e?.message ?? e)));
-  }, []);
+  }, [includePrivate]);
 
   const source = useMemo(() => {
     const year = (t: string) => (/^\d{4}$/.test(t) ? Number(t) : null);
@@ -56,25 +58,25 @@ export function AlbumBookForm({ personId = '', options, onPerson, albumId }: { p
     setPlan(null); setError(''); setInfo(''); setChapters([]);
     if (!source) return;
     let off = false;
-    invoke('book:album-prepare', { source, hideLiving }).then((r) => {
+    invoke('book:album-prepare', { source, hideLiving, includePrivate }).then((r) => {
       if (off) return;
       if (!r?.success) { setError(r?.error || tr("Livre impossible")); return; }
       setPlan(r); setCoverId(r.coverId); setKept(new Set(r.photos.filter((p: Photo) => p.selected).map((p: Photo) => p.id)));
     }).catch((e) => { if (!off) setError(String(e?.message ?? e)); });
     return () => { off = true; };
-  }, [source, hideLiving]);
+  }, [source, hideLiving, includePrivate]);
   // Les chapitres suivent les photos cochées.
   useEffect(() => {
     if (!plan || !source) return;
     let off = false;
-    const t = setTimeout(() => { invoke('book:album-chapters', { source, hideLiving, photoIds: [...kept] }).then((r) => { if (!off && r?.success) setChapters(r.chapters); }).catch(() => {}); }, 250);
+    const t = setTimeout(() => { invoke('book:album-chapters', { source, hideLiving, includePrivate, photoIds: [...kept] }).then((r) => { if (!off && r?.success) setChapters(r.chapters); }).catch(() => {}); }, 250);
     return () => { off = true; clearTimeout(t); };
-  }, [plan, source, hideLiving, kept]);
+  }, [plan, source, hideLiving, includePrivate, kept]);
 
   const create = async () => {
     setBusy(true); setInfo('');
     try {
-      const r = await invoke('book:album-generate', { source, proposed: plan?.title, photoIds: [...kept], coverId, titles, title, author, hideLiving, spreads });
+      const r = await invoke('book:album-generate', { source, proposed: plan?.title, photoIds: [...kept], coverId, titles, title, author, hideLiving, includePrivate, spreads });
       if (r?.success) {
         const s = r.stats;
         setInfo([tr("{0} page{1}, {2} photo{3} · {4} Mo", s.pages, s.pages > 1 ? 's' : '', s.photos, s.photos > 1 ? 's' : '', (r.bytes / 1048576).toFixed(1)),
@@ -132,6 +134,7 @@ export function AlbumBookForm({ personId = '', options, onPerson, albumId }: { p
       )}
       <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={spreads} onChange={(e) => setSpreads(e.target.checked)} /><span>{tr("Ouvrir une belle photo sur deux pages dans chaque chapitre")}<span className="block text-[11px] text-muted-foreground">{tr("Choisie parmi vos favorites et vos photos notées 4 ou 5, si elle est assez grande et si aucun visage ne tombe dans la pliure. La recherche des visages doit avoir été faite.")}</span></span></label>
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={hideLiving} onChange={(e) => setHideLiving(e.target.checked)} />{tr("Enlever les photos où des personnes vivantes sont reconnues")}</label>
+      {privateOption}
       {info && <p className="text-sm rounded-md bg-muted/50 px-3 py-2" role="status">{info}</p>}
       <div className="flex items-center gap-3 justify-end">
         <span className="text-[11px] text-muted-foreground">{tr("PDF au format A4. À l'écran, choisissez l'affichage sur deux pages avec couverture.")}</span>

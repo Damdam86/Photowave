@@ -8,10 +8,11 @@ const { validateProject } = require('./projectSpec.cjs');
 const sha256 = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
 const label = (p) => [p.given, p.surname].filter(Boolean).join(' ').trim() || tr("(sans nom)");
 
-function createService({ db, gen, client, makePortrait, appVersion = '0.3.0' }) {
+/** @param source  rend { sqlite, gen } à chaque appel : la base sans ce qui est privé. */
+function createService({ db, gen, source = () => ({ sqlite: db, gen }), client, makePortrait, appVersion = '0.3.0' }) {
   /** Ce qui serait envoyé, sans rien envoyer. */
   function preview(options) {
-    const r = buildProject(db, gen, { ...options, appVersion });
+    const v = source(), r = buildProject(v.sqlite, v.gen, { ...options, appVersion });
     return {
       summary: r.summary,
       warnings: r.warnings,
@@ -26,7 +27,7 @@ function createService({ db, gen, client, makePortrait, appVersion = '0.3.0' }) 
    */
   async function send(options, { onProgress = () => {} } = {}) {
     onProgress({ step: 'build' });
-    const built = buildProject(db, gen, { ...options, appVersion });
+    const v = source(), built = buildProject(v.sqlite, v.gen, { ...options, appVersion });
     const project = built.project;
 
     const blobs = new Map(), skippedPortraits = [];

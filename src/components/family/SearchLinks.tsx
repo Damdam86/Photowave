@@ -13,12 +13,13 @@ interface Link { id: string; label: string; group: string; url: string }
 export function SearchLinks({ personId, name }: { personId: string; name: string }) {
   const [links, setLinks] = useState<Link[]>([]);
   const [living, setLiving] = useState(false);
+  const [secret, setSecret] = useState(false);
   const [pending, setPending] = useState<Link | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     setPending(null);
-    invoke('search:links', personId).then((r) => { if (!cancelled && r?.success) { setLinks(r.links); setLiving(r.living); } }).catch(() => {});
+    invoke('search:links', personId).then((r) => { if (!cancelled && r?.success) { setLinks(r.links); setLiving(r.living); setSecret(!!r.private); } }).catch(() => {});
     return () => { cancelled = true; };
   }, [personId]);
 
@@ -27,7 +28,7 @@ export function SearchLinks({ personId, name }: { personId: string; name: string
     if (!r?.success) toast.error(r?.error || tr("Ouverture impossible"));
     setPending(null);
   };
-  const click = (l: Link) => { if (living) setPending(l); else open(l); };
+  const click = (l: Link) => { if (living || secret) setPending(l); else open(l); };
   if (links.length === 0) return null;
   const groups = [...new Set(links.map((l) => l.group))];
 
@@ -48,7 +49,7 @@ export function SearchLinks({ personId, name }: { personId: string; name: string
       ))}
       {pending ? (
         <div className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2.5 text-xs space-y-2" role="alertdialog" aria-label={tr("Confirmation")}>
-          <p><strong>{name}</strong>{" "}{tr("est peut-être vivant(e). Son nom sera envoyé à")}{" "}<strong>{pending.label}</strong>{" "}{tr("pour la recherche. Continuer ?")}</p>
+          <p><strong>{name}</strong>{" "}{secret ? tr("est une fiche privée. Son nom sera envoyé à") : tr("est peut-être vivant(e). Son nom sera envoyé à")}{" "}<strong>{pending.label}</strong>{" "}{tr("pour la recherche. Continuer ?")}</p>
           <div className="flex gap-2 justify-end"><Button size="sm" variant="ghost" onClick={() => setPending(null)}>{tr("Annuler")}</Button><Button size="sm" onClick={() => open(pending)}>{tr("Ouvrir {0}", pending.label)}</Button></div>
         </div>
       ) : <p className="text-[11px] text-muted-foreground">{tr("S'ouvre dans votre navigateur. Le nom est envoyé au site choisi, seulement quand vous cliquez.")}</p>}

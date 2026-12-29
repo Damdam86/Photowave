@@ -2450,5 +2450,19 @@
  "Union : {0}": "Union: {0}",
  "père de {0}": "father of {0}",
  "mère de {0}": "mother of {0}",
- "parent de {0}": "parent of {0}"
+ "parent de {0}": "parent of {0}",
+ "Personne non affichée": "Person not shown",
+ "Cette fiche est marquée privée : cochez « Inclure ce qui est privé » pour continuer.": "This record is marked private: tick “Include private information” to continue.",
+ "{0} nom(s), source(s) ou photo(s) sont marqués « privé » dans ce fichier : PhotoWave ne reprend pas cette marque pour eux, vérifiez-les après l'import.": "{0} name(s), source(s) or photo(s) are marked “private” in this file: PhotoWave does not keep that mark for them, so check them after the import.",
+ "Privé : {0}": "Private: {0}",
+ "Privé": "Private",
+ "Privé : n'apparaît ni dans les livres, ni dans les rapports, ni dans les exports. Cliquer pour le rendre visible.": "Private: does not appear in books, reports or exports. Click to make it visible.",
+ "Rendre privé : ne plus le montrer dans les livres, les rapports et les exports": "Make private: stop showing it in books, reports and exports",
+ "Inclure ce qui est privé": "Include private information",
+ "Votre arbre contient des informations marquées privées. Sans cette case, elles n'apparaissent pas.": "Your tree contains information marked private. Unless you tick this box, it does not appear.",
+ "{0} {0|personne privée masquée|personnes privées masquées}": "{0} private {0|person|people} masked",
+ "{0} {0|information marquée|informations marquées} « privé » : {0|elle le restera|elles le resteront}, et n'{0|apparaîtra|apparaîtront} ni dans les livres, ni dans les rapports, ni dans les exports.": "{0} {0|item|items} marked “private”: {0|it stays|they stay} private and will not appear in books, reports or exports.",
+ "est une fiche privée. Son nom sera envoyé à": "is a private record. Their name will be sent to",
+ "union avec {0}": "union with {0}",
+ "toute la fiche": "the whole record"
 }

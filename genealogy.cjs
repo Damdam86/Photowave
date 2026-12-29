@@ -28,6 +28,9 @@ const NATIVE_EVENT_TAG = {
   retirement: 'RETI', adoption: 'ADOP', confirmation: 'CONF', ordination: 'ORDN',
 };
 
+// Champs d'une fiche qui peuvent être privés un par un.
+const PRIVATE_FIELDS = ['birth', 'death', 'profession', 'notes'];
+
 function createGenealogy(db) {
   const tx = (fn) => db.transaction(fn);
   const meta = {
@@ -112,6 +115,8 @@ function createGenealogy(db) {
     if (has('notes')) set('notes', clean(patch.notes));
     if (has('research_done')) set('research_done', patch.research_done ? 1 : 0);
     if (has('dead_end')) set('dead_end', patch.dead_end ? 1 : 0);
+    if (has('private')) set('private', patch.private ? 1 : 0);
+    if (has('private_fields')) set('private_fields', PRIVATE_FIELDS.filter((f) => (patch.private_fields || []).includes(f)).join(',') || null);
 
     if (sets.length) {
       db.prepare(`UPDATE people SET ${sets.join(', ')}, updated_at = unixepoch() WHERE id = ?`).run(...vals, id);
@@ -365,6 +370,8 @@ function createGenealogy(db) {
       if (p.profession) d.profession = p.profession;
       if (p.research_done) d.researchDone = true;
       if (p.dead_end) d.deadEnd = true;
+      if (p.private) d.private = true;
+      if (p.private_fields) d.privateFields = p.private_fields.split(',');
       if (p.birth_lat != null) d.birthLat = p.birth_lat;
       if (p.birth_lon != null) d.birthLon = p.birth_lon;
       if (p.death_lat != null) d.deathLat = p.death_lat;
@@ -438,25 +445,25 @@ function createGenealogy(db) {
   // ─── Événements de vie ──────────────────────────────────────────────────────
   function listEvents(personId) {
     return db.prepare(`
-      SELECT e.id, e.person_id, e.type AS event_type, e.date_text AS event_date, pl.name AS place_label, e.description
+      SELECT e.id, e.person_id, e.type AS event_type, e.date_text AS event_date, pl.name AS place_label, e.description, e.private
       FROM events e LEFT JOIN places pl ON pl.id = e.place_id
       WHERE e.person_id = ?
       ORDER BY e.date_from IS NULL, e.date_from, e.created_at, e.rowid`).all(personId);
   }
 
-  function createEvent({ person_id, event_type, event_date, place_label, description }) {
+  function createEvent({ person_id, event_type, event_date, place_label, description, private: priv }) {
     mustPerson(person_id);
     const type = clean(event_type);
     if (!type) throw new Error(tr("Le type d'événement est obligatoire"));
     const d = parseDate(event_date), id = uuid();
-    db.prepare(`INSERT INTO events (id, person_id, type, date_text, date_from, date_to, place_id, description)
-                VALUES (?,?,?,?,?,?,?,?)`)
-      .run(id, person_id, type, d.text || null, d.from, d.to, placeId(place_label), clean(description));
+    db.prepare(`INSERT INTO events (id, person_id, type, date_text, date_from, date_to, place_id, description, private)
+                VALUES (?,?,?,?,?,?,?,?,?)`)
+      .run(id, person_id, type, d.text || null, d.from, d.to, placeId(place_label), clean(description), priv ? 1 : 0);
     return getEvent(id);
   }
 
   const getEvent = (id) => db.prepare(`
-    SELECT e.id, e.person_id, e.type AS event_type, e.date_text AS event_date, pl.name AS place_label, e.description
+    SELECT e.id, e.person_id, e.type AS event_type, e.date_text AS event_date, pl.name AS place_label, e.description, e.private
     FROM events e LEFT JOIN places pl ON pl.id = e.place_id WHERE e.id = ?`).get(id) || null;
 
   function updateEvent(id, patch = {}) {
@@ -474,6 +481,7 @@ function createGenealogy(db) {
     }
     if (has('place_label')) { sets.push('place_id = ?'); vals.push(placeId(patch.place_label)); }
     if (has('description')) { sets.push('description = ?'); vals.push(clean(patch.description)); }
+    if (has('private')) { sets.push('private = ?'); vals.push(patch.private ? 1 : 0); }
     if (sets.length) db.prepare(`UPDATE events SET ${sets.join(', ')} WHERE id = ?`).run(...vals, id);
     return getEvent(id);
   }
@@ -483,7 +491,7 @@ function createGenealogy(db) {
   // ─── Unions d'une personne ──────────────────────────────────────────────────
   function listUnionsFor(personId) {
     return db.prepare(`
-      SELECT u.id, u.kind, u.start_date, u.end_date, pl.name AS place,
+      SELECT u.id, u.kind, u.start_date, u.end_date, pl.name AS place, u.private,
              CASE WHEN u.a_id = @id THEN u.b_id ELSE u.a_id END AS partner_id,
              p.name AS partner_name
       FROM unions u
@@ -508,6 +516,7 @@ function createGenealogy(db) {
       }
     }
     if (has('place')) { sets.push('place_id = ?'); vals.push(placeId(patch.place)); }
+    if (has('private')) { sets.push('private = ?'); vals.push(patch.private ? 1 : 0); }
     if (sets.length) db.prepare(`UPDATE unions SET ${sets.join(', ')} WHERE id = ?`).run(...vals, id);
   }
 
@@ -666,7 +675,7 @@ function createGenealogy(db) {
     const nowYear = now.getFullYear();
     const everyone = db.prepare(`${PERSON_SELECT} ORDER BY p.created_at, p.rowid`).all();
     const wanted = branch ? branchIds(branch) : null;
-    const stats = { people: 0, hiddenLiving: 0, maskedLiving: 0, unknownStatus: 0 };
+    const stats = { people: 0, hiddenLiving: 0, maskedLiving: 0, unknownStatus: 0, maskedPrivate: 0 };
     const masked = new Set(), livingIds = new Set();
     const people = [];
     for (const p of everyone) {
@@ -676,6 +685,7 @@ function createGenealogy(db) {
       if (status === 'unknown') stats.unknownStatus++;
       if (status === 'living' && living === 'hide') { stats.hiddenLiving++; continue; }
       if (status === 'living' && living === 'mask') { masked.add(p.id); stats.maskedLiving++; }
+      else if (p.private === 2) { masked.add(p.id); stats.maskedPrivate++; }         // fiche privée, vue par publicDb.cjs
       people.push(p);
     }
     stats.people = people.length;
@@ -742,6 +752,8 @@ function createGenealogy(db) {
       }
     };
     const ROLE7 = { 'témoin': 'WITN', parrain: 'GODP', marraine: 'GODP', 'père': 'FATH', 'mère': 'MOTH', conjoint: 'SPOU', witness: 'WITN', godfather: 'GODP', godmother: 'GODP', father: 'FATH', mother: 'MOTH', spouse: 'SPOU' };
+    // Base complète (« Inclure ce qui est privé ») : chaque information privée garde sa marque dans le fichier.
+    const priv = (level, on) => { if (on) line(level, 'RESN', v7 ? 'CONFIDENTIAL' : 'confidential'); };
     for (const p of people) {
       line(0, `@I${idx.get(p.id)}@ INDI`);
       if (masked.has(p.id)) {                    // personne vivante masquée : structure familiale conservée, rien de personnel
@@ -755,6 +767,7 @@ function createGenealogy(db) {
         });
         continue;
       }
+      const secret = new Set((p.private_fields || '').split(','));
       line(1, 'NAME', `${p.given || p.name} /${p.surname || ''}/`);
       for (const n of listNames(p.id)) {
         line(1, 'NAME', `${n.given || ''} /${n.surname || ''}/`);
@@ -762,16 +775,18 @@ function createGenealogy(db) {
       }
       const sex = normalizeSex(p.gender);
       if (sex !== 'U') line(1, 'SEX', sex);
+      priv(1, p.private);
       cite(1, 'person', p.id);
-      if (p.birth_date || p.birth_place) { line(1, 'BIRT'); dateLines(2, p.birth_date); placeLines(2, p.birth_place, p.birth_lat, p.birth_lon); }
-      if (p.death_date || p.death_place) { line(1, 'DEAT'); dateLines(2, p.death_date); placeLines(2, p.death_place, p.death_lat, p.death_lon); }
-      if (p.profession) line(1, 'OCCU', p.profession);
-      for (const cf of api.listCustomFields(p.id)) { line(1, 'FACT', cf.value); line(2, 'TYPE', cf.label); }
+      if (p.birth_date || p.birth_place) { line(1, 'BIRT'); dateLines(2, p.birth_date); placeLines(2, p.birth_place, p.birth_lat, p.birth_lon); priv(2, secret.has('birth')); }
+      if (p.death_date || p.death_place) { line(1, 'DEAT'); dateLines(2, p.death_date); placeLines(2, p.death_place, p.death_lat, p.death_lon); priv(2, secret.has('death')); }
+      if (p.profession) { line(1, 'OCCU', p.profession); priv(2, secret.has('profession')); }
+      for (const cf of api.listCustomFields(p.id)) { line(1, 'FACT', cf.value); line(2, 'TYPE', cf.label); priv(2, cf.private); }
       for (const e of listEvents(p.id)) {
         const native = NATIVE_EVENT_TAG[e.event_type];
         if (native) line(1, native); else { line(1, 'EVEN'); line(2, 'TYPE', e.event_type); }
         dateLines(2, e.event_date); if (e.place_label) line(2, 'PLAC', e.place_label);
         if (e.description) line(2, 'NOTE', e.description);
+        priv(2, e.private);
         cite(2, 'event', e.id);
         for (const w of api.listEventPeople(e.id)) {
           if (!idx.has(w.person_id) || masked.has(w.person_id)) continue;
@@ -779,7 +794,7 @@ function createGenealogy(db) {
           if (v7) { const code = ROLE7[w.role.toLowerCase()]; line(3, 'ROLE', code || 'OTHER'); if (!code) line(4, 'PHRASE', w.role); } else line(3, 'RELA', w.role);
         }
       }
-      if (p.notes) line(1, 'NOTE', p.notes);
+      if (p.notes) { line(1, 'NOTE', p.notes); if (secret.has('notes')) line(2, '_PRIV', 'Y'); }      // RESN n'est pas permis sous une note
       // La première photo sert de portrait dans la plupart des logiciels : on commence par celles où le visage est reconnu.
       media.map((m, i) => [m, i + 1]).filter(([m]) => m.people.has(p.id)).sort(([a], [b]) => (a.act - b.act) || (b.people.get(p.id) - a.people.get(p.id)))
         .forEach(([, n]) => line(1, 'OBJE', `@M${n}@`));
@@ -805,9 +820,10 @@ function createGenealogy(db) {
         line(1, 'MARR'); dateLines(2, f.union.start_date);
         const pl = f.union.place_id ? db.prepare('SELECT name FROM places WHERE id = ?').get(f.union.place_id) : null;
         if (pl) line(2, 'PLAC', pl.name);
+        priv(2, f.union.private);
         cite(2, 'union', f.union.id);
       }
-      if (f.union && f.union.end_date && !hasMasked) { line(1, 'DIV'); dateLines(2, f.union.end_date); }
+      if (f.union && f.union.end_date && !hasMasked) { line(1, 'DIV'); dateLines(2, f.union.end_date); priv(2, f.union.private); }
     });
     srcRows.forEach((s) => {
       line(0, `@S${srcIdx.get(s.id)}@ SOUR`);

@@ -773,11 +773,11 @@ ipcMain.handle('genealogy:detach-person', safe((id) => { db.gen.detachFromTree(n
 ipcMain.handle('genealogy:set-root', safe((id) => { db.gen.setRoot(id ? needId(id) : null); return { success: true }; }, NO_DB));
 
 /** Copie les photos des personnes exportées dans un dossier neuf, à côté du GEDCOM. Les originaux ne sont que lus. */
-async function copyGedcomPhotos(gedPath, { shown, livingIds }, living) {
+async function copyGedcomPhotos(sql, gedPath, { shown, livingIds }, living) {
   const dir = path.dirname(gedPath), stem = path.parse(gedPath).name;
   let folder = `${stem}_photos`;
   for (let i = 2; fs.existsSync(path.join(dir, folder)); i++) folder = `${stem}_photos_${i}`;     // on n'écrit jamais dans un dossier existant
-  const list = gedcomMedia.exportList(db.sqlite, { visible: shown, refused: (id) => living !== 'keep' && livingIds.has(id), folder });
+  const list = gedcomMedia.exportList(sql, { visible: shown, refused: (id) => living !== 'keep' && livingIds.has(id), folder });
   const files = [];
   if (list.files.length) await fs.promises.mkdir(path.join(dir, folder));
   for (const f of list.files) {
@@ -815,10 +815,11 @@ ipcMain.handle('genealogy:export', async (e, input) => {
     let stats = null, content;
     if (isGed) {
       const opts = { version, branch, living };
-      let r = db.gen.exportGedcomReport(opts), photos = null;
+      const source = outputs(o);                                     // sans ce qui est privé, sauf demande expresse
+      let r = source.gen.exportGedcomReport(opts), photos = null;
       if (o.photos === true) {
-        photos = await copyGedcomPhotos(result.filePath, r, living);
-        r = db.gen.exportGedcomReport({ ...opts, media: photos.files });
+        photos = await copyGedcomPhotos(source.sqlite, result.filePath, r, living);
+        r = source.gen.exportGedcomReport({ ...opts, media: photos.files });
       }
       content = r.text;
       stats = { ...r.stats, ...(photos ? { photos: photos.files.length, withheld: photos.withheld, lost: photos.lost, photoFolder: photos.folder } : {}) };
@@ -830,6 +831,16 @@ ipcMain.handle('genealogy:export', async (e, input) => {
     return { success: false, error: err.message };
   }
 });
+
+// ─── Informations privées ───────────────────────────────────────────────────
+/** Base à lire pour tout document destiné à d'autres : { sqlite, gen } sans ce qui est privé (publicDb.cjs), sauf demande expresse. */
+const outputs = (o) => {
+  const v = db.publicDb.open({ includePrivate: obj(o).includePrivate === true });
+  return { ...v, reports: createReports(v.gen, v.sqlite) };
+};
+ipcMain.handle('privacy:status', safe(() => ({ success: true, ...db.publicDb.counts() }), NO_DB));
+/** Un document entier sur une personne privée n'a pas de sens sans elle. */
+const refusePrivate = (v, id) => { if (v.gen.getPerson(id)?.private) throw new Error(tr("Cette fiche est marquée privée : cochez « Inclure ce qui est privé » pour continuer.")); };
 
 // ─── Rapports imprimables (PDF) ───────────────────────────────────────────────
 // Le rapport est construit en HTML sans aucun script (reports.cjs), chargé dans une fenêtre cachée sans accès au réseau,
@@ -858,9 +869,10 @@ ipcMain.handle('reports:generate', async (e, input) => {
   if (!db) return NO_DB;
   try {
     const o = obj(input);
-    const reports = createReports(db.gen, db.sqlite);
-    const family = createFamilyReports(db.gen, db.sqlite, reports);
+    const v = outputs(o), reports = v.reports;
+    const family = createFamilyReports(v.gen, v.sqlite, reports);
     const personId = o.type === 'birthdays' ? null : needId(o.personId);
+    if (personId) refusePrivate(v, personId);
     const hideLiving = o.hideLiving === true;
     const generations = Math.min(12, Math.max(1, Math.trunc(Number(o.generations)) || 5));
     let doc, base;
@@ -888,12 +900,12 @@ ipcMain.handle('reports:generate', async (e, input) => {
 
 // ─── Livre de famille (PDF) ─────────────────────────────────────────────────
 // Portrait = le meilleur visage confirmé de la personne ; galerie = ses photos confirmées (réduites à 800 px, à l'endroit).
-const bookPortrait = (personId) => {
-  const r = db.sqlite.prepare("SELECT thumb FROM faces WHERE person_id = ? AND status = 'confirmed' AND thumb IS NOT NULL ORDER BY quality DESC, score DESC LIMIT 1").get(personId);
+const bookPortrait = (sql, personId) => {
+  const r = sql.prepare("SELECT thumb FROM faces WHERE person_id = ? AND status = 'confirmed' AND thumb IS NOT NULL ORDER BY quality DESC, score DESC LIMIT 1").get(personId);
   return r && r.thumb ? `data:image/jpeg;base64,${Buffer.from(r.thumb).toString('base64')}` : null;
 };
-const bookPhotos = (toPrepare) => (personId, n) => {
-  const rows = db.sqlite.prepare(`SELECT f.path, COALESCE(f.orientation, 1) AS o FROM media_people mp JOIN afiles f ON f.id = mp.file_id
+const bookPhotos = (sql, toPrepare) => (personId, n) => {
+  const rows = sql.prepare(`SELECT f.path, COALESCE(f.orientation, 1) AS o FROM media_people mp JOIN afiles f ON f.id = mp.file_id
                                   WHERE mp.person_id = ? AND mp.status = 'confirmed' AND f.id NOT IN (SELECT file_id FROM acts) ORDER BY (f.date_source IN ('exif', 'user')) DESC, f.taken_date LIMIT 12`).all(personId);
   const out = [];
   for (const r of rows) {
@@ -909,7 +921,9 @@ ipcMain.handle('book:generate', async (e, input) => {                // version 
   if (!db) return NO_DB;
   try {
     const o = obj(input);
-    const toPrepare = new Set(), make = () => createBook(db.gen, db.sqlite, createReports(db.gen, db.sqlite), { portraitOf: bookPortrait, photosOf: bookPhotos(toPrepare) }).buildBook(needId(o.personId), {
+    const v = outputs(o);
+    bookSubject(v, o.personId);
+    const toPrepare = new Set(), make = () => createBook(v.gen, v.sqlite, v.reports, { portraitOf: (id) => bookPortrait(v.sqlite, id), photosOf: bookPhotos(v.sqlite, toPrepare) }).buildBook(needId(o.personId), {
       ...generationsInput(o), title: String(o.title ?? '').slice(0, 120), author: String(o.author ?? '').slice(0, 120), photos: o.photos !== false,
     });
     let book = make();
@@ -930,7 +944,7 @@ async function askBookPath(title, ext) {
 }
 
 // ─── Livres illustrés (PDF) : « Une vie », « Les générations » et « L'album » ──────────────
-const lifeBook = () => createLifeBook(db.gen, db.sqlite, createReports(db.gen, db.sqlite));
+const lifeBook = (v) => createLifeBook(v.gen, v.sqlite, v.reports);
 /** Image à l'endroit pour l'impression ; un acte en PDF est représenté par la vignette de sa première page. */
 const bookImage = async (fileId, px) => {
   await new Promise((r) => setImmediate(r));                         // l'application reste utilisable pendant la création
@@ -943,10 +957,10 @@ const bookImage = async (fileId, px) => {
   return w && h ? { src: `data:image/jpeg;base64,${Buffer.from(jpeg).toString('base64')}`, w, h } : null;
 };
 /** Portrait net, recadré autour du visage dans la photo d'origine ; à défaut, la petite vignette du visage. */
-const bookFace = async (personId, sharp = true) => {
+const bookFace = async (sql, personId, sharp = true) => {
   await new Promise((r) => setImmediate(r));
   if (sharp) {
-    const rows = db.sqlite.prepare(`SELECT f.id, f.path, COALESCE(f.orientation, 1) AS o, x.x, x.y, x.w, x.h FROM faces x JOIN afiles f ON f.id = x.file_id
+    const rows = sql.prepare(`SELECT f.id, f.path, COALESCE(f.orientation, 1) AS o, x.x, x.y, x.w, x.h FROM faces x JOIN afiles f ON f.id = x.file_id
       WHERE x.person_id = ? AND x.status = 'confirmed' ORDER BY (x.quality >= 0.4) DESC, x.h * COALESCE(f.height, 1000) DESC LIMIT 3`).all(personId);
     for (const r of rows) {
       await images.prepare(r.path);
@@ -961,7 +975,7 @@ const bookFace = async (personId, sharp = true) => {
       return { src: `data:image/jpeg;base64,${out.toJPEG(88).toString('base64')}`, w: s.width, h: s.height, closeUp: r.h >= 0.28 ? r.id : null };
     }
   }
-  const src = bookPortrait(personId);
+  const src = bookPortrait(sql, personId);
   return src ? { src } : null;
 };
 /** Choix communs aux livres, vérifiés ici avant usage. */
@@ -978,44 +992,44 @@ async function saveIllustratedBook(name, build) {
   fs.writeFileSync(target, pdf);
   return { success: true, filePath: target, title: book.title, bytes: pdf.length, stats: book.stats };
 }
-const bookSubject = (id) => { const p = db.gen.getPerson(needId(id)); if (!p) throw new Error(tr("Personne introuvable")); return p; };
-const generationsBook = () => createGenerationsBook(db.gen, db.sqlite, createReports(db.gen, db.sqlite));
-ipcMain.handle('book:generations-prepare', safe((input) => ({ success: true, ...generationsBook().prepare(needId(obj(input).personId), generationsInput(obj(input))) }), NO_DB));
+const bookSubject = (v, id) => { const p = v.gen.getPerson(needId(id)); if (!p) throw new Error(tr("Personne introuvable")); refusePrivate(v, p.id); return p; };
+const generationsBook = (v) => createGenerationsBook(v.gen, v.sqlite, v.reports);
+ipcMain.handle('book:generations-prepare', safe((input) => { const v = outputs(input); return { success: true, ...generationsBook(v).prepare(bookSubject(v, obj(input).personId).id, generationsInput(obj(input))) }; }, NO_DB));
 ipcMain.handle('book:generations-generate', async (e, input) => {
   if (!db) return NO_DB;
   try {
-    const o = obj(input), p = bookSubject(o.personId), choices = bookChoices(o);
-    return await saveIllustratedBook(choices.title.trim() || tr("Livre de famille de {0}", p.name), () => generationsBook().build(p.id, { ...choices, ...generationsInput(o), portraitOf: bookFace }));
+    const o = obj(input), v = outputs(o), p = bookSubject(v, o.personId), choices = bookChoices(o);
+    return await saveIllustratedBook(choices.title.trim() || tr("Livre de famille de {0}", p.name), () => generationsBook(v).build(p.id, { ...choices, ...generationsInput(o), portraitOf: (id, sharp) => bookFace(v.sqlite, id, sharp) }));
   } catch (err) { return { success: false, error: err.message }; }
 });
-ipcMain.handle('book:life-prepare', safe((input) => ({ success: true, ...lifeBook().prepare(needId(obj(input).personId), { hideLiving: obj(input).hideLiving === true }) }), NO_DB));
+ipcMain.handle('book:life-prepare', safe((input) => { const v = outputs(input); return { success: true, ...lifeBook(v).prepare(bookSubject(v, obj(input).personId).id, { hideLiving: obj(input).hideLiving === true }) }; }, NO_DB));
 ipcMain.handle('book:life-generate', async (e, input) => {
   if (!db) return NO_DB;
   try {
-    const o = obj(input), p = bookSubject(o.personId), choices = bookChoices(o);
+    const o = obj(input), v = outputs(o), p = bookSubject(v, o.personId), choices = bookChoices(o);
     const friezeKeys = Array.isArray(o.friezeKeys) ? o.friezeKeys.filter((k) => typeof k === 'string').slice(0, 40) : null;
-    return await saveIllustratedBook(choices.title.trim() || p.name, async () => lifeBook().build(p.id, { ...choices, friezeKeys, portrait: (await bookFace(p.id))?.src }));
+    return await saveIllustratedBook(choices.title.trim() || p.name, async () => lifeBook(v).build(p.id, { ...choices, friezeKeys, portrait: (await bookFace(v.sqlite, p.id))?.src }));
   } catch (err) { return { success: false, error: err.message }; }
 });
 
 // ─── Grands arbres à imprimer (PDF) ─────────────────────────────────────────
-const chartInput = (input) => {
+const chartInput = (v, input) => {
   const o = obj(input), type = ['ancestors', 'descendants', 'hourglass', 'fan', 'whole'].includes(o.type) ? o.type : 'ancestors';
-  return { personId: bookSubject(o.personId).id, type, generations: Math.min(type === 'fan' ? 8 : 12, Math.max(2, Math.trunc(Number(o.generations)) || 5)), hideLiving: o.hideLiving === true, photos: o.photos !== false,
+  return { personId: bookSubject(v, o.personId).id, type, generations: Math.min(type === 'fan' ? 8 : 12, Math.max(2, Math.trunc(Number(o.generations)) || 5)), hideLiving: o.hideLiving === true, photos: o.photos !== false,
     horizontal: o.horizontal === true, paper: o.paper === 'tiles' || Object.prototype.hasOwnProperty.call(PAPER, String(o.paper)) ? o.paper : 'free', title: String(o.title ?? '').slice(0, 120) };
 };
-const treeChart = () => createTreeChart(db.gen, db.sqlite, createReports(db.gen, db.sqlite));
+const treeChart = (v) => createTreeChart(v.gen, v.sqlite, v.reports);
 // Sans visage reconnu, on prend une photo où la personne est seule (portrait venu d'un GEDCOM, par exemple).
-const soloPhotos = () => new Map(db.sqlite.prepare(`SELECT mp.person_id AS id, f.id AS file FROM media_people mp JOIN afiles f ON f.id = mp.file_id
+const soloPhotos = (sql) => new Map(sql.prepare(`SELECT mp.person_id AS id, f.id AS file FROM media_people mp JOIN afiles f ON f.id = mp.file_id
   WHERE mp.status = 'confirmed' AND f.id NOT IN (SELECT file_id FROM acts) AND COALESCE(f.file_type, '') <> 'pdf'
     AND (SELECT COUNT(*) FROM media_people x WHERE x.file_id = f.id AND x.status = 'confirmed') = 1
     AND (SELECT COUNT(*) FROM faces x WHERE x.file_id = f.id) <= 1 ORDER BY f.is_favorite, f.rating, f.id DESC`).all().map((r) => [r.id, r.file]));
-const withFace = () => new Set(db.sqlite.prepare("SELECT DISTINCT person_id AS id FROM faces WHERE status = 'confirmed' AND person_id IS NOT NULL").all().map((r) => r.id));
-async function chartFaces(ids) {
-  const solo = soloPhotos(), seen = withFace(), wanted = ids.filter((id) => seen.has(id) || solo.has(id)), faces = new Map();
+const withFace = (sql) => new Set(sql.prepare("SELECT DISTINCT person_id AS id FROM faces WHERE status = 'confirmed' AND person_id IS NOT NULL").all().map((r) => r.id));
+async function chartFaces(sql, ids) {
+  const solo = soloPhotos(sql), seen = withFace(sql), wanted = ids.filter((id) => seen.has(id) || solo.has(id)), faces = new Map();
   const sharp = wanted.length <= 200, px = wanted.length > 60 ? 420 : 640;        // un arbre immense garde un PDF raisonnable
   for (const id of wanted) {
-    let src = seen.has(id) ? (await bookFace(id, sharp))?.src : null;
+    let src = seen.has(id) ? (await bookFace(sql, id, sharp))?.src : null;
     if (!src && solo.has(id)) src = (await bookImage(solo.get(id), px))?.src;
     if (!src) continue;
     const img = nativeImage.createFromDataURL(src);
@@ -1024,17 +1038,17 @@ async function chartFaces(ids) {
   return faces;
 }
 ipcMain.handle('chart:preview', safe((input) => {
-  const { personId, ...o } = chartInput(input), chart = treeChart(), { svg, title, stats } = chart.build(personId, o);
-  const solo = soloPhotos(), seen = withFace();
+  const v = outputs(input), { personId, ...o } = chartInput(v, input), chart = treeChart(v), { svg, title, stats } = chart.build(personId, o);
+  const solo = soloPhotos(v.sqlite), seen = withFace(v.sqlite);
   return { success: true, svg, title, stats, portraits: o.photos ? chart.peopleIn(personId, o).filter((id) => seen.has(id) || solo.has(id)).length : 0 };
 }, NO_DB));
 ipcMain.handle('chart:generate', async (e, input) => {
   if (!db) return NO_DB;
   try {
-    const { personId, ...o } = chartInput(input), chart = treeChart(), name = chart.build(personId, o).title;
+    const v = outputs(input), { personId, ...o } = chartInput(v, input), chart = treeChart(v), name = chart.build(personId, o).title;
     const r = await dialog.showSaveDialog(mainWindow, { title: tr("Enregistrer l'arbre"), defaultPath: path.join(app.getPath('documents'), `${name.replace(/[^\p{L}\p{N} _.-]/gu, '').trim().slice(0, 60) || tr("arbre")}.pdf`), filters: [{ name: 'PDF', extensions: ['pdf'] }] });
     if (r.canceled || !r.filePath) return { success: false, error: 'Annulé' };
-    const faces = o.photos ? await chartFaces(chart.peopleIn(personId, o)) : new Map();
+    const faces = o.photos ? await chartFaces(v.sqlite, chart.peopleIn(personId, o)) : new Map();
     const { html, stats, title } = chart.build(personId, { ...o, faces });
     const pdf = await htmlToPdf(html, { fullPage: true }), target = r.filePath.toLowerCase().endsWith('.pdf') ? r.filePath : `${r.filePath}.pdf`;
     fs.writeFileSync(target, pdf);
@@ -1042,20 +1056,20 @@ ipcMain.handle('chart:generate', async (e, input) => {
   } catch (err) { return { success: false, error: err.message }; }
 });
 
-const albumBook = () => createAlbumBook(db.gen, db.sqlite, createReports(db.gen, db.sqlite), { albums: db.listValbums, albumFiles: db.listValbFiles });
+const albumBook = (v) => createAlbumBook(v.gen, v.sqlite, v.reports, { albums: db.listValbums, albumFiles: db.listValbFiles });
 const albumSource = (v) => {
   const o = obj(v), year = (n) => (Number.isInteger(n) && n > 0 && n < 10000 ? n : null);
   return { kind: ['album', 'event', 'branch'].includes(o.kind) ? o.kind : 'period', from: year(o.from), to: year(o.to), albumId: Number.isInteger(o.albumId) ? o.albumId : null,
     eventId: typeof o.eventId === 'string' ? o.eventId : null, personId: typeof o.personId === 'string' ? o.personId : null, mode: String(o.mode ?? '') };
 };
-ipcMain.handle('book:album-sources', safe(() => ({ success: true, ...albumBook().sources() }), NO_DB));
-ipcMain.handle('book:album-prepare', safe((input) => ({ success: true, ...albumBook().prepare(albumSource(obj(input).source), { hideLiving: obj(input).hideLiving === true }) }), NO_DB));
-ipcMain.handle('book:album-chapters', safe((input) => ({ success: true, chapters: albumBook().chapters(albumSource(obj(input).source), { hideLiving: obj(input).hideLiving === true, photoIds: bookChoices(obj(input)).photoIds || [] }) }), NO_DB));
+ipcMain.handle('book:album-sources', safe((input) => ({ success: true, ...albumBook(outputs(input)).sources() }), NO_DB));
+ipcMain.handle('book:album-prepare', safe((input) => ({ success: true, ...albumBook(outputs(input)).prepare(albumSource(obj(input).source), { hideLiving: obj(input).hideLiving === true }) }), NO_DB));
+ipcMain.handle('book:album-chapters', safe((input) => ({ success: true, chapters: albumBook(outputs(input)).chapters(albumSource(obj(input).source), { hideLiving: obj(input).hideLiving === true, photoIds: bookChoices(obj(input)).photoIds || [] }) }), NO_DB));
 ipcMain.handle('book:album-generate', async (e, input) => {
   if (!db) return NO_DB;
   try {
-    const o = obj(input), choices = bookChoices(o), source = albumSource(o.source);
-    return await saveIllustratedBook(choices.title.trim() || String(o.proposed ?? '').slice(0, 120) || tr("Album de famille"), () => albumBook().build(source, { ...choices, spreads: o.spreads !== false }));
+    const o = obj(input), v = outputs(o), choices = bookChoices(o), source = albumSource(o.source);
+    return await saveIllustratedBook(choices.title.trim() || String(o.proposed ?? '').slice(0, 120) || tr("Album de famille"), () => albumBook(v).build(source, { ...choices, spreads: o.spreads !== false }));
   } catch (err) { return { success: false, error: err.message }; }
 });
 
@@ -1064,7 +1078,7 @@ ipcMain.handle('search:links', safe((id) => {
   const p = db.gen.getPerson(needId(id));
   if (!p) throw new Error(tr("Personne introuvable"));
   const birthYear = p.birth_from != null || p.birth_to != null ? Math.floor((p.birth_from ?? p.birth_to) / 10000) : null;
-  return { success: true, living: db.gen.livingStatus(p, new Date().getFullYear()) !== 'dead', links: searchLinks({ given: p.given || p.name.split(/\s+/)[0], surname: p.surname || '', birthYear }) };
+  return { success: true, living: db.gen.livingStatus(p, new Date().getFullYear()) !== 'dead', private: !!p.private, links: searchLinks({ given: p.given || p.name.split(/\s+/)[0], surname: p.surname || '', birthYear }) };
 }, NO_DB));
 ipcMain.handle('search:open', async (e, url) => {
   if (typeof url !== 'string' || !isAllowedSearchUrl(url)) return { success: false, error: tr("Adresse non autorisée") };
@@ -1277,7 +1291,7 @@ function geneartApi() {
   const base = geneartClient.normalizeBaseUrl(geneartBaseUrl());
   if (!geneart || geneart.client.origin !== base) {
     const client = geneartClient.createClient({ baseUrl: base, tokenStore: geneartStore, appVersion: app.getVersion() });
-    const service = createGeneArtService({ db: db.sqlite, gen: db.gen, client, makePortrait: makePortraitJpeg, appVersion: app.getVersion() });
+    const service = createGeneArtService({ source: () => outputs({}), client, makePortrait: makePortraitJpeg, appVersion: app.getVersion() });
     geneart = { client, service };
   }
   return geneart;
@@ -1531,7 +1545,7 @@ ipcMain.handle('genealogy:event-people', safe((id) => ({ success: true, people: 
 ipcMain.handle('genealogy:event-person-add', safe((input) => { const i = obj(input); return { success: true, people: db.gen.addEventPerson(needId(i.eventId), needId(i.personId), i.role) }; }, NO_DB));
 ipcMain.handle('genealogy:event-person-remove', safe((input) => { const i = obj(input); return { success: db.gen.removeEventPerson(needId(i.eventId), needId(i.personId)) }; }, NO_DB));
 ipcMain.handle('genealogy:custom-list', safe((id) => ({ success: true, fields: db.gen.listCustomFields(needId(id)) }), NO_DB));
-ipcMain.handle('genealogy:custom-save', safe((input) => { const i = obj(input), f = obj(i.field); return { success: true, id: db.gen.saveCustomField(needId(i.personId), { id: typeof f.id === 'string' ? f.id : undefined, label: f.label, value: f.value }) }; }, NO_DB));
+ipcMain.handle('genealogy:custom-save', safe((input) => { const i = obj(input), f = obj(i.field); return { success: true, id: db.gen.saveCustomField(needId(i.personId), { id: typeof f.id === 'string' ? f.id : undefined, label: f.label, value: f.value, private: typeof f.private === 'boolean' ? f.private : undefined }) }; }, NO_DB));
 ipcMain.handle('genealogy:custom-delete', safe((id) => ({ success: db.gen.deleteCustomField(needId(id)) }), NO_DB));
 ipcMain.handle('research:list', safe((input) => { const i = obj(input); return { success: true, items: db.gen.listResearch({ personId: i.personId ? needId(i.personId) : null, status: i.status === 'todo' || i.status === 'done' ? i.status : null }) }; }, NO_DB));
 ipcMain.handle('research:add', safe((input) => { const i = obj(input); return { success: true, item: db.gen.addResearch({ person_id: i.personId ? needId(i.personId) : null, text: i.text }) }; }, NO_DB));
@@ -1648,7 +1662,8 @@ ipcMain.handle('ai:tree-chat', async (e, input) => {
   if (!db) return NO_DB;
   try {
     const i = obj(input);
-    const chat = require('./ai/treeChat.cjs').createTreeChat(db.sqlite, db.gen);
+    const v = outputs({});                                            // ce qui est privé ne part jamais vers une IA, sans exception
+    const chat = require('./ai/treeChat.cjs').createTreeChat(v.sqlite, v.gen);
     const opts = { focusId: typeof i.focusId === 'string' && isId(i.focusId) ? i.focusId : null, includeLiving: i.includeLiving === true };
     if (i.dryRun === true) { const c = chat.buildContext(String(i.question ?? ''), opts); return { success: true, preview: c.text, people: c.people, total: c.total, chars: c.chars }; }
     const cfg = aiConfig();

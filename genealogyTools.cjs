@@ -567,6 +567,9 @@ function createTools(db, gen, { tx }) {
       }
       if (d.notes && d.notes !== k.notes) fill.notes = k.notes ? `${k.notes}\n\n${d.notes}` : d.notes;
       if (d.research_done && !k.research_done) fill.research_done = 1;
+      if (d.private && !k.private) fill.private = 1;                 // en cas de doute, ce qui était privé le reste
+      const secret = [...new Set(`${k.private_fields || ''},${d.private_fields || ''}`.split(',').filter(Boolean))].join(',');
+      if (secret && secret !== k.private_fields) fill.private_fields = secret;
       // Il faut libérer les noms de colonnes du patch SQL direct.
       const cols = Object.keys(fill);
       if (cols.length) db.prepare(`UPDATE people SET ${cols.map((c) => `${c} = ?`).join(', ')}, updated_at = unixepoch() WHERE id = ?`).run(...cols.map((c) => fill[c]), keepId);
@@ -595,7 +598,7 @@ function createTools(db, gen, { tx }) {
         if (other === keepId) { db.prepare('DELETE FROM unions WHERE id = ?').run(u.id); continue; }
         const [a, b] = ordered(keepId, other);
         const dup = db.prepare('SELECT id FROM unions WHERE a_id = ? AND b_id = ?').get(a, b);
-        if (dup) db.prepare('DELETE FROM unions WHERE id = ?').run(u.id);
+        if (dup) { if (u.private) db.prepare('UPDATE unions SET private = 1 WHERE id = ?').run(dup.id); db.prepare('DELETE FROM unions WHERE id = ?').run(u.id); }
         else db.prepare('UPDATE unions SET a_id = ?, b_id = ? WHERE id = ?').run(a, b, u.id);
       }
       for (const s of db.prepare('SELECT * FROM associations WHERE a_id = ? OR b_id = ?').all(dropId, dropId)) {

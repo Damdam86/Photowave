@@ -1,6 +1,7 @@
 // « Exporter et imprimer » : rapports PDF (fiche, famille, ascendance, descendance) et export de l'arbre (GEDCOM, branche, vivants).
 
 import { tr } from "@/lib/i18n";
+import { useIncludePrivate } from "@/components/family/Private";
 import React, { useEffect, useMemo, useState } from 'react';
 import { FileDown, FileText } from 'lucide-react';
 import { toast } from 'sonner';
@@ -27,6 +28,7 @@ export function ExportReports({ open, onOpenChange, currentPersonId }: Props) {
   const [generations, setGenerations] = useState('5');
   const [numbering, setNumbering] = useState('aboville');
   const [hideLiving, setHideLiving] = useState(false);
+  const [includePrivate, privateOption] = useIncludePrivate();
   const [timelineScope, setTimelineScope] = useState('both');
   const [year, setYear] = useState(() => { const d = new Date(); return d.getFullYear() + (d.getMonth() >= 10 ? 1 : 0); });   // en fin d'année, on prépare la suivante
   const [deceased, setDeceased] = useState(false);
@@ -52,7 +54,7 @@ export function ExportReports({ open, onOpenChange, currentPersonId }: Props) {
   const makeReport = async () => {
     setBusy(true);
     try {
-      const r = await invoke('reports:generate', { type, personId: chosen, generations: Number(generations), hideLiving, numbering, scope: timelineScope, year, deceased });
+      const r = await invoke('reports:generate', { type, personId: chosen, generations: Number(generations), hideLiving, includePrivate, numbering, scope: timelineScope, year, deceased });
       if (r?.success) toast.success(tr("Rapport enregistré : {0}", r.filePath));
       else if (r && r.error !== 'Annulé') toast.error(r.error || tr("Rapport impossible"));
     } finally { setBusy(false); }
@@ -63,13 +65,14 @@ export function ExportReports({ open, onOpenChange, currentPersonId }: Props) {
     try {
       const isJson = format === 'json';
       const r = await invoke('genealogy:export', {
-        format: isJson ? 'json' : 'gedcom', version: format === 'gedcom7' ? 7 : 5, living: isJson ? 'keep' : living, photos: !isJson && withPhotos,
+        format: isJson ? 'json' : 'gedcom', version: format === 'gedcom7' ? 7 : 5, living: isJson ? 'keep' : living, photos: !isJson && withPhotos, includePrivate,
         ...(scope === 'branch' && !isJson ? { branch: { rootId: chosen, mode, generations: branchGens ? Number(branchGens) : null } } : {}),
       });
       if (r?.success) {
         const s = r.stats;
         setResult(s ? tr("{0} personne{1} exportée{2}{3}{4}{5}", s.people, s.people > 1 ? 's' : '', s.people > 1 ? 's' : '', s.hiddenLiving ? ` · ${s.hiddenLiving} vivante${s.hiddenLiving > 1 ? 's' : ''} exclue${s.hiddenLiving > 1 ? 's' : ''}` : '', s.maskedLiving ? tr(" · {0} vivante{1} masquée{2}", s.maskedLiving, s.maskedLiving > 1 ? 's' : '', s.maskedLiving > 1 ? 's' : '') : '', s.unknownStatus ? tr(" · ⚠ {0} sans date : statut vivant/décédé inconnu (exportée{1} telle{2} quelle{3})", s.unknownStatus, s.unknownStatus > 1 ? 's' : '', s.unknownStatus > 1 ? 's' : '', s.unknownStatus > 1 ? 's' : '') : '') : tr("Sauvegarde enregistrée"));
         if (s?.photos != null) setResult((t) => [t, s.photos ? tr("{0} photo(s) ou acte(s) copié(s) dans « {1} »", s.photos, s.photoFolder) : tr("aucune photo à joindre"), s.withheld ? tr("{0} non joint(s) : une personne vivante y figure", s.withheld) : '', s.lost ? tr("{0} fichier(s) introuvable(s) ou illisible(s)", s.lost) : ''].filter(Boolean).join(' · '));
+        if (s?.maskedPrivate) setResult((t) => `${t} · ${tr("{0} {0|personne privée masquée|personnes privées masquées}", s.maskedPrivate)}`);
         toast.success(tr("Exporté : {0}", r.filePath));
       } else if (r && r.error !== 'Annulé') toast.error(r.error || tr("Échec de l'export"));
     } finally { setBusy(false); }
@@ -145,6 +148,7 @@ export function ExportReports({ open, onOpenChange, currentPersonId }: Props) {
             {type === 'birthdays'
               ? <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={deceased} onChange={(e) => setDeceased(e.target.checked)} />{tr("Ajouter les personnes décédées")}</label>
               : <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={hideLiving} onChange={(e) => setHideLiving(e.target.checked)} />{tr("Masquer les personnes vivantes (nom, dates, métier)")}</label>}
+            {privateOption}
             <div className="flex justify-end"><Button onClick={makeReport} disabled={busy || (!chosen && type !== 'birthdays')} className="gap-1.5"><FileText size={14} />{busy ? tr("Création…") : tr("Créer le PDF")}</Button></div>
           </div>
         ) : (
@@ -190,6 +194,7 @@ export function ExportReports({ open, onOpenChange, currentPersonId }: Props) {
                 <p className="text-[11px] text-muted-foreground">{tr("Une personne est « vivante » si elle est déclarée telle, ou née depuis moins de 110 ans sans date de décès.")}</p>
                 <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={withPhotos} onChange={(e) => setWithPhotos(e.target.checked)} />
                   <span>{tr("Joindre les photos et les actes")}<span className="block text-[11px] text-muted-foreground">{tr("Des copies sont placées dans un dossier à côté du fichier : gardez les deux ensemble. Si vous masquez ou excluez les personnes vivantes, les photos où l'une d'elles est identifiée ne sont pas jointes ; une personne que vous n'avez pas nommée peut rester visible.")}</span></span></label>
+                {privateOption}
               </>
             )}
             {result && <p className="text-sm rounded-md bg-muted/50 px-3 py-2" role="status">{result}</p>}

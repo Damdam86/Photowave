@@ -51,6 +51,9 @@ const kids = (n, tag) => (n ? n.children.filter((c) => c.tag === tag) : []);
 const kid = (n, tag) => kids(n, tag)[0] || null;
 const val = (n, tag) => { const c = kid(n, tag); return c ? c.value.trim() : ''; };
 
+/** Marque « privé » d'une ligne : RESN (GEDCOM), ou les étiquettes propres à certains logiciels. RESN locked = « ne pas modifier », rien de secret. */
+const isPrivate = (n) => !!n && n.children.some((c) => (c.tag === 'RESN' && /confidential|privacy/i.test(c.value)) || (/^_PRI(V|VE|VATE)$/.test(c.tag) && !/^(n|no|non|0|false)$/i.test(c.value.trim())));
+
 function convertDate(raw) {
   let t = String(raw || '').trim();
   if (!t) return null;
@@ -141,6 +144,9 @@ function parseGedcom(text) {
   if (charset === 'ANSEL') warn(tr("Encodage ANSEL : les caractères accentués peuvent être incorrects (réexportez en UTF-8 si possible)"));
 
   const notes = new Map(roots.filter((r) => (r.tag === 'NOTE' || r.tag === 'SNOTE') && r.xref).map((r) => [r.xref, r.value]));
+  const privateNotes = new Set(roots.filter((r) => (r.tag === 'NOTE' || r.tag === 'SNOTE') && isPrivate(r)).map((r) => r.xref));
+  const privateNote = (n) => [...kids(n, 'NOTE'), ...kids(n, 'SNOTE')].some((x) => isPrivate(x) || privateNotes.has(x.value.trim()));
+  let unmarked = roots.filter((r) => (r.tag === 'SOUR' || r.tag === 'OBJE') && isPrivate(r)).length;      // PhotoWave n'a pas de marque pour elles : on le dira
   const individuals = [];
   const families = [];
   const sources = new Map(roots.filter((r) => r.tag === 'SOUR' && r.xref).map((r) => [r.xref, {
@@ -162,19 +168,23 @@ function parseGedcom(text) {
           const value = c.value.trim();
           const typeLabel = c.tag === 'EVEN' ? (val(c, 'TYPE').toLowerCase() || 'event') : EVENT_TAGS[c.tag];
           events.push({
+            private: isPrivate(c) || privateNote(c),
             type: typeLabel, date: convertDate(val(c, 'DATE')), place: pl.place, lat: pl.lat, lon: pl.lon,
             description: [value && value.toUpperCase() !== 'Y' ? value : '', note].filter(Boolean).join('\n') || null,
             cites: citesOf(c, notes),
             assoc: kids(c, 'ASSO').map((a) => ({ xref: a.value.trim(), role: val(a, 'RELA') || assocRole7(a) })),
           });
         } else if (c.tag === 'FACT' && val(c, 'TYPE')) {
-          facts.push({ label: val(c, 'TYPE'), value: c.value.trim() });      // rubrique personnelle (exportée par PhotoWave ou d'autres logiciels)
+          facts.push({ label: val(c, 'TYPE'), value: c.value.trim(), private: isPrivate(c) });      // rubrique personnelle (exportée par PhotoWave ou d'autres logiciels)
         } else if (ATTR_TAGS[c.tag]) {
-          events.push({ type: ATTR_TAGS[c.tag], date: convertDate(val(c, 'DATE')), ...(({ place, lat, lon }) => ({ place, lat, lon }))(parsePlace(c)), description: c.value.trim() || null });
+          events.push({ private: isPrivate(c), type: ATTR_TAGS[c.tag], date: convertDate(val(c, 'DATE')), ...(({ place, lat, lon }) => ({ place, lat, lon }))(parsePlace(c)), description: c.value.trim() || null });
         }
       }
+      unmarked += r.children.filter((c) => ['NAME', 'SOUR', 'OBJE', 'SEX'].includes(c.tag) && isPrivate(c)).length;
       individuals.push({
         xref: r.xref,
+        private: isPrivate(r),
+        privateFields: [isPrivate(birth) && 'birth', isPrivate(death) && 'death', kids(r, 'OCCU').some(isPrivate) && 'profession', privateNote(r) && 'notes'].filter(Boolean),
         name: display || tr("Sans nom ({0})", r.xref),
         given: main.given, surname: main.surname,
         gender: sex === 'M' || sex === 'F' ? sex : null,
@@ -194,6 +204,7 @@ function parseGedcom(text) {
       const mp = marr ? parsePlace(marr) : {};
       families.push({
         xref: r.xref,
+        private: isPrivate(r) || isPrivate(marr) || isPrivate(div),
         husb: val(r, 'HUSB') || null, wife: val(r, 'WIFE') || null,
         children: kids(r, 'CHIL').map((c) => c.value.trim()),
         marriage: marr ? { date: convertDate(val(marr, 'DATE')), place: mp.place || null, cites: citesOf(marr, notes) } : null,
@@ -201,10 +212,12 @@ function parseGedcom(text) {
       });
     }
   }
+  if (unmarked) warn(tr("{0} nom(s), source(s) ou photo(s) sont marqués « privé » dans ce fichier : PhotoWave ne reprend pas cette marque pour eux, vérifiez-les après l'import.", unmarked));
   // Même parcours que ci-dessus : le rang d'un événement dans la fiche désigne events[rang].
   const isEvent = (c) => !!EVENT_TAGS[c.tag] || (!!ATTR_TAGS[c.tag] && !(c.tag === 'FACT' && val(c, 'TYPE')));
   const media = readMedia(roots, { convertDate, isEvent });
-  return { individuals, families, sources, media, version: val(kid(head, 'GEDC'), 'VERS') || null, warnings, charset, source: val(head, 'SOUR') };
+  const privates = individuals.reduce((n, p) => n + (p.private ? 1 : 0) + p.privateFields.length + [...p.events, ...p.facts].filter((e) => e.private).length, families.filter((f) => f.private).length);
+  return { individuals, families, sources, media, privates, version: val(kid(head, 'GEDC'), 'VERS') || null, warnings, charset, source: val(head, 'SOUR') };
 }
 
 /** Importe dans la base. Retourne un rapport, ou { skipped } si ce fichier a déjà été importé. */
@@ -260,6 +273,8 @@ function importGedcom(gen, db, buffer, { force = false, onMedia = null } = {}) {
       }
       if (p.profession) patch.profession = p.profession;
       if (p.notes) patch.notes = p.notes;
+      if (p.private) patch.private = true;
+      if (p.privateFields.length) patch.private_fields = p.privateFields;
       const person = gen.createPerson(patch);
       report.people++;
       if (p.xref) { ids.set(p.xref, person.id); addRef.run(person.id, sourceHash, p.xref); }
@@ -270,7 +285,7 @@ function importGedcom(gen, db, buffer, { force = false, onMedia = null } = {}) {
         gen.addName(person.id, n); report.names++;
       }
       for (const e of p.events) {
-        const ev = gen.createEvent({ person_id: person.id, event_type: e.type, event_date: e.date, place_label: e.place, description: e.description });
+        const ev = gen.createEvent({ person_id: person.id, event_type: e.type, event_date: e.date, place_label: e.place, description: e.description, private: e.private });
         cite(e.cites, 'event', ev.id);
         if (!eventIds.has(p.xref)) eventIds.set(p.xref, []);
         eventIds.get(p.xref).push(ev.id);
@@ -299,6 +314,7 @@ function importGedcom(gen, db, buffer, { force = false, onMedia = null } = {}) {
             kind: f.marriage ? 'marriage' : 'partnership',
             start_date: f.marriage?.date, end_date: f.divorce?.date, place: f.marriage?.place,
           });
+          if (uid && f.private) gen.updateUnion(uid, { private: true });
           if (uid) { report.unions++; cite(f.marriage?.cites, 'union', uid); }
         } catch (e) { report.skipped++; warn(tr("Union {0} ignorée : {1}", f.xref, e.message)); }
       }
@@ -353,7 +369,7 @@ function previewGedcom(db, buffer) {
     withNames: ind.filter((p) => p.given || p.surname).length, noName: ind.filter((p) => !p.given && !p.surname).length,
     events: ind.reduce((s, p) => s + p.events.length, 0), dates, unreadableDates: unreadable,
     dateSamples: [...dateSamples.entries()].map(([raw, read]) => ({ raw, read })), placeSamples: topPlaces, placeLevels: commas,
-    mediaRefs: parsed.media.length, warnings: parsed.warnings,
+    mediaRefs: parsed.media.length, privates: parsed.privates, warnings: parsed.warnings,
     alreadyImported: !!db.prepare('SELECT 1 FROM external_refs WHERE source = ? LIMIT 1').get(hash),
   };
 }

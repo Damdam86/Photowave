@@ -1,6 +1,7 @@
 // Préparer le livre « Les générations » : sens, nombre de générations, photos, couverture, titres ; en PDF illustré ou en Word à compléter.
 
 import { tr } from "@/lib/i18n";
+import { useIncludePrivate } from "@/components/family/Private";
 import React, { useEffect, useState } from 'react';
 import { BookOpen } from 'lucide-react';
 import { toast } from 'sonner';
@@ -24,6 +25,7 @@ export function GenerationsBookForm({ personId, options, onPerson }: { personId:
   const [author, setAuthor] = useState('');
   const [photos, setPhotos] = useState(true);
   const [hideLiving, setHideLiving] = useState(false);
+  const [includePrivate, privateOption] = useIncludePrivate();
   const [busy, setBusy] = useState(false);
   const [info, setInfo] = useState('');
   const word = format === 'docx';
@@ -33,18 +35,18 @@ export function GenerationsBookForm({ personId, options, onPerson }: { personId:
     if (!personId) return;
     let off = false;
     setPlan(null); setError(''); setInfo('');
-    invoke('book:generations-prepare', { personId, mode, generations: Number(generations), hideLiving }).then((r) => {
+    invoke('book:generations-prepare', { personId, mode, generations: Number(generations), hideLiving, includePrivate }).then((r) => {
       if (off) return;
       if (!r?.success) { setError(r?.error || tr("Livre impossible")); return; }
       setPlan(r); setCoverId(r.coverId); setKept(new Set(r.photos.filter((p: Photo) => p.selected).map((p: Photo) => p.id)));
     }).catch((e) => { if (!off) setError(String(e?.message ?? e)); });
     return () => { off = true; };
-  }, [personId, mode, generations, hideLiving]);
+  }, [personId, mode, generations, hideLiving, includePrivate]);
 
   const create = async () => {
     setBusy(true); setInfo('');
     try {
-      const common = { personId, mode, generations: Number(generations), title, author, hideLiving };
+      const common = { personId, mode, generations: Number(generations), title, author, hideLiving, includePrivate };
       const r = word ? await invoke('book:generate', { ...common, photos }) : await invoke('book:generations-generate', { ...common, photoIds: [...kept], coverId, titles });
       if (r?.success) {
         const s = r.stats;
@@ -99,6 +101,7 @@ export function GenerationsBookForm({ personId, options, onPerson }: { personId:
       )}
       {word && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={photos} onChange={(e) => setPhotos(e.target.checked)} />{tr("Inclure les portraits et les photos (jusqu'à 3 par personne)")}</label>}
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={hideLiving} onChange={(e) => setHideLiving(e.target.checked)} />{tr("Masquer les personnes vivantes (et les photos où elles sont reconnues)")}</label>
+      {privateOption}
       {info && <p className="text-sm rounded-md bg-muted/50 px-3 py-2" role="status">{info}</p>}
       <div className="flex items-center gap-3 justify-end">
         <span className="text-[11px] text-muted-foreground">{word ? tr("Le fichier Word garde les titres structurés (volet de navigation).") : tr("PDF au format A4. Pour voir l'arbre entier à l'écran, choisissez l'affichage sur deux pages avec couverture.")}</span>
