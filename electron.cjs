@@ -1712,6 +1712,19 @@ ipcMain.handle('ai:tree-chat', async (e, input) => {
 // Suggestions de lieux : liste officielle des communes embarquée + lieux déjà saisis. Tout est local, rien n'est envoyé.
 const gazetteer = require('./gazetteer.cjs').createGazetteer();
 ipcMain.handle('places:suggest', safe((q) => ({ success: true, suggestions: gazetteer.suggest(String(q ?? '').slice(0, 120), { known: db.gen.placeNames() }) }), NO_DB));
+
+// ─── Où chercher l'acte ? ───────────────────────────────────────────────────
+const { createArchiveGuide, createActSearch } = require('./archiveGuide.cjs');
+const archiveGuide = createArchiveGuide(gazetteer);
+const actSearch = () => createActSearch(db.sqlite, db.gen, archiveGuide);
+ipcMain.handle('archives:person', safe((id) => ({ success: true, ...actSearch().forPerson(needId(id)) }), NO_DB));
+ipcMain.handle('archives:tree', safe(() => ({ success: true, ...actSearch().byDepartment() }), NO_DB));
+ipcMain.handle('archives:open', safe(async (id) => {      // l'écran donne un identifiant, jamais une adresse
+  const url = archiveGuide.urlOf(id);
+  if (!url) throw new Error(tr("Adresse non autorisée"));
+  await shell.openExternal(url);
+  return { success: true };
+}));
 // Actes numérisés parmi les photos (voir acts.cjs).
 const actIds = (v) => { const ids = toIdList(v, 5000); if (!ids.length) throw new Error(tr("Liste de photos invalide")); return ids; };
 ipcMain.handle('acts:counts', safe(() => ({ success: true, ...db.acts.counts() }), NO_DB));

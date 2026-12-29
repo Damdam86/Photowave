@@ -50,6 +50,7 @@ The project is young (version 0.x). Keep a backup of any data that matters to yo
 - Several tree views, full profiles, life timeline
 - Approximate dates ("about 1950"), French Republican calendar, sources and documents
 - Relationship between two people, common ancestors, censuses
+- “Where to find the record?”: for each birth, marriage or death without a record, what exists for that period and the right French departmental archives website; the list for the whole tree, by department
 - GEDCOM import and export, PDF reports, family book in Word format
 - “The album” book: large photos by period, album, event or branch, with a who's who for group photos (PDF)
 - “The generations” book: the tree across two pages, then one chapter per generation with portraits, stories and photos (PDF)
@@ -110,4 +111,4 @@ The app is free and complete. It will be funded by [GeneArt](docs/en/GENEART_BRI
 
 Copyright © 2025-2026 Damien Cohen and contributors.
 
-**Thanks to** Electron, React, better-sqlite3, ONNX Runtime, OpenCV Zoo (YuNet model, MIT, and SFace, Apache-2.0), libheif-js (LGPL-3.0), UTIF (MIT), shadcn/ui, Tailwind CSS and Leaflet. List of French municipalities: Etalab and INSEE, Licence Ouverte 2.0. Maps: © OpenStreetMap contributors.
+**Thanks to** Electron, React, better-sqlite3, ONNX Runtime, OpenCV Zoo (YuNet model, MIT, and SFace, Apache-2.0), libheif-js (LGPL-3.0), UTIF (MIT), shadcn/ui, Tailwind CSS and Leaflet. List of French municipalities: Etalab and INSEE, Licence Ouverte 2.0. Departmental archives websites: [data.gouv.fr](https://www.data.gouv.fr/datasets/principaux-corpus-darchives-numerises-et-mis-en-ligne-par-les-archives-departementales), Licence Ouverte 2.0. Maps: © OpenStreetMap contributors.

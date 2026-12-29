@@ -351,10 +351,13 @@ function createTools(db, gen, { tx }) {
   function relationPath(aId, bId, limit = 40) {
     const prev = new Map([[aId, null]]);
     let frontier = [aId];
+    const up = db.prepare('SELECT parent_id id FROM parent_child WHERE child_id = ?'), down = db.prepare('SELECT child_id id FROM parent_child WHERE parent_id = ?');
+    const beside = new Map();                    // toutes les unions d'un coup : les relire à chaque pas prenait des secondes sur un grand arbre
+    for (const u of db.prepare('SELECT a_id, b_id FROM unions').all()) for (const [x, y] of [[u.a_id, u.b_id], [u.b_id, u.a_id]]) { if (!beside.has(x)) beside.set(x, []); beside.get(x).push({ id: y }); }
     const nb = (x) => [
-      ...db.prepare('SELECT parent_id id FROM parent_child WHERE child_id = ?').all(x).map((r) => ({ id: r.id, via: 'parent' })),
-      ...db.prepare('SELECT child_id id FROM parent_child WHERE parent_id = ?').all(x).map((r) => ({ id: r.id, via: 'enfant' })),
-      ...db.prepare('SELECT CASE WHEN a_id = ? THEN b_id ELSE a_id END id FROM unions WHERE a_id = ? OR b_id = ?').all(x, x, x).map((r) => ({ id: r.id, via: 'conjoint' })),
+      ...up.all(x).map((r) => ({ id: r.id, via: 'parent' })),
+      ...down.all(x).map((r) => ({ id: r.id, via: 'enfant' })),
+      ...(beside.get(x) || []).map((r) => ({ id: r.id, via: 'conjoint' })),
     ];
     for (let d = 0; d < limit && frontier.length && !prev.has(bId); d++) {
       const next = [];

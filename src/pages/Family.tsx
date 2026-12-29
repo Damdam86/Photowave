@@ -5,7 +5,7 @@ import { NBSP, tr } from "@/lib/i18n";
 import { FolderStatusBar } from '@/components/family/FolderStatusBar';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Plus, Search, Crown, ChevronLeft, ChevronRight, Sparkles, Download, Upload, Printer, BookMarked, CalendarDays, Replace, ClipboardList, FileText, Users, MapPin, ChevronDown, Wrench, UserPlus, GitMerge, GitCompareArrows, Undo2, History as HistoryIcon } from 'lucide-react';
+import { Plus, Search, Crown, ChevronLeft, ChevronRight, Sparkles, Download, Upload, Printer, BookMarked, CalendarDays, Replace, ClipboardList, Landmark, FileText, Users, MapPin, ChevronDown, Wrench, UserPlus, GitMerge, GitCompareArrows, Undo2, History as HistoryIcon } from 'lucide-react';
 import { toast } from 'sonner';
 
 import {
@@ -31,6 +31,7 @@ import { FamilyChecks } from '@/components/family/FamilyChecks';
 import { FamilySheets } from '@/components/family/FamilySheets';
 import { SourcesDialog } from '@/components/family/SourcesDialog';
 import { DateConverter } from '@/components/family/DateTools';
+import { ActsToFindDialog } from '@/components/family/ActsToFind';
 import { FindReplaceDialog, ResearchDialog } from '@/components/family/GenealogistTools';
 import { ExportReports } from '@/components/family/ExportReports';
 import { ParentToSiblingsDialog, readAuto, writeAuto, type ParentOffer } from '@/components/family/ParentToSiblings';
@@ -292,6 +293,7 @@ export default function Family() {
   const [sourcesOpen, setSourcesOpen] = useState(false);
   const [calendarsOpen, setCalendarsOpen] = useState(false);
   const [researchOpen, setResearchOpen] = useState(false);
+  const [actsOpen, setActsOpen] = useState(false);
   const [replaceOpen, setReplaceOpen] = useState(false);
   const [actOpen, setActOpen] = useState(false);
   const [mergeOpen, setMergeOpen] = useState(false);
@@ -452,6 +454,7 @@ export default function Family() {
                     <DropdownMenuItem onSelect={() => setSearchOpen(true)}><Search size={14} className="mr-2" />{tr("Recherche avancée")}</DropdownMenuItem>
                     <DropdownMenuItem onSelect={() => setPlacesOpen(true)}><MapPin size={14} className="mr-2" />{tr("Index des lieux")}</DropdownMenuItem>
                     <DropdownMenuItem onSelect={() => setSourcesOpen(true)}><BookMarked size={14} className="mr-2" />{tr("Sources et registres")}</DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => setActsOpen(true)}><Landmark size={14} className="mr-2" />{tr("Actes à chercher")}</DropdownMenuItem>
                     <DropdownMenuItem onSelect={() => setResearchOpen(true)}><ClipboardList size={14} className="mr-2" />{tr("Journal des recherches")}</DropdownMenuItem>
                     <DropdownMenuSeparator />
                     <DropdownMenuItem onSelect={() => setChatOpen(true)}><Sparkles size={14} className="mr-2" />{tr("Discuter avec mon arbre (IA)…")}</DropdownMenuItem>
@@ -759,6 +762,7 @@ export default function Family() {
       <BulkAddDialog open={bulkOpen} onOpenChange={setBulkOpen} personId={currentPerson ? getPersonId(currentPerson) ?? '' : ''} personName={currentPerson ?? ''} onDone={async () => { await loadFamilyData(); loadDbPersons(); setChecksKey((k) => k + 1); }} />
       <AdvancedSearchDialog open={searchOpen} onOpenChange={setSearchOpen} onOpenPerson={openPersonById} />
       <PlacesDialog open={placesOpen} onOpenChange={setPlacesOpen} onOpenPerson={openPersonById} />
+      <ActsToFindDialog open={actsOpen} onOpenChange={setActsOpen} onOpenPerson={openPersonById} />
       <ResearchDialog open={researchOpen} onOpenChange={setResearchOpen} onOpenPerson={openPersonById} />
       <FindReplaceDialog open={replaceOpen} onOpenChange={setReplaceOpen} onChanged={async () => { await loadFamilyData(); loadDbPersons(); setChecksKey((k) => k + 1); }} />
 

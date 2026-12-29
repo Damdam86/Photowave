@@ -1,0 +1,20 @@
+name: Vérifier les sites d'archives
+
+# Vérifie que les sites des archives départementales proposés par l'application répondent encore.
+# Onglet Actions › Vérifier les sites d'archives › Run workflow. À faire avant une version.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  liens:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/check-archives.mjs

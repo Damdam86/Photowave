@@ -26,6 +26,7 @@
     "models:fetch": "node scripts/fetch-face-models.mjs",
     "models:verify": "node scripts/fetch-face-models.mjs --verify",
     "e2e:geneart": "node scripts/e2e-geneart.mjs",
+    "archives:check": "node scripts/check-archives.mjs",
     "release:check": "node scripts/check-release-inputs.mjs",
     "dist:mac": "npm run release:check && npm run build && electron-builder --config electron-builder.config.cjs --mac --publish never",
     "dist:linux": "npm run release:check && npm run build && electron-builder --config electron-builder.config.cjs --linux --publish never",

@@ -95,7 +95,7 @@ function createGazetteer(file) {
     return out.slice(0, limit);
   }
 
-  return { suggest, source: () => get().source, size: () => get().entries.length };
+  return { suggest, entries: () => get().entries, source: () => get().source, size: () => get().entries.length };
 }
 
 module.exports = { createGazetteer, norm, COUNTRIES };

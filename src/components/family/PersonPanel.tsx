@@ -17,6 +17,7 @@ import { api, type TimelinePhoto } from '@/lib/api';
 import { PhotoThumb } from '@/components/PhotoThumb';
 import { FaceEvolution } from './FaceEvolution';
 import { DateHint } from './DateTools';
+import { ActsToFind } from './ActsToFind';
 import { SearchLinks } from './SearchLinks';
 import { ExtendedFamily } from './ExtendedFamily';
 import { LifeTimeline } from './LifeTimeline';
@@ -398,6 +399,7 @@ export function PersonPanel(props: PersonPanelProps) {
       {onAddRelative && <QuickAdd personId={personId} personName={name} onAdd={onAddRelative} />}
       </>)}
 
+      {tab === 'identity' && personId && typeof window !== 'undefined' && !!window.electronAPI && <ActsToFind personId={personId} refreshKey={[birthDate, deathDate, birthPlace, deathPlace, isAlive, spouse].join('|')} />}
       {tab === 'identity' && personId && typeof window !== 'undefined' && !!window.electronAPI && <SearchLinks personId={personId} name={name} />}
 
       {/* Profession */}

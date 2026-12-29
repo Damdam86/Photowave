@@ -48,6 +48,7 @@ Le projet est jeune (version 0.x). Gardez une sauvegarde de vos données importa
 - Arbre en plusieurs vues, fiches complètes, frise de vie
 - Dates approximatives (« vers 1950 »), calendrier républicain, sources et documents
 - Lien de parenté entre deux personnes, ancêtres communs, recensements
+- « Où chercher l'acte ? » : pour chaque naissance, mariage ou décès sans acte, ce qui existe à cette époque et le site des archives du bon département ; la liste de tout l'arbre, par département
 - Import et export GEDCOM, rapports PDF, livre de famille au format Word
 - Livre « L'album » : de grandes photos par période, album, événement ou branche, avec « qui est qui » sur les groupes (PDF)
 - Livre « Les générations » : l'arbre en double page, puis un chapitre par génération avec portraits, récits et photos (PDF)
@@ -108,4 +109,4 @@ Le logiciel est gratuit et complet. Il sera financé par [GeneArt](docs/GENEART_
 
 Copyright © 2025-2026 Damien Cohen et les contributeurs.
 
-**Merci à** Electron, React, better-sqlite3, ONNX Runtime, OpenCV Zoo (modèles YuNet, MIT, et SFace, Apache-2.0), libheif-js (LGPL-3.0), UTIF (MIT), shadcn/ui, Tailwind CSS et Leaflet. Liste des communes : Etalab et INSEE, Licence Ouverte 2.0. Cartes : © contributeurs OpenStreetMap.
+**Merci à** Electron, React, better-sqlite3, ONNX Runtime, OpenCV Zoo (modèles YuNet, MIT, et SFace, Apache-2.0), libheif-js (LGPL-3.0), UTIF (MIT), shadcn/ui, Tailwind CSS et Leaflet. Liste des communes : Etalab et INSEE, Licence Ouverte 2.0. Sites des archives départementales : [data.gouv.fr](https://www.data.gouv.fr/datasets/principaux-corpus-darchives-numerises-et-mis-en-ligne-par-les-archives-departementales), Licence Ouverte 2.0. Cartes : © contributeurs OpenStreetMap.

@@ -1,0 +1,495 @@
+{
+ "source": "Archives départementales en ligne, data.gouv.fr, 15 octobre 2025 — Licence Ouverte 2.0",
+ "sites": {
+  "10": {
+   "url": "https://www.archives-aube.fr",
+   "military": 1,
+   "census": 1
+  },
+  "11": {
+   "url": "https://archivesdepartementales.aude.fr/",
+   "military": 1,
+   "census": 1
+  },
+  "12": {
+   "url": "http://archives.aveyron.fr",
+   "military": 1,
+   "census": 1
+  },
+  "13": {
+   "url": "http://www.archives13.fr",
+   "military": 1,
+   "census": 1
+  },
+  "14": {
+   "url": "https://archives.calvados.fr",
+   "military": 1,
+   "census": 1
+  },
+  "15": {
+   "url": "http://archives.cantal.fr/",
+   "military": 1,
+   "census": 1
+  },
+  "16": {
+   "url": "https://archives.lacharente.fr/",
+   "military": 1,
+   "census": 1
+  },
+  "17": {
+   "url": "https://archives.charente-maritime.fr",
+   "military": 1,
+   "census": 1
+  },
+  "18": {
+   "url": "http://www.archives18.fr",
+   "military": 1,
+   "census": 1
+  },
+  "19": {
+   "url": "https://www.archives.correze.fr",
+   "military": 1,
+   "census": 1
+  },
+  "21": {
+   "url": "https://archives.cotedor.fr",
+   "military": 1,
+   "census": 1
+  },
+  "22": {
+   "url": "http://archives.cotesdarmor.fr",
+   "military": 1,
+   "census": 1
+  },
+  "23": {
+   "url": "http://archives.creuse.fr",
+   "military": 1,
+   "census": 1
+  },
+  "24": {
+   "url": "http://archives-num.dordogne.fr",
+   "military": 1,
+   "census": 1
+  },
+  "25": {
+   "url": "http://archives.doubs.fr/",
+   "military": 1,
+   "census": 1
+  },
+  "26": {
+   "url": "http://archives.ladrome.fr/",
+   "military": 1,
+   "census": 1
+  },
+  "27": {
+   "url": "http://archives.eure.fr",
+   "military": 1,
+   "census": 1
+  },
+  "28": {
+   "url": "https://archives28.fr/",
+   "military": 1,
+   "census": 1
+  },
+  "29": {
+   "url": "https://archives.finistere.fr",
+   "military": 1,
+   "census": 1
+  },
+  "30": {
+   "url": "http://archives.gard.fr",
+   "military": 1,
+   "census": 1
+  },
+  "31": {
+   "url": "http://archives.haute-garonne.fr",
+   "military": 1,
+   "census": 1
+  },
+  "32": {
+   "url": "http://www.archives32.fr/",
+   "military": 1,
+   "census": 1
+  },
+  "33": {
+   "url": "http://archives.gironde.fr",
+   "military": 1,
+   "census": 1
+  },
+  "34": {
+   "url": "http://archives-pierresvives.herault.fr/",
+   "military": 1,
+   "census": 1
+  },
+  "35": {
+   "url": "http://archives.ille-et-vilaine.fr/",
+   "military": 1,
+   "census": 1
+  },
+  "36": {
+   "url": "http://www.archives36.fr/",
+   "military": 1,
+   "census": 1
+  },
+  "37": {
+   "url": "https://archives.touraine.fr",
+   "military": 1,
+   "census": 1
+  },
+  "38": {
+   "url": "https://archives.isere.fr/",
+   "military": 1,
+   "census": 1
+  },
+  "39": {
+   "url": "https://archives39.fr/",
+   "military": 1,
+   "census": 1
+  },
+  "40": {
+   "url": "http://www.archives.landes.fr",
+   "military": 1,
+   "census": 1
+  },
+  "41": {
+   "url": "http://www.culture41.fr/Archives-departementales",
+   "military": 1,
+   "census": 1
+  },
+  "42": {
+   "url": "https://archives.loire.fr",
+   "military": 1,
+   "census": 1
+  },
+  "43": {
+   "url": "http://www.archives43.fr/",
+   "military": 1,
+   "census": 1
+  },
+  "44": {
+   "url": "http://archives.loire-atlantique.fr",
+   "military": 1,
+   "census": 1
+  },
+  "45": {
+   "url": "http://www.archives-loiret.fr",
+   "military": 1,
+   "census": 1
+  },
+  "46": {
+   "url": "http://archives.lot.fr",
+   "military": 1,
+   "census": 1
+  },
+  "47": {
+   "url": "https://archivesdepartementales.lotetgaronne.fr",
+   "military": 1,
+   "census": 1
+  },
+  "48": {
+   "url": "http://archives.lozere.fr/",
+   "military": 1
+  },
+  "49": {
+   "url": "https://archives.maine-et-loire.fr",
+   "military": 1
+  },
+  "50": {
+   "url": "http://archives.manche.fr/",
+   "military": 1
+  },
+  "51": {
+   "url": "https://archives.marne.fr/",
+   "military": 1,
+   "census": 1
+  },
+  "52": {
+   "url": "https://haute-marne.fr/archives-departementales",
+   "military": 1,
+   "census": 1
+  },
+  "53": {
+   "url": "https://archives.lamayenne.fr/",
+   "military": 1,
+   "census": 1
+  },
+  "54": {
+   "url": "https://archives.meurthe-et-moselle.fr",
+   "military": 1,
+   "census": 1
+  },
+  "55": {
+   "url": "http://archives.meuse.fr/",
+   "military": 1,
+   "census": 1
+  },
+  "56": {
+   "url": "https://patrimoines-archives.morbihan.fr",
+   "military": 1,
+   "census": 1
+  },
+  "57": {
+   "url": "http://www.archives57.com",
+   "military": 1,
+   "census": 1
+  },
+  "58": {
+   "url": "http://archives.nievre.fr",
+   "military": 1,
+   "census": 1
+  },
+  "59": {
+   "url": "https://archivesdepartementales.lenord.fr/",
+   "military": 1,
+   "census": 1
+  },
+  "60": {
+   "url": "http://archives.oise.fr",
+   "military": 1,
+   "census": 1
+  },
+  "61": {
+   "url": "https://archives.orne.fr",
+   "military": 1,
+   "census": 1
+  },
+  "62": {
+   "url": "http://www.archivespasdecalais.fr/",
+   "military": 1,
+   "census": 1
+  },
+  "63": {
+   "url": "http://www.archivesdepartementales.puydedome.fr/",
+   "military": 1,
+   "census": 1
+  },
+  "64": {
+   "url": "http://archives.le64.fr/",
+   "military": 1
+  },
+  "65": {
+   "url": "http://www.archivesenligne65.fr/",
+   "military": 1,
+   "census": 1
+  },
+  "66": {
+   "url": "https://www.ledepartement66.fr/lesarchivesenligne/",
+   "military": 1,
+   "census": 1
+  },
+  "67": {
+   "url": "https://archives.alsace.eu/"
+  },
+  "68": {
+   "url": "https://archives68.alsace.eu/",
+   "military": 1,
+   "census": 1
+  },
+  "69": {
+   "url": "http://archives.rhone.fr",
+   "military": 1,
+   "census": 1
+  },
+  "70": {
+   "url": "http://archives.haute-saone.fr",
+   "military": 1,
+   "census": 1
+  },
+  "71": {
+   "url": "http://www.archives71.fr",
+   "military": 1,
+   "census": 1
+  },
+  "72": {
+   "url": "http://www.archives.sarthe.com/",
+   "military": 1,
+   "census": 1
+  },
+  "73": {
+   "url": "https://patrimoines.savoie.fr",
+   "military": 1,
+   "census": 1
+  },
+  "74": {
+   "url": "http://archives.hautesavoie.fr/",
+   "military": 1,
+   "census": 1
+  },
+  "75": {
+   "url": "https://archives.paris.fr/",
+   "military": 1,
+   "census": 1
+  },
+  "76": {
+   "url": "http://www.archivesdepartementales76.net",
+   "military": 1,
+   "census": 1
+  },
+  "77": {
+   "url": "http://archives.seine-et-marne.fr/",
+   "military": 1,
+   "census": 1
+  },
+  "78": {
+   "url": "https://archives.yvelines.fr",
+   "military": 1,
+   "census": 1
+  },
+  "79": {
+   "url": "https://archives-deux-sevres-vienne.fr/",
+   "military": 1,
+   "census": 1
+  },
+  "80": {
+   "url": "http://archives.somme.fr",
+   "military": 1,
+   "census": 1
+  },
+  "81": {
+   "url": "https://archives.tarn.fr",
+   "military": 1,
+   "census": 1
+  },
+  "82": {
+   "url": "http://www.archives82.fr/",
+   "military": 1,
+   "census": 1
+  },
+  "83": {
+   "url": "https://archives.var.fr",
+   "military": 1,
+   "census": 1
+  },
+  "84": {
+   "url": "https://archives.vaucluse.fr/",
+   "military": 1,
+   "census": 1
+  },
+  "85": {
+   "url": "http://archives.vendee.fr",
+   "military": 1,
+   "census": 1
+  },
+  "86": {
+   "url": "https://archives-deux-sevres-vienne.fr/",
+   "military": 1,
+   "census": 1
+  },
+  "87": {
+   "url": "http://archives.haute-vienne.fr",
+   "military": 1,
+   "census": 1
+  },
+  "88": {
+   "url": "https://archives.vosges.fr/",
+   "military": 1,
+   "census": 1
+  },
+  "89": {
+   "url": "https://archives.yonne.fr",
+   "military": 1,
+   "census": 1
+  },
+  "90": {
+   "url": "https://archives.territoiredebelfort.fr/",
+   "military": 1,
+   "census": 1
+  },
+  "91": {
+   "url": "http://archives.essonne.fr",
+   "military": 1,
+   "census": 1
+  },
+  "92": {
+   "url": "http://archives.hauts-de-seine.fr",
+   "military": 1,
+   "census": 1
+  },
+  "93": {
+   "url": "https://archives.seinesaintdenis.fr/",
+   "military": 1,
+   "census": 1
+  },
+  "94": {
+   "url": "http://archives.valdemarne.fr/",
+   "military": 1,
+   "census": 1
+  },
+  "95": {
+   "url": "http://archives.valdoise.fr/",
+   "military": 1,
+   "census": 1
+  },
+  "971": {
+   "url": "http://www.archivesguadeloupe.fr/",
+   "military": 1
+  },
+  "972": {
+   "url": "http://www.patrimoines-martinique.org/",
+   "military": 1
+  },
+  "973": {
+   "url": "http://archives.ctguyane.fr",
+   "military": 1
+  },
+  "974": {
+   "url": "http://www.cg974.fr/culture/archives-departementales",
+   "military": 1
+  },
+  "01": {
+   "url": "https://www.archives.ain.fr/",
+   "military": 1,
+   "census": 1
+  },
+  "02": {
+   "url": "https://archives.aisne.fr",
+   "military": 1,
+   "census": 1
+  },
+  "03": {
+   "url": "http://archives.allier.fr/",
+   "military": 1,
+   "census": 1
+  },
+  "04": {
+   "url": "http://www.archives04.fr/",
+   "military": 1,
+   "census": 1
+  },
+  "05": {
+   "url": "https://archives.hautes-alpes.fr/",
+   "military": 1,
+   "census": 1
+  },
+  "06": {
+   "url": "https://www.archives06.fr",
+   "military": 1,
+   "census": 1
+  },
+  "07": {
+   "url": "http://archives.ardeche.fr",
+   "military": 1,
+   "census": 1
+  },
+  "08": {
+   "url": "https://archives.cd08.fr/",
+   "military": 1,
+   "census": 1
+  },
+  "09": {
+   "url": "http://archives.ariege.fr/",
+   "military": 1,
+   "census": 1
+  },
+  "2A": {
+   "url": "https://www.isula.corsica/patrimoine/Archives-de-Corse_r61.html",
+   "military": 1,
+   "census": 1
+  },
+  "2B": {
+   "url": "https://www.isula.corsica/patrimoine/Archives-de-Corse_r61.html",
+   "military": 1,
+   "census": 1
+  }
+ }
+}
