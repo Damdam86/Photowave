@@ -2564,5 +2564,6 @@
  "C'est la date du fichier ou du scan, pas celle de la prise de vue.": "This is the file or scan date, not the date the photo was taken.",
  "Date inconnue (fichier du {0})": "Unknown date (file from {0})",
  "Plusieurs personnes portent ce nom : choisissez dans la liste.": "Several people have this name: choose from the list.",
- "Personne à ce nom : valider créera une nouvelle fiche.": "No one by that name: confirming will create a new record."
+ "Personne à ce nom : valider créera une nouvelle fiche.": "No one by that name: confirming will create a new record.",
+ "Version installée : {0}. Les versions d’essai ne sont pas proposées ici : elles se téléchargent sur la page GitHub du projet.": "Installed version: {0}. Test versions are not offered here: download them from the project's GitHub page."
 }

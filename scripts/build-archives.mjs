@@ -10,7 +10,7 @@ const FIXES = {
   16: 'https://lasource.archives.lacharente.fr/', 41: 'https://www.archives41.fr/', 52: 'https://archives.haute-marne.fr/', 63: 'https://www.archivesdepartementales.puy-de-dome.fr/',
   72: 'https://archives.sarthe.fr/', 84: 'https://memento.vaucluse.fr/',
   // L'ancienne adresse ne répond plus.
-  24: 'https://archives.dordogne.fr/', 50: 'https://www.archives-manche.fr/', 974: 'https://www.departement974.fr/',
+  24: 'https://archives.dordogne.fr/', 50: 'https://www.archives-manche.fr/', 88: 'https://recherche-archives.vosges.fr/', 973: 'https://www.ctguyane.fr/', 974: 'https://www.departement974.fr/',
 };
 const [, , input] = process.argv;
 if (!input) { console.error('Usage : node scripts/build-archives.mjs fichier.csv'); process.exit(1); }

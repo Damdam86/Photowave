@@ -7,7 +7,7 @@ on:
     inputs:
       autres:
         description: Autres adresses à essayer (séparées par des espaces)
-        default: https://recherche-archives.vosges.fr/ https://www.ctguyane.fr/
+        default: ''
         required: false
 
 permissions:

@@ -31,7 +31,7 @@ function createUpdater({ autoUpdater, dialog, getWindow, isPackaged, isEnabled, 
       if (r.response === 0) autoUpdater.quitAndInstall();
     });
     autoUpdater.on('update-not-available', () => {
-      if (manual) { manual = false; say({ message: tr("Vous avez déjà la dernière version.") }); }
+      if (manual) { manual = false; say({ message: tr("Vous avez déjà la dernière version."), detail: tr("Version installée : {0}. Les versions d’essai ne sont pas proposées ici : elles se téléchargent sur la page GitHub du projet.", String(autoUpdater.currentVersion || '')) }); }
     });
     autoUpdater.on('error', (err) => {
       log.warn('Mise à jour :', err && err.message);
