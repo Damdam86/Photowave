@@ -55,6 +55,9 @@ Le projet est jeune (version 0.x). Gardez une sauvegarde de vos données importa
 - Grands arbres avec portraits (ancêtres, descendants, sablier, éventail, famille entière) : une seule grande page, A4 à A0, ou feuilles A4 à assembler (PDF)
 - Rapports de famille : frise des vies, liens de parenté avec une personne, calendrier des anniversaires (PDF)
 - Retouches simples sur une copie, sans IA : recadrer, redresser, raviver une photo pâlie, corriger la teinte, netteté ; l'original n'est jamais modifié
+- Photos d'iPhone (HEIC), scans TIFF, WebP, AVIF, GIF et BMP, en plus du JPEG et du PNG
+- Photo de groupe avec les noms : un numéro près de chaque visage, qui est qui dessous, des lignes à compléter pour les inconnus ; en PDF (A4, A3) ou en image
+- Informations privées : une fiche, un champ, un événement ou une union marqués « privé » (ou repris d'un GEDCOM) n'apparaissent ni dans les livres, ni dans les rapports, ni dans les exports GEDCOM, sauf demande
 
 **Pour travailler tranquille**
 - Annulation, sauvegardes automatiques, thèmes clair et sombre, texte agrandissable, interface en français ou en anglais (à partir de la version 0.4.0)
@@ -105,4 +108,4 @@ Le logiciel est gratuit et complet. Il sera financé par [GeneArt](docs/GENEART_
 
 Copyright © 2025-2026 Damien Cohen et les contributeurs.
 
-**Merci à** Electron, React, better-sqlite3, ONNX Runtime, OpenCV Zoo (modèles YuNet, MIT, et SFace, Apache-2.0), shadcn/ui, Tailwind CSS et Leaflet. Liste des communes : Etalab et INSEE, Licence Ouverte 2.0. Cartes : © contributeurs OpenStreetMap.
+**Merci à** Electron, React, better-sqlite3, ONNX Runtime, OpenCV Zoo (modèles YuNet, MIT, et SFace, Apache-2.0), libheif-js (LGPL-3.0), UTIF (MIT), shadcn/ui, Tailwind CSS et Leaflet. Liste des communes : Etalab et INSEE, Licence Ouverte 2.0. Cartes : © contributeurs OpenStreetMap.

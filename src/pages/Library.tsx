@@ -16,11 +16,12 @@ import { PhotoThumb, getThumb, forgetThumb } from "@/components/PhotoThumb";
 import { toast } from "sonner";
 import {
   FolderOpen, RefreshCw, Star, Tag, Users, MapPin, X, Sparkles, Plus, Grid3X3, Grid2X2, Rows3,
-  ZoomIn, ZoomOut, Maximize, Play, Pause, RotateCcw, RotateCw, CalendarClock, FilePen, ScrollText, Undo2, ChevronDown, ChevronLeft, ChevronUp, ChevronRight, Wand2, AlertTriangle, PartyPopper, ScanFace, SlidersHorizontal,
+  ZoomIn, ZoomOut, Maximize, Play, Pause, RotateCcw, RotateCw, CalendarClock, FilePen, ScrollText, Undo2, ChevronDown, ChevronLeft, ChevronUp, ChevronRight, Wand2, AlertTriangle, PartyPopper, ScanFace, SlidersHorizontal, ListOrdered,
 } from "lucide-react";
 import { api, Album, LibraryFile, FileMetadata, FaceTag, VirtualAlbum, SmartRule, Facets, PersonOnFile, LifeEventInfo, Person, ActView, ActType, ActCounts } from "@/lib/api";
 import { describeRule } from "@/lib/smartRule";
 import { ActCard } from "@/components/ActCard";
+import { GroupPhotoDialog } from '@/components/GroupPhotoDialog';
 import { RetouchDialog } from '@/components/RetouchDialog';
 import { ActDetails } from "@/components/ActDetails";
 import { ACT_LABELS, actSummary } from "@/lib/acts";
@@ -430,6 +431,7 @@ export default function Library({ acts = false }: { acts?: boolean }) {
   };
 
   const [retouch, setRetouch] = useState<LibraryFile | null>(null);
+  const [naming, setNaming] = useState<LibraryFile | null>(null);
   const rotate = async (ids: number[], turns: number) => {
     const res = await api.rotateFiles(ids, turns);
     if (!res.success) { toast.error(res.error || tr("Rotation impossible")); return; }
@@ -1007,6 +1009,7 @@ export default function Library({ acts = false }: { acts?: boolean }) {
         <ActDetails fileIds={actIds} open={actIds.length > 0} onOpenChange={o => { if (!o) setActIds([]); }}
           onSaved={() => { setSelectedIds(new Set()); closeViewer(); setReloadTick(t => t + 1); refreshSideData(); }} />
 
+        <GroupPhotoDialog file={naming} onClose={() => setNaming(null)} />
         <RetouchDialog file={retouch} onClose={() => setRetouch(null)} onSaved={() => { setRetouch(null); closeViewer(); setReloadTick(t => t + 1); refreshSideData(); }} />
 
         {/* Dater */}
@@ -1146,6 +1149,7 @@ export default function Library({ acts = false }: { acts?: boolean }) {
                     <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-white hover:bg-white/20 hover:text-white" title={tr("Tourner à gauche (Maj+R)")} aria-label={tr("Tourner à gauche")} onClick={() => rotate([previewItem.id], -1)}><RotateCcw className="w-4 h-4" /></Button>
                     <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-white hover:bg-white/20 hover:text-white" title={tr("Tourner à droite (R)")} aria-label={tr("Tourner à droite")} onClick={() => rotate([previewItem.id], 1)}><RotateCw className="w-4 h-4" /></Button>
                     <Button variant="ghost" size="sm" className="h-8 px-2 gap-1.5 text-white hover:bg-white/20 hover:text-white" title={tr("Recadrer, redresser, raviver : sur une copie")} onClick={() => { setPlaying(false); setRetouch(previewItem); }}><SlidersHorizontal className="w-4 h-4" />{tr("Retoucher")}</Button>
+                    <Button variant="ghost" size="sm" className="h-8 px-2 gap-1.5 text-white hover:bg-white/20 hover:text-white" title={tr("Imprimer ou envoyer la photo avec les noms de chacun")} onClick={() => { setPlaying(false); setNaming(previewItem); }}><ListOrdered className="w-4 h-4" />{tr("Avec les noms")}</Button>
                     </>)}
                     <span className="w-px h-4 bg-white/30 mx-1" />
                     <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-white hover:bg-white/20 hover:text-white" title={tr("Zoom arrière (−)")} aria-label={tr("Zoom arrière")} onClick={() => zoomBy(1 / 1.4)}><ZoomOut className="w-4 h-4" /></Button>

@@ -21,6 +21,7 @@ const { createGenerationsBook } = require('./generationsBook.cjs');
 const { createAlbumBook } = require('./albumBook.cjs');
 const { createLifeBook } = require('./lifeBook.cjs');
 const { createFamilyReports } = require('./familyReports.cjs');
+const { createGroupPhoto } = require('./groupPhoto.cjs');
 const { createImageFiles, exifBlock } = require('./imageFiles.cjs');
 const { createTreeChart, PAPER } = require('./treeChart.cjs');
 const { searchLinks, isAllowedSearchUrl } = require('./searchLinks.cjs');
@@ -123,7 +124,23 @@ function walkDir(dir, exts, state = { complete: true, rootError: null }, isRoot 
 /** WebP, GIF, BMP, AVIF : lus par Chromium dans une fenêtre cachée, sans réseau ni page. Fermée dès qu'elle ne sert plus. */
 let pageDecoder = null, pageIdle = null;
 const closePageDecoder = () => { clearTimeout(pageIdle); if (pageDecoder && !pageDecoder.isDestroyed()) pageDecoder.destroy(); pageDecoder = null; };
-async function decodeInPage(buffer) {
+const decodeInPage = (buffer) => runInPage(`(async () => {
+      const raw = atob('${buffer.toString('base64')}'), bytes = Uint8Array.from(raw, (c) => c.charCodeAt(0));
+      return toJpeg(await createImageBitmap(new Blob([bytes])), 0.93);
+    })()`);
+/** Dessin SVG (avec ses photos incluses) → JPEG de `w` × `h` pixels. */
+const svgToJpeg = (svg, w, h) => runInPage(`(async () => {
+      const img = new Image(); img.src = 'data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}'; await img.decode();
+      return toJpeg(img, 0.9, ${Math.round(w)}, ${Math.round(h)});
+    })()`);
+const TO_JPEG = `const toJpeg = async (img, quality, w = img.width, h = img.height) => {
+      const c = new OffscreenCanvas(w, h), g = c.getContext('2d');
+      g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.drawImage(img, 0, 0, w, h);
+      const out = new Uint8Array(await (await c.convertToBlob({ type: 'image/jpeg', quality })).arrayBuffer());
+      let s = ''; for (let i = 0; i < out.length; i += 32768) s += String.fromCharCode.apply(null, out.subarray(i, i + 32768));
+      return btoa(s);
+    };`;
+async function runInPage(code) {
   clearTimeout(pageIdle);
   if (!pageDecoder || pageDecoder.isDestroyed()) {
     const w = new BrowserWindow({ show: false, webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false } });
@@ -134,14 +151,7 @@ async function decodeInPage(buffer) {
   const w = pageDecoder;
   let timer;
   try {
-    const b64 = await Promise.race([w.webContents.executeJavaScript(`(async () => {
-      const raw = atob('${buffer.toString('base64')}'), bytes = Uint8Array.from(raw, (c) => c.charCodeAt(0));
-      const img = await createImageBitmap(new Blob([bytes])), c = new OffscreenCanvas(img.width, img.height), g = c.getContext('2d');
-      g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0);
-      const out = new Uint8Array(await (await c.convertToBlob({ type: 'image/jpeg', quality: 0.93 })).arrayBuffer());
-      let s = ''; for (let i = 0; i < out.length; i += 32768) s += String.fromCharCode.apply(null, out.subarray(i, i + 32768));
-      return btoa(s);
-    })()`), new Promise((_, no) => { timer = setTimeout(() => no(new Error('timeout')), 60000); })]);
+    const b64 = await Promise.race([w.webContents.executeJavaScript(`{ ${TO_JPEG} ${code} }`), new Promise((_, no) => { timer = setTimeout(() => no(new Error('timeout')), 60000); })]);
     return Buffer.from(b64, 'base64');
   } catch (err) { closePageDecoder(); throw err; }
   finally { clearTimeout(timer); pageIdle = setTimeout(closePageDecoder, 5000); }
@@ -840,7 +850,7 @@ const outputs = (o) => {
 };
 ipcMain.handle('privacy:status', safe(() => ({ success: true, ...db.publicDb.counts() }), NO_DB));
 /** Un document entier sur une personne privée n'a pas de sens sans elle. */
-const refusePrivate = (v, id) => { if (v.gen.getPerson(id)?.private) throw new Error(tr("Cette fiche est marquée privée : cochez « Inclure ce qui est privé » pour continuer.")); };
+const refusePrivate = (v, id) => { if (v.gen.getPerson(id)?.private === 2) throw new Error(tr("Cette fiche est marquée privée : cochez « Inclure ce qui est privé » pour continuer.")); };
 
 // ─── Rapports imprimables (PDF) ───────────────────────────────────────────────
 // Le rapport est construit en HTML sans aucun script (reports.cjs), chargé dans une fenêtre cachée sans accès au réseau,
@@ -864,6 +874,31 @@ async function htmlToPdf(html, { outline = false, landscape = false, fullPage = 
     });
   } finally { win.destroy(); fs.rmSync(dir, { recursive: true, force: true }); }
 }
+
+// ─── Photo de groupe avec les noms ─────────────────────────────────────────
+// Aperçu, PDF ou image. Les noms privés sont masqués par groupPhoto.cjs (la photo, elle, est choisie par l'utilisateur).
+async function groupPhoto(o, px) {
+  const id = Number(o.fileId), f = db.getFileById(id);
+  if (!f || f.file_type === 'pdf') throw new Error(tr("Photo introuvable"));
+  await images.prepare(f.path);
+  const t = orientedJpeg(f.path, f.orientation || await readOrientation(f.path), px, 90);
+  if (!t) throw new Error(tr("Photo illisible"));
+  const group = createGroupPhoto(db.gen, db.sqlite), choices = { paper: o.paper === 'a3' ? 'a3' : 'a4', after: ['age', 'years', 'none'].includes(o.after) ? o.after : 'age', blanks: o.blanks !== false, hideLiving: o.hideLiving === true, includePrivate: o.includePrivate === true };
+  const title = typeof o.title === 'string' ? o.title.slice(0, 120) : group.read(id, choices).defaults.title;
+  return { file: f, ...group.build(id, { src: `data:image/jpeg;base64,${t.jpeg.toString('base64')}`, ratio: t.width / t.height }, { ...choices, title }) };
+}
+ipcMain.handle('group:preview', safe(async (input) => { const { svg, count, defaults, width, height } = await groupPhoto(obj(input), 1400); return { success: true, svg, count, defaults, width, height }; }, NO_DB));
+ipcMain.handle('group:save', safe(async (input) => {
+  const o = obj(input), jpg = o.as === 'jpg', ext = jpg ? 'jpg' : 'pdf', a3 = o.paper === 'a3';
+  const g = await groupPhoto(o, jpg ? 2400 : a3 ? 4600 : 3300), name = `${path.parse(g.file.name).name} - ${tr("avec les noms")}`;
+  const r = await dialog.showSaveDialog(mainWindow, { title: tr("Enregistrer la photo avec les noms"), defaultPath: path.join(app.getPath('documents'), `${name}.${ext}`), filters: [jpg ? { name: 'JPEG', extensions: ['jpg', 'jpeg'] } : { name: 'PDF', extensions: ['pdf'] }] });
+  if (r.canceled || !r.filePath) return { success: false, error: 'Annulé' };
+  const target = (jpg ? /\.jpe?g$/i : /\.pdf$/i).test(r.filePath) ? r.filePath : `${r.filePath}.${ext}`;
+  if (path.resolve(target) === path.resolve(g.file.path)) throw new Error(tr("Choisissez un autre nom : ce fichier est votre photo d'origine."));
+  const k = 2600 / Math.max(g.width, g.height);
+  fs.writeFileSync(target, jpg ? await svgToJpeg(g.svg, g.width * k, g.height * k) : await htmlToPdf(g.html, { fullPage: true }));
+  return { success: true, filePath: target };
+}, NO_DB));
 
 ipcMain.handle('reports:generate', async (e, input) => {
   if (!db) return NO_DB;

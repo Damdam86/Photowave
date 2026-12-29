@@ -57,6 +57,9 @@ The project is young (version 0.x). Keep a backup of any data that matters to yo
 - Large trees with portraits (ancestors, descendants, hourglass, fan, whole family): one big page, A4 to A0, or A4 sheets to put together (PDF)
 - Family reports: timeline of lives, relationships with one person, birthday calendar (PDF)
 - Simple retouching on a copy, without AI: crop, straighten, revive a faded photo, correct the tint, sharpen; the original is never changed
+- iPhone photos (HEIC), TIFF scans, WebP, AVIF, GIF and BMP, as well as JPEG and PNG
+- Group photo with names: a number next to each face, who is who below, blank lines for unknown people; as a PDF (A4, A3) or an image
+- Private information: a record, field, event or union marked “private” (or imported as such from a GEDCOM) stays out of books, reports and GEDCOM exports unless you ask for it
 
 **Peace of mind**
 - Undo, automatic backups, light and dark themes, adjustable text size
@@ -107,4 +110,4 @@ The app is free and complete. It will be funded by [GeneArt](docs/en/GENEART_BRI
 
 Copyright © 2025-2026 Damien Cohen and contributors.
 
-**Thanks to** Electron, React, better-sqlite3, ONNX Runtime, OpenCV Zoo (YuNet model, MIT, and SFace, Apache-2.0), shadcn/ui, Tailwind CSS and Leaflet. List of French municipalities: Etalab and INSEE, Licence Ouverte 2.0. Maps: © OpenStreetMap contributors.
+**Thanks to** Electron, React, better-sqlite3, ONNX Runtime, OpenCV Zoo (YuNet model, MIT, and SFace, Apache-2.0), libheif-js (LGPL-3.0), UTIF (MIT), shadcn/ui, Tailwind CSS and Leaflet. List of French municipalities: Etalab and INSEE, Licence Ouverte 2.0. Maps: © OpenStreetMap contributors.
