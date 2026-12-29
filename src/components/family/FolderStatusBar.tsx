@@ -19,7 +19,7 @@ export function FolderStatusBar({ refreshKey }: { refreshKey: unknown }) {
   }, [refreshKey]);
   if (!c || c.people === 0) return null;
   return (
-    <p className="text-xs text-muted-foreground flex flex-wrap gap-x-4 gap-y-0.5 mb-3 tabular-nums" aria-label={tr("Contenu du dossier")}>
+    <p className="text-xs text-muted-foreground flex flex-wrap gap-x-3 gap-y-0.5 mt-0.5 tabular-nums" aria-label={tr("Contenu du dossier")}>
       {ITEMS.filter(([k]) => c[k] > 0).map(([k, one, many]) => <span key={k}><strong className="text-foreground">{c[k].toLocaleString(LOCALE)}</strong> {c[k] > 1 ? many : one}</span>)}
     </p>
   );

@@ -22,6 +22,7 @@ const { createAlbumBook } = require('./albumBook.cjs');
 const { createLifeBook } = require('./lifeBook.cjs');
 const { createFamilyReports } = require('./familyReports.cjs');
 const { createGroupPhoto } = require('./groupPhoto.cjs');
+const { embeddedSource } = require('./photoDates.cjs');
 const { createImageFiles, exifBlock } = require('./imageFiles.cjs');
 const { createTreeChart, PAPER } = require('./treeChart.cjs');
 const { searchLinks, isAllowedSearchUrl } = require('./searchLinks.cjs');
@@ -297,7 +298,7 @@ async function indexFile(albumId, filePath) {
     height,
     modified_at: Math.floor(stat.mtimeMs),
     taken_date: exif.taken_date || Math.floor(stat.mtimeMs),
-    date_source: exif.taken_date ? 'exif' : 'file',
+    date_source: exif.taken_date ? embeddedSource({ takenMs: exif.taken_date, make: exif.e_make, model: exif.e_model }) : 'file',
     e_make: exif.e_make || null,
     e_model: exif.e_model || null,
     e_lens: exif.e_lens || null,
@@ -443,7 +444,7 @@ ipcMain.handle('files:set-date', (event, { fileIds, date }) => {
       if (p.kind !== 'exact') text = p.text;
     }
     if (!Number.isFinite(ms) || ms < Date.UTC(1800, 0, 1) || ms > Date.now() + 86400000) throw new Error(tr("Date invalide"));
-    return { success: true, count: db.setTakenDate(fileIds, ms, text) };
+    return { success: true, count: db.setTakenDate(fileIds, ms, text), taken_date: ms, date_text: text };
   } catch (err) { return { success: false, error: err.message }; }
 });
 

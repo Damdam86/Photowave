@@ -2,6 +2,7 @@
 // Règles : une migration est autonome (elle ne dépend pas du code applicatif qui évolue),
 // s'exécute dans une transaction, et une sauvegarde de la base est faite avant toute
 // migration d'une base existante.
+const { embeddedSource } = require('./photoDates.cjs');
 const crypto = require('crypto');
 const { parseDate } = require('./fuzzyDate.cjs');
 
@@ -470,6 +471,18 @@ function v13(db) {
   return { dates };
 }
 
+/** v14 : la date écrite par un scanner n'est pas celle de la photo ; elle ne sert plus à calculer un âge. Rien n'est effacé : la photo est « à dater ». */
+function v14(db) {
+  const up = db.prepare('UPDATE afiles SET date_source = ? WHERE id = ?');
+  let scans = 0;
+  for (const f of db.prepare(`SELECT id, taken_date, e_make, e_model FROM afiles WHERE taken_date IS NOT NULL
+                              AND (date_source = 'exif' OR (date_source IS NULL AND taken_date IS NOT modified_at))`).all()) {
+    const s = embeddedSource({ takenMs: f.taken_date, make: f.e_make, model: f.e_model });
+    if (s === 'scan') { up.run(s, f.id); scans++; }
+  }
+  return { scans };
+}
+
 const MIGRATIONS = [
   { version: 2, name: 'modele-genealogique-unifie', up: v2 },
   { version: 3, name: 'empreintes-photos-et-imports', up: v3 },
@@ -483,6 +496,7 @@ const MIGRATIONS = [
   { version: 11, name: 'renommage-des-photos', up: v11 },
   { version: 12, name: 'photos-retouchees', up: v12 },
   { version: 13, name: 'informations-privees', up: v13 },
+  { version: 14, name: 'dates-de-scan', up: v14 },
 ];
 const LATEST = MIGRATIONS[MIGRATIONS.length - 1].version;
 

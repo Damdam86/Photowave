@@ -41,9 +41,9 @@ export function PedigreeTree({ familyPeople, focusName, onFocus }: Props) {
   }
 
   return (
-    <div style={{ position: 'relative', width: '100%' }}>
+    <div style={{ position: 'relative', width: '100%', height: '100%' }}>
       {nodes.length === 1 && <p className="text-xs text-muted-foreground px-4 pt-3">{tr("Aucun parent enregistré pour cette personne : ajoutez-en depuis l'onglet « Proches », ou revenez avec la flèche « Précédent ».")}</p>}
-      <div ref={scrollRef} style={{ overflow: 'auto', width: '100%', maxHeight: 700, paddingBottom: 48 }}>
+      <div ref={scrollRef} style={{ overflow: 'auto', width: '100%', height: '100%', paddingBottom: 48 }}>
         <div style={{ position: 'relative', width: width * zoom, height: height * zoom, margin: '12px' }} role="tree" aria-label={tr("Ascendance de la personne sélectionnée")}>
           <div style={{ position: 'absolute', left: 0, top: 0, width, height, transform: `scale(${zoom})`, transformOrigin: '0 0' }}>
             <svg width={width} height={height} style={{ position: 'absolute', inset: 0 }} aria-hidden>

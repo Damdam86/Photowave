@@ -142,9 +142,10 @@ function createAdvanced(db, gen, { tx }) {
   function searchPeople(c = {}) {
     const where = [], args = [];
     const like = (v) => `%${String(v).replace(/[\\%_]/g, '\\$&')}%`;
-    if (clean(c.text)) {
+    // Chaque mot compte, dans n'importe quel ordre : « NOM Prénom » trouve « Prénom NOM ».
+    for (const word of (clean(c.text) || '').split(/\s+/).filter(Boolean)) {
       where.push(`(p.name LIKE ? ESCAPE '\\' OR p.given LIKE ? ESCAPE '\\' OR p.surname LIKE ? ESCAPE '\\' OR EXISTS (SELECT 1 FROM person_names n WHERE n.person_id = p.id AND (n.given LIKE ? ESCAPE '\\' OR n.surname LIKE ? ESCAPE '\\')))`);
-      const q = like(c.text.trim()); args.push(q, q, q, q, q);
+      const q = like(word); args.push(q, q, q, q, q);
     }
     if (clean(c.place)) {
       where.push(`(bp.name LIKE ? ESCAPE '\\' OR dp.name LIKE ? ESCAPE '\\' OR EXISTS (SELECT 1 FROM events e JOIN places pl ON pl.id = e.place_id WHERE e.person_id = p.id AND pl.name LIKE ? ESCAPE '\\')

@@ -18,7 +18,7 @@ import {
   FolderOpen, RefreshCw, Star, Tag, Users, MapPin, X, Sparkles, Plus, Grid3X3, Grid2X2, Rows3,
   ZoomIn, ZoomOut, Maximize, Play, Pause, RotateCcw, RotateCw, CalendarClock, FilePen, ScrollText, Undo2, ChevronDown, ChevronLeft, ChevronUp, ChevronRight, Wand2, AlertTriangle, PartyPopper, ScanFace, SlidersHorizontal, ListOrdered,
 } from "lucide-react";
-import { api, Album, LibraryFile, FileMetadata, FaceTag, VirtualAlbum, SmartRule, Facets, PersonOnFile, LifeEventInfo, Person, ActView, ActType, ActCounts } from "@/lib/api";
+import { api, isDateUncertain, Album, LibraryFile, FileMetadata, FaceTag, VirtualAlbum, SmartRule, Facets, PersonOnFile, LifeEventInfo, Person, ActView, ActType, ActCounts } from "@/lib/api";
 import { describeRule } from "@/lib/smartRule";
 import { ActCard } from "@/components/ActCard";
 import { GroupPhotoDialog } from '@/components/GroupPhotoDialog';
@@ -170,7 +170,9 @@ export default function Library({ acts = false }: { acts?: boolean }) {
 
   // ─── Init ──────────────────────────────────────────────────────────────────
 
+  const [persons, setPersons] = useState<Person[]>([]);
   const refreshSideData = useCallback(() => {
+    api.listPersons().then(setPersons).catch(() => {});
     api.getFacets(null).then(setFacets).catch(() => {});
     api.countFiles(null, { undated: true }).then(setUndatedCount).catch(() => {});
     api.listValbums().then(setValbums).catch(() => {});
@@ -396,8 +398,9 @@ export default function Library({ acts = false }: { acts?: boolean }) {
     for (const t of tags) if (isRecognizedFace(t)) await window.electronAPI?.invoke('faces:unassign', String(t.id));
   };
 
-  const handleFaceTagsChange = async (faceTags: FaceTag[]) => {
+  const handleFaceTagsChange = async (faceTags: FaceTag[], picked?: Person) => {
     if (!previewItem) return;
+    if (picked) await window.electronAPI?.invoke('pg:media:link-person', { file_id: previewItem.id, person_id: picked.id });     // la bonne fiche, même parmi des homonymes
     const before: FaceTag[] = previewItem.face_tags || [];
     const removed = before.filter(b => !faceTags.some(t => t.id === b.id));
     await unassignFaces(removed);                      // défait aussi l'attribution côté reconnaissance de visages
@@ -444,6 +447,11 @@ export default function Library({ acts = false }: { acts?: boolean }) {
     }
   };
 
+  const openDating = () => {
+    if (!previewItem) return;
+    const known = previewItem.taken_date && !isDateUncertain(previewItem) ? new Date(previewItem.taken_date).toLocaleDateString('fr-FR') : '';
+    setDateValue(previewItem.date_text || known); setSelectedIds(new Set()); setDateOpen(true);
+  };
   const applyDate = async () => {
     const ids = previewItem && selectedIds.size === 0 ? [previewItem.id] : Array.from(selectedIds);
     if (!dateValue || !ids.length) return;
@@ -451,6 +459,8 @@ export default function Library({ acts = false }: { acts?: boolean }) {
     if (!res.success) { toast.error(res.error || tr("Date invalide")); return; }
     toast.success(tr("{0} photo{1} datée{2} : {3}", res.count, (res.count ?? 0) > 1 ? 's' : '', (res.count ?? 0) > 1 ? 's' : '', dateValue.trim()));
     setDateOpen(false);
+    // La photo ouverte prend sa nouvelle date tout de suite (les âges se recalculent avec elle).
+    if (previewItem && ids.includes(previewItem.id) && res.taken_date != null) setPreviewItem({ ...previewItem, taken_date: res.taken_date, date_text: res.date_text ?? null, date_source: 'user' });
     setSelectedIds(new Set());
     setReloadTick(t => t + 1);
     refreshSideData();
@@ -855,7 +865,7 @@ export default function Library({ acts = false }: { acts?: boolean }) {
         <div className={`grid gap-4 ${gridCols}`}>
           {displayed.map(file => {
             const isSelected = selectedIds.has(file.id);
-            const uncertainDate = file.date_source === 'file' || (file.date_source == null && file.taken_date != null && file.taken_date === file.modified_at);
+            const uncertainDate = isDateUncertain(file);
             return (
               <Card
                 key={file.id}
@@ -935,7 +945,7 @@ export default function Library({ acts = false }: { acts?: boolean }) {
 
         {/* Barre de sélection */}
         {selectedIds.size > 0 && (
-          <div className="fixed bottom-6 left-[236px] right-4 mx-auto w-fit max-w-[calc(100vw-252px)] flex flex-wrap justify-center items-center gap-2 px-4 py-2.5 rounded-xl bg-card border border-border shadow-2xl z-50 whitespace-nowrap">
+          <div className="fixed bottom-6 left-[calc(var(--menu-w)+16px)] right-4 mx-auto w-fit max-w-[calc(100vw-var(--menu-w)-32px)] flex flex-wrap justify-center items-center gap-2 px-4 py-2.5 rounded-xl bg-card border border-border shadow-2xl z-50 whitespace-nowrap">
             <span className="text-sm font-medium text-foreground">
               {tr("{0} photo{1} sélectionnée{2}", selectedIds.size, selectedIds.size > 1 ? 's' : '', selectedIds.size > 1 ? 's' : '')}
             </span>
@@ -1181,9 +1191,11 @@ export default function Library({ acts = false }: { acts?: boolean }) {
                     <div className="flex items-center gap-2 mt-1">
                       {!acts && (<>
                       {previewItem.taken_date && (
-                        <p className="text-sm text-muted-foreground">{previewItem.date_text || new Date(previewItem.taken_date).toLocaleString(LOCALE)}</p>
+                        <p className="text-sm text-muted-foreground" title={isDateUncertain(previewItem) ? tr("C'est la date du fichier ou du scan, pas celle de la prise de vue.") : undefined}>
+                          {previewItem.date_text || (isDateUncertain(previewItem) ? tr("Date inconnue (fichier du {0})", new Date(previewItem.taken_date).toLocaleDateString(LOCALE)) : new Date(previewItem.taken_date).toLocaleString(LOCALE))}
+                        </p>
                       )}
-                      <Button variant="ghost" size="sm" className="h-6 px-2 text-xs gap-1" onClick={() => { setDateValue(previewItem.date_text || (previewItem.taken_date ? new Date(previewItem.taken_date).toLocaleDateString('fr-FR') : '')); setSelectedIds(new Set()); setDateOpen(true); }}>
+                      <Button variant="ghost" size="sm" className="h-6 px-2 text-xs gap-1" onClick={openDating}>
                         <CalendarClock className="w-3 h-3" />{tr("Dater")}
                       </Button>
                       </>)}
@@ -1207,7 +1219,7 @@ export default function Library({ acts = false }: { acts?: boolean }) {
                               className="inline-flex items-center gap-1.5 rounded-l-full pl-2.5 pr-1.5 py-1 hover:bg-muted">
                               {pp.warning && <AlertTriangle className="w-3 h-3" />}
                               <span className="font-medium">{pp.name}</span>
-                              {pp.age != null && <span className="text-muted-foreground">{tr("{0} an{1}{2}", pp.age, pp.age > 1 ? 's' : '', pp.dateReliable ? '' : ' (?)')}</span>}
+                              {pp.age != null && <span className="text-muted-foreground">{tr("{0} {0|an|ans}", pp.age)}</span>}
                             </button>
                             <button type="button" aria-label={tr("Retirer {0} de cette photo", pp.name)} title={tr("{0} n'est pas sur cette photo : la retirer", pp.name)}
                               onClick={() => removePersonFromPhoto(pp.name)} className="rounded-r-full px-1.5 py-1 text-muted-foreground hover:bg-destructive/20 hover:text-destructive">
@@ -1216,6 +1228,12 @@ export default function Library({ acts = false }: { acts?: boolean }) {
                           </span>
                         ))}
                       </div>
+                      {!acts && peopleInfo.some(pp => !pp.dateReliable) && (
+                        <p className="mt-2 text-xs text-muted-foreground">
+                          {peopleInfo.some(pp => pp.warning) ? tr("Âges non affichés : la date ne va pas avec les personnes présentes. C'est sans doute celle du scan.") : tr("Âges non affichés : on ne sait pas quand la photo a été prise.")}{" "}
+                          <button type="button" className="font-medium text-brand hover:underline" onClick={openDating}>{tr("Dater la photo")}</button>
+                        </p>
+                      )}
                     </div>
                   )}
 
@@ -1231,12 +1249,13 @@ export default function Library({ acts = false }: { acts?: boolean }) {
                       </h4>
                       <FaceTagging
                         existingTags={previewItem.face_tags || []}
-                        availablePeople={facets.people}
+                        availablePeople={persons}
                         onTagsChange={handleFaceTagsChange}
                         overlayHost={overlayHost}
                         zoom={zoom}
                         selecting={tagMode}
                         onSelectingChange={setTagMode}
+                        onWheelZoom={zoomBy}
                         showBoxes={showFaceBoxes}
                       />
                     </div>

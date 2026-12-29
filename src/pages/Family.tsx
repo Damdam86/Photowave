@@ -5,7 +5,7 @@ import { NBSP, tr } from "@/lib/i18n";
 import { FolderStatusBar } from '@/components/family/FolderStatusBar';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Plus, Search, Crown, ChevronLeft, ChevronRight, Sparkles, Download, Upload, Printer, BookMarked, CalendarDays, Replace, ClipboardList, Landmark, FileText, Users, MapPin, ChevronDown, Wrench, UserPlus, GitMerge, GitCompareArrows, Undo2, History as HistoryIcon } from 'lucide-react';
+import { Plus, Search, Crown, ChevronLeft, ChevronRight, Sparkles, Download, Upload, Printer, BookMarked, CalendarDays, Replace, ClipboardList, Landmark, ListChecks, PanelLeft, PanelRight, FileText, Users, MapPin, ChevronDown, Wrench, UserPlus, GitMerge, GitCompareArrows, Undo2, History as HistoryIcon } from 'lucide-react';
 import { toast } from 'sonner';
 
 import {
@@ -19,7 +19,8 @@ import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
 import { useFamilyData } from '@/hooks/useFamilyData';
-import { api } from '@/lib/api';
+import { useFamilyStats } from '@/hooks/useFamilyStats';
+import { api, type ConsistencyIssue, type DuplicatePair } from '@/lib/api';
 import type { FamilyRelationshipType } from '@/lib/storage';
 
 import { FamilyTree, type TreeStyle } from '@/components/family/FamilyTree';
@@ -27,7 +28,7 @@ import { LineageTree } from '@/components/family/LineageTree';
 import { PedigreeTree } from '@/components/family/PedigreeTree';
 import { PersonPanel } from '@/components/family/PersonPanel';
 import { PersonRecords } from '@/components/family/PersonRecords';
-import { FamilyChecks } from '@/components/family/FamilyChecks';
+import { PersonIssues } from '@/components/family/PersonIssues';
 import { FamilySheets } from '@/components/family/FamilySheets';
 import { SourcesDialog } from '@/components/family/SourcesDialog';
 import { DateConverter } from '@/components/family/DateTools';
@@ -49,8 +50,6 @@ import { DRAFT_ACT_EVENT, type ActDraft } from '@/components/family/AiActReader'
 import { AdvancedSearchDialog } from '@/components/family/AdvancedSearch';
 import { PlacesDialog } from '@/components/family/PlacesIndex';
 import { Roster } from '@/components/family/Roster';
-import { UnlinkedStrip } from '@/components/family/UnlinkedStrip';
-import { CompletenessStrip } from '@/components/family/CompletenessStrip';
 import { FamilyTimeline } from '@/components/family/FamilyTimeline';
 import { FamilyStats } from '@/components/family/FamilyStats';
 import { completenessFor, fmt, type Gender } from '@/components/family/utils';
@@ -67,20 +66,13 @@ export default function Family() {
   } = useFamilyData();
   const inDesktop = typeof window !== 'undefined' && !!window.electronAPI;
 
-  const [filter, setFilter] = useState('');
   const [hoverName, setHoverName] = useState<string | null>(null);
   const [treeStyle, setTreeStyle] = useState<TreeStyle | 'timeline' | 'stats' | 'descendants' | 'hourglass' | 'pedigree' | 'film'>('vertical');
   const [showRings, setShowRings] = useState(true);
   const [thumbnails, setThumbnails] = useState<Record<string, string>>({});
 
-  const [dbPersons, setDbPersons] = useState<Array<{
-    name: string; gender?: Gender; photoCount?: number; born?: number; died?: number;
-  }>>([]);
-
-  useEffect(() => {
-    document.title = tr("PhotoWave — Famille");
-    loadDbPersons();
-  }, []);
+  const { dbPersons, loadDbPersons, stats, unlinked } = useFamilyStats(familyPeople, getLabelOf);
+  useEffect(() => { document.title = tr("PhotoWave — Famille"); }, []);
 
   useEffect(() => {
     if (!currentPerson || !familyPeople[currentPerson]) return;
@@ -103,57 +95,6 @@ export default function Family() {
     });
   }, [currentPerson, familyPeople]);
 
-  const loadDbPersons = async () => {
-    try {
-      const persons = await api.listPersons();
-      setDbPersons((persons as any[]).map(p => ({ ...p, photoCount: p.photo_count ?? p.photoCount ?? 0 })));
-    } catch (e) {
-      console.warn('[Family] api.listPersons failed:', e);
-    }
-  };
-
-  const stats = useMemo(() => {
-    const out: Record<string, {
-      photos?: number; gender?: Gender;
-      completeness?: number; born?: number; died?: number;
-    }> = {};
-    dbPersons.forEach((p) => {
-      const inTree = !!familyPeople[p.name];
-      const fp = familyPeople[p.name];
-      const hasRelations = !!(fp && (
-        (fp.parents?.length ?? 0) > 0 || (fp.children?.length ?? 0) > 0 || fp.spouse
-      ));
-      const completeness = completenessFor(p.name, {
-        isInTree: inTree,
-        gender: p.gender,
-        photos: p.photoCount,
-        hasRelations,
-        hasBirthDate: !!(fp as any)?.birthDate,
-        hasNotes: !!(fp as any)?.notes,
-        hasLifeStatus: !!(fp as any)?.deathDate || (fp as any)?.isAlive === true,
-        researchDone: !!(fp as any)?.researchDone,
-      });
-      out[p.name] = { photos: p.photoCount, gender: p.gender, completeness, born: p.born, died: p.died };
-    });
-    Object.keys(familyPeople).forEach((name) => {
-      if (out[name]) return;
-      const fp = familyPeople[name];
-      const hasRelations = !!(
-        (fp.parents?.length ?? 0) > 0 || (fp.children?.length ?? 0) > 0 || fp.spouse
-      );
-      out[name] = {
-        completeness: completenessFor(name, {
-          isInTree: true, hasRelations,
-          hasBirthDate: !!(fp as any).birthDate,
-          hasNotes: !!(fp as any).notes,
-          hasLifeStatus: !!(fp as any).deathDate || (fp as any).isAlive === true,
-          researchDone: !!(fp as any).researchDone,
-        }),
-      };
-    });
-    return out;
-  }, [dbPersons, familyPeople]);
-
   const currentPersonData = currentPerson ? getCurrentPersonData() : null;
   const siblings = currentPerson ? getSiblings(currentPerson) : [];
 
@@ -162,12 +103,6 @@ export default function Family() {
     ? Math.max(...Object.values(familyPeople).map((p) => p.generation)) -
       Math.min(...Object.values(familyPeople).map((p) => p.generation)) + 1
     : 0;
-  const totalPhotos = dbPersons.reduce((s, p) => s + (p.photoCount ?? 0), 0);
-
-  const unlinked = dbPersons.filter((p) => !familyPeople[p.name]);
-  const profileComplete = Object.keys(familyPeople).filter((n) => (stats[n]?.completeness ?? 0) >= 100).length;
-  const completenessValues = Object.keys(familyPeople).map((n) => stats[n]?.completeness ?? 0);
-
   // Add-relation dialog
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [newA, setNewA] = useState('');
@@ -290,6 +225,27 @@ export default function Family() {
 
   // Ajout d'un proche en une étape (père, mère, conjoint, enfant, frère/sœur).
   const [checksKey, setChecksKey] = useState(0);
+  // Contrôles de l'arbre : la fiche ouverte montre les siens, la page « À vérifier et relier » montre tout.
+  const [checks, setChecks] = useState<{ issues: ConsistencyIssue[]; duplicates: DuplicatePair[] }>({ issues: [], duplicates: [] });
+  useEffect(() => {
+    if (!inDesktop) return;
+    let off = false;
+    const timer = window.setTimeout(() => {
+      Promise.all([api.checkTree(), api.findDuplicatePeople()]).then(([c, d]) => { if (!off) setChecks({ issues: c?.issues ?? [], duplicates: d?.duplicates ?? [] }); }).catch(() => {});
+    }, 500);
+    return () => { off = true; window.clearTimeout(timer); };
+  }, [checksKey, familyPeople, inDesktop]);
+  // Répertoire et fiche se masquent pour donner tout l'écran à l'arbre ; le choix est retenu.
+  const [shown, setShown] = useState<{ roster: boolean; panel: boolean }>(() => { try { return { roster: true, panel: true, ...JSON.parse(localStorage.getItem('pw-family-sides') || '{}') }; } catch { return { roster: true, panel: true }; } });
+  const side = (key: 'roster' | 'panel', what: string, Icon: typeof PanelLeft) => {
+    const label = shown[key] ? tr("Masquer {0}", what) : tr("Afficher {0}", what);
+    return (
+      <Button variant="ghost" size="icon" className={`h-8 w-8 shrink-0 ${shown[key] ? '' : 'text-brand'}`} title={label} aria-label={label} aria-pressed={shown[key]}
+        onClick={() => { const next = { ...shown, [key]: !shown[key] }; setShown(next); try { localStorage.setItem('pw-family-sides', JSON.stringify(next)); } catch { /* préférence non conservée */ } }}><Icon size={15} /></Button>
+    );
+  };
+  const columns = shown.roster && shown.panel ? 'lg:grid-cols-[220px_minmax(0,1fr)] xl:grid-cols-[220px_minmax(0,1fr)_350px] 2xl:grid-cols-[260px_minmax(0,1fr)_410px]'
+    : shown.roster ? 'lg:grid-cols-[220px_minmax(0,1fr)] 2xl:grid-cols-[260px_minmax(0,1fr)]' : shown.panel ? 'xl:grid-cols-[minmax(0,1fr)_350px] 2xl:grid-cols-[minmax(0,1fr)_410px]' : '';
   const [sourcesOpen, setSourcesOpen] = useState(false);
   const [calendarsOpen, setCalendarsOpen] = useState(false);
   const [researchOpen, setResearchOpen] = useState(false);
@@ -378,6 +334,12 @@ export default function Family() {
     navigateTo(label);
     setSearchParams({}, { replace: true });
   }, [wantedPerson, familyPeople]);
+  // Depuis « À vérifier et relier » : ouvrir une fiche par son libellé, ou relier quelqu'un à l'arbre.
+  const wantedLabel = searchParams.get('label'), wantedLink = searchParams.get('link');
+  useEffect(() => {
+    if (wantedLink) { setNewB(wantedLink); setIsAddOpen(true); setSearchParams({}, { replace: true }); }
+    else if (wantedLabel && familyPeople[wantedLabel]) { navigateTo(wantedLabel); setSearchParams({}, { replace: true }); }
+  }, [wantedLabel, wantedLink, familyPeople]);
 
   const TREE_STYLES: { id: TreeStyle | 'timeline' | 'stats' | 'descendants' | 'hourglass' | 'pedigree' | 'film'; label: string }[] = [
     { id: 'vertical', label: tr("Familial") },
@@ -394,48 +356,16 @@ export default function Family() {
   ];
 
   return (
-    <div className="min-h-screen" data-screen-label="Famille">
-      <div className="px-7 py-5 pb-16 max-w-[1480px] mx-auto flex flex-col gap-4">
+    <div className="min-h-screen xl:h-screen xl:overflow-hidden" data-screen-label="Famille">
+      <div className="px-4 py-3 flex flex-col gap-3 xl:h-full">
 
-        {/* Header */}
-        <div className="flex items-end justify-between gap-4 flex-wrap">
-          <div className="flex-1 min-w-0" style={{ minWidth: 380 }}>
-            <div className="eyebrow mb-1">{tr("Famille · Arbre généalogique")}</div>
-            <h1 className="text-2xl font-medium tracking-tight">
-              {tr("{0} personnes liées, {1} génération{2}", linkedCount, generations, generations > 1 ? 's' : '')}
-            </h1>
-            <p className="text-xs text-muted-foreground mt-1.5">
-              <span className="text-brand tabular-nums font-mono">{profileComplete}</span>{" "}{tr("fiche{0} complète{1} ·", profileComplete > 1 ? 's' : '', profileComplete > 1 ? 's' : '', profileComplete)}
-              <span className="tabular-nums font-mono"> {fmt(totalPhotos)}</span>{" "}{tr("photo{0} avec une personne identifiée ·", totalPhotos > 1 ? 's' : '', totalPhotos)}
-              <span className="tabular-nums font-mono"> {unlinked.length}</span>{" "}{tr("personne{0} identifiée{1} sur des photos mais pas encore dans l'arbre", unlinked.length > 1 ? 's' : '', unlinked.length > 1 ? 's' : '', unlinked.length)}
-            </p>
+        {/* Une ligne : combien, et les gestes. Le reste de l'écran est pour la famille. */}
+        <div className="flex items-center justify-between gap-x-6 gap-y-2 flex-wrap">
+          <div className="min-w-0">
+            <h1 className="text-lg font-medium leading-tight tracking-tight">{tr("{0} personnes liées, {1} génération{2}", linkedCount, generations, generations > 1 ? 's' : '')}</h1>
+            <FolderStatusBar refreshKey={Object.keys(familyPeople).length} />
           </div>
-          <div className="flex flex-col items-end gap-2 max-w-full">
-            <div className="flex items-center gap-2 flex-wrap justify-end">
-            {/* Search */}
-            <div className="relative">
-              <Search size={13} className="absolute left-2.5 top-2.5 text-muted-foreground" />
-              <Input className="pl-8 w-48 h-9 text-sm" placeholder={tr("Filtrer…")}
-                     value={filter} onChange={(e) => setFilter(e.target.value)} />
-            </div>
-
-            {/* Tree style tabs */}
-            <div className="flex gap-0.5 border border-border rounded-lg p-1">
-              {TREE_STYLES.map((s) => (
-                <button key={s.id}
-                  onClick={() => setTreeStyle(s.id)}
-                  className="text-[11px] px-2 py-1 rounded-md transition-colors"
-                  style={{
-                    background: treeStyle === s.id ? 'hsl(var(--muted))' : 'transparent',
-                    color: treeStyle === s.id ? 'hsl(var(--foreground))' : 'hsl(var(--muted-foreground))',
-                  }}>
-                  {s.label}
-                </button>
-              ))}
-            </div>
-
-            </div>
-            <div className="flex items-center gap-2 flex-wrap justify-end">
+          <div className="flex items-center gap-2 flex-wrap justify-end">
             <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setPaletteOpen(true)}
                     title={tr("Aller à une personne ou lancer un outil, au clavier : Ctrl+K (⌘K sur Mac)")} aria-label={tr("Aller à… (Ctrl+K)")}>
               <Search size={13} />{tr("Aller à…")}<kbd className="ml-1 text-[10px] text-muted-foreground border border-border rounded px-1">{tr("Ctrl K")}</kbd>
@@ -454,6 +384,7 @@ export default function Family() {
                     <DropdownMenuItem onSelect={() => setSearchOpen(true)}><Search size={14} className="mr-2" />{tr("Recherche avancée")}</DropdownMenuItem>
                     <DropdownMenuItem onSelect={() => setPlacesOpen(true)}><MapPin size={14} className="mr-2" />{tr("Index des lieux")}</DropdownMenuItem>
                     <DropdownMenuItem onSelect={() => setSourcesOpen(true)}><BookMarked size={14} className="mr-2" />{tr("Sources et registres")}</DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => navigate('/family/todo')}><ListChecks size={14} className="mr-2" />{tr("À vérifier et relier")}</DropdownMenuItem>
                     <DropdownMenuItem onSelect={() => setActsOpen(true)}><Landmark size={14} className="mr-2" />{tr("Actes à chercher")}</DropdownMenuItem>
                     <DropdownMenuItem onSelect={() => setResearchOpen(true)}><ClipboardList size={14} className="mr-2" />{tr("Journal des recherches")}</DropdownMenuItem>
                     <DropdownMenuSeparator />
@@ -473,10 +404,10 @@ export default function Family() {
                         title={tr("Rapports PDF (fiche, ascendance, descendance), export GEDCOM, branche, sauvegarde")}>
                   <Download size={13} />{tr("Exporter / Imprimer")}
                 </Button>
-                <Button size="sm" variant="outline" className="gap-1.5" disabled={!GENEART_READY} onClick={() => navigate(`/geneart${currentPerson && getPersonId(currentPerson) ? `?root=${getPersonId(currentPerson)}` : ''}`)}
+                {GENEART_READY && <Button size="sm" variant="outline" className="gap-1.5" onClick={() => navigate(`/geneart${currentPerson && getPersonId(currentPerson) ? `?root=${getPersonId(currentPerson)}` : ''}`)}
                         title={tr("Envoyer l'arbre à GeneArt pour en faire une affiche (à partir de la personne sélectionnée)")}>
-                  <Printer size={13} />{tr("Affiche")}{!GENEART_READY && <span className="text-[10px] font-normal">({tr("À venir")})</span>}
-                </Button>
+                  <Printer size={13} />{tr("Affiche")}
+                </Button>}
               </>
             )}
 
@@ -536,30 +467,36 @@ export default function Family() {
                 </DialogFooter>
               </DialogContent>
             </Dialog>
-            </div>
           </div>
         </div>
 
-        <FolderStatusBar refreshKey={Object.keys(familyPeople).length} />
+        <div className="flex items-center gap-2">
+          {side('roster', tr("le répertoire"), PanelLeft)}
+          <div role="group" aria-label={tr("Forme de l'arbre")} className="flex flex-1 min-w-0 flex-wrap gap-0.5">
+            {TREE_STYLES.map((s) => (
+              <button key={s.id} type="button" aria-pressed={treeStyle === s.id} onClick={() => setTreeStyle(s.id)}
+                className={`rounded-md px-2.5 py-1 text-xs transition-colors ${treeStyle === s.id ? 'bg-muted font-medium text-foreground' : 'text-muted-foreground hover:text-foreground'}`}>{s.label}</button>
+            ))}
+          </div>
+          {side('panel', tr("la fiche"), PanelRight)}
+        </div>
 
         {/* Main 3-col layout */}
-        <div className="grid gap-4 items-start grid-cols-1 lg:grid-cols-[220px_minmax(0,1fr)] xl:grid-cols-[210px_minmax(0,1fr)_330px]">
+        <div className={`grid gap-3 items-start grid-cols-1 xl:flex-1 xl:min-h-0 xl:grid-rows-[minmax(0,1fr)] ${columns}`}>
 
           {/* LEFT — roster */}
-          <Roster
+          {shown.roster && <Roster
             familyPeople={familyPeople}
             focusName={currentPerson ?? ''}
             rootName={rootPerson ?? undefined}
-            filter={filter}
             stats={stats}
             onPick={(n) => navigateTo(n)}
             onHover={setHoverName}
             hoverName={hoverName}
-          />
+          />}
 
           {/* CENTER — tree */}
-          <div className="bg-card border border-border rounded-xl overflow-hidden relative" style={{
-            minHeight: 640,
+          <div className="bg-card border border-border rounded-xl overflow-hidden relative min-h-[640px] xl:min-h-0 xl:h-full" style={{
             paddingTop: 48, // la barre d'outils flottante ne doit pas masquer la rangée du haut
             background: 'radial-gradient(circle at 50% 55%, hsl(var(--card)), hsl(var(--background)) 65%)',
           }}>
@@ -587,6 +524,7 @@ export default function Family() {
               </div>
             </div>
 
+            <div className="h-full">
             {treeStyle === 'timeline' ? (
               <FamilyTimeline
                 familyPeople={familyPeople}
@@ -635,12 +573,14 @@ export default function Family() {
                 </Button>
               </div>
             )}
+            </div>
           </div>
 
           {/* RIGHT — person panel */}
-          {currentPerson && currentPersonData ? (
-            <div className="lg:col-span-2 xl:col-span-1">
+          {!shown.panel ? null : currentPerson && currentPersonData ? (
+            <div className="lg:col-span-full xl:col-span-1 xl:h-full xl:overflow-y-auto">
             <PersonPanel
+              alerts={<PersonIssues personId={getPersonId(currentPerson)} issues={checks.issues} duplicates={checks.duplicates} onOpenDuplicates={() => navigate('/family/todo?tab=duplicates')} />}
               name={currentPerson}
               isRoot={rootPerson === currentPerson}
               generation={currentPersonData.generation}
@@ -692,26 +632,6 @@ export default function Family() {
           )}
         </div>
 
-        {inDesktop && (
-          <FamilyChecks
-            refreshKey={checksKey}
-            onOpenPerson={openPersonById}
-            onChanged={async () => { await loadFamilyData(); loadDbPersons(); setChecksKey((k) => k + 1); }}
-            nameOf={(id) => getLabelOf(id) ?? ''}
-          />
-        )}
-
-        {/* Bottom row */}
-        <div className="grid grid-cols-[1.4fr_1fr] gap-4">
-          <UnlinkedStrip
-            unlinked={unlinked.map((p) => ({
-              name: p.name, gender: p.gender, photos: p.photoCount,
-              completeness: stats[p.name]?.completeness,
-            }))}
-            onLink={(n) => { setNewB(n); setIsAddOpen(true); }}
-          />
-          <CompletenessStrip completenessValues={completenessValues} />
-        </div>
       </div>
 
       <SourcesDialog open={sourcesOpen} onOpenChange={setSourcesOpen} />

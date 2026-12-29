@@ -1,17 +1,17 @@
 // Roster — left column listing all linked people grouped by generation.
 
 import { tr } from "@/lib/i18n";
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Crown, CheckCheck, ListOrdered, Layers } from 'lucide-react';
 import { Avatar } from './Avatar';
 import { initialsFor, toneFor, generationLabel, type FamilyPerson, type Gender } from './utils';
+import { matchesName } from '@/lib/nameMatch';
 import { yearOfPerson } from '@/lib/fuzzyDate';
 
 interface RosterProps {
   familyPeople: Record<string, FamilyPerson>;
   focusName: string;
   rootName?: string;
-  filter?: string;
   stats?: Record<string, { photos?: number; gender?: Gender; completeness?: number; born?: number; died?: number }>;
   onPick: (name: string) => void;
   onHover?: (name: string | null) => void;
@@ -33,31 +33,37 @@ export function splitName(label: string): { surname: string; given: string } {
 const ROW_H = 34;
 
 /** Répertoire alphabétique « NOM Prénoms (années) » avec recherche par nom, prénom et sexe ; liste fenêtrée pour rester fluide à 2 000 personnes. */
-function AlphaList({ familyPeople, focusName, rootName, filter, stats, onPick, onHover }: Pick<RosterProps, 'familyPeople' | 'focusName' | 'rootName' | 'filter' | 'stats' | 'onPick' | 'onHover'>) {
+function AlphaList({ familyPeople, focusName, rootName, stats, onPick, onHover }: Pick<RosterProps, 'familyPeople' | 'focusName' | 'rootName' | 'stats' | 'onPick' | 'onHover'>) {
   const [nom, setNom] = useState('');
   const [prenom, setPrenom] = useState('');
   const [sexe, setSexe] = useState('');
   const [top, setTop] = useState(0);
   const boxRef = useRef<HTMLDivElement>(null);
   const rows = useMemo(() => {
-    const q = plain(filter ?? '');
     return Object.values(familyPeople)
       .map((p) => ({ p, ...splitName(p.name) }))
-      .filter((r) => (!q || plain(r.p.name).includes(q)) && (!nom || plain(r.surname).includes(plain(nom))) && (!prenom || plain(r.given).includes(plain(prenom)))
+      .filter((r) => (!nom || plain(r.surname).includes(plain(nom))) && (!prenom || plain(r.given).includes(plain(prenom)))
         && (!sexe || (stats ?? {})[r.p.name]?.gender === sexe))
       .sort((a, b) => plain(a.surname).localeCompare(plain(b.surname), 'fr') || plain(a.given).localeCompare(plain(b.given), 'fr'));
-  }, [familyPeople, filter, nom, prenom, sexe, stats]);
-  const viewH = 560;
+  }, [familyPeople, nom, prenom, sexe, stats]);
+  const [viewH, setViewH] = useState(560);
+  useEffect(() => {
+    const box = boxRef.current;
+    if (!box) return;
+    const o = new ResizeObserver(() => setViewH(box.clientHeight || 560));
+    o.observe(box);
+    return () => o.disconnect();
+  }, []);
   const first = Math.max(0, Math.floor(top / ROW_H) - 6), last = Math.min(rows.length, Math.ceil((top + viewH) / ROW_H) + 6);
   const input = 'h-7 w-full rounded-md border border-border bg-background px-1.5 text-xs';
   return (
-    <div className="flex flex-col">
+    <div className="flex flex-col xl:flex-1 xl:min-h-0">
       <div className="grid grid-cols-[1fr_1fr_64px] gap-1.5 px-2 pt-2">
         <input className={input} placeholder={tr("Nom")} aria-label={tr("Rechercher par nom")} value={nom} onChange={(e) => { setNom(e.target.value); setTop(0); boxRef.current?.scrollTo({ top: 0 }); }} />
         <input className={input} placeholder={tr("Prénom")} aria-label={tr("Rechercher par prénom")} value={prenom} onChange={(e) => { setPrenom(e.target.value); setTop(0); boxRef.current?.scrollTo({ top: 0 }); }} />
         <select className={input} aria-label={tr("Sexe")} value={sexe} onChange={(e) => setSexe(e.target.value)}><option value="">{tr("Tous")}</option><option value="M">M</option><option value="F">F</option></select>
       </div>
-      <div ref={boxRef} onScroll={(e) => setTop(e.currentTarget.scrollTop)} style={{ height: viewH, overflowY: 'auto', position: 'relative' }} role="list" aria-label={tr("Index alphabétique des personnes")}>
+      <div ref={boxRef} onScroll={(e) => setTop(e.currentTarget.scrollTop)} className="relative h-[560px] overflow-y-auto xl:h-auto xl:min-h-0 xl:flex-1" role="list" aria-label={tr("Index alphabétique des personnes")}>
         <div style={{ height: rows.length * ROW_H, position: 'relative' }}>
           {rows.slice(first, last).map((r, i) => {
             const idx = first + i, p = r.p, s = stats?.[p.name];
@@ -83,14 +89,14 @@ function AlphaList({ familyPeople, focusName, rootName, filter, stats, onPick, o
 }
 
 export function Roster({
-  familyPeople, focusName, rootName, filter = '', stats = {},
+  familyPeople, focusName, rootName, stats = {},
   onPick, onHover, hoverName,
 }: RosterProps) {
+  const [filter, setFilter] = useState('');
   const [mode, setMode] = useState<'gen' | 'alpha'>(() => { try { return localStorage.getItem('pw-roster-mode') === 'alpha' ? 'alpha' : 'gen'; } catch { return 'gen'; } });
   const switchMode = (m: 'gen' | 'alpha') => { setMode(m); try { localStorage.setItem('pw-roster-mode', m); } catch { /* préférence non conservée */ } };
   const all = Object.values(familyPeople);
-  const f = filter.toLowerCase();
-  const filtered = all.filter((p) => !f || p.name.toLowerCase().includes(f));
+  const filtered = all.filter((p) => matchesName(p.name, filter));
 
   const byGen = new Map<number, FamilyPerson[]>();
   filtered.forEach((p) => {
@@ -103,7 +109,7 @@ export function Roster({
   const rootGen = rootName ? familyPeople[rootName]?.generation : undefined;
 
   return (
-    <div className="bg-card border border-border rounded-xl flex flex-col" style={{ maxHeight: 700, overflowY: 'auto' }}>
+    <div className="bg-card border border-border rounded-xl flex flex-col max-h-[700px] overflow-y-auto xl:h-full xl:max-h-none">
       <div className="flex justify-between items-center px-3 py-3 border-b border-border">
         <div className="eyebrow">{tr("Répertoire")}</div>
         <div className="flex items-center gap-1">
@@ -113,9 +119,10 @@ export function Roster({
         </div>
       </div>
       {mode === 'alpha' ? (
-        <AlphaList familyPeople={familyPeople} focusName={focusName} rootName={rootName} filter={filter} stats={stats} onPick={onPick} onHover={onHover} />
+        <AlphaList familyPeople={familyPeople} focusName={focusName} rootName={rootName} stats={stats} onPick={onPick} onHover={onHover} />
       ) : (
       <div className="flex flex-col gap-0.5 p-2">
+        <input className="h-7 w-full rounded-md border border-border bg-background px-1.5 text-xs" placeholder={tr("Filtrer…")} aria-label={tr("Filtrer le répertoire")} value={filter} onChange={(e) => setFilter(e.target.value)} />
         {gens.map((g) => (
           <div key={g} className="mt-1">
             <div className="flex justify-between items-center px-1 py-1">

@@ -1,12 +1,13 @@
 import { HashRouter as Router, Routes, Route, Navigate } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/sonner";
-import { AppSidebar } from "@/components/AppSidebar";
+import { Shell } from "@/components/Shell";
 import { ElectronProvider } from "@/components/ElectronProvider";
 import Dashboard from "@/pages/Dashboard";
 import Library from "@/pages/Library";
 import Collections from "@/pages/Collections";
 import Family from "@/pages/Family";
+import FamilyTodo from "@/pages/FamilyTodo";
 import Timeline from "@/pages/Timeline";
 import MapPage from "@/pages/Map";
 import Tags from "@/pages/Tags";
@@ -27,18 +28,14 @@ function App() {
     <QueryClientProvider client={queryClient}>
       <Router future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
         <ElectronProvider>
-          <div className="flex min-h-screen w-full">
-            <AppSidebar />
-            <main
-              className="flex-1 overflow-auto min-h-screen"
-              style={{ marginLeft: 220 }}
-            >
+          <Shell>
               <Routes>
                 <Route path="/" element={<Dashboard />} />
                 <Route path="/library" element={<Library key="photos" />} />
                 <Route path="/acts" element={<Library key="acts" acts />} />
                 <Route path="/collections" element={<Collections />} />
                 <Route path="/family" element={<Family />} />
+                <Route path="/family/todo" element={<FamilyTodo />} />
                 <Route path="/faces" element={<Faces />} />
                 <Route path="/geneart" element={<GeneArt />} />
                 <Route path="/timeline" element={<Timeline />} />
@@ -53,8 +50,7 @@ function App() {
                 <Route path="/batch" element={<Tools />} />
                 <Route path="*" element={<NotFound />} />
               </Routes>
-            </main>
-          </div>
+          </Shell>
           <Toaster position="bottom-right" />
         </ElectronProvider>
       </Router>

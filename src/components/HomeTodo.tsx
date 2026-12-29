@@ -51,15 +51,15 @@ export function HomeTodo() {
       <strong>{plural(todo.openResearch, tr("recherche"), tr("recherches"))}</strong>{" "}{tr("en cours dans votre journal")}
     </Row>);
   if (todo.toResearch > 0) rows.push(
-    <Row key="tr" icon={TreePine} tone="hsl(var(--muted-foreground))" onClick={() => navigate("/family")}>
+    <Row key="tr" icon={TreePine} tone="hsl(var(--muted-foreground))" onClick={() => navigate("/family/todo?tab=ancestors")}>
       <strong>{plural(todo.toResearch, tr("ancêtre"), tr("ancêtres"))}</strong>{" "}{tr("à rechercher (parents inconnus)")}
     </Row>);
   if (todo.issues > 0) rows.push(
-    <Row key="is" icon={AlertTriangle} tone="hsl(var(--destructive))" onClick={() => navigate("/family")}>
+    <Row key="is" icon={AlertTriangle} tone="hsl(var(--destructive))" onClick={() => navigate("/family/todo?tab=issues")}>
       <strong>{plural(todo.issues, tr("incohérence"), tr("incohérences"))}</strong>{" "}{tr("à vérifier dans l'arbre")}
     </Row>);
   if (todo.duplicates > 0) rows.push(
-    <Row key="du" icon={Copy} tone="hsl(var(--muted-foreground))" onClick={() => navigate("/family")}>
+    <Row key="du" icon={Copy} tone="hsl(var(--muted-foreground))" onClick={() => navigate("/family/todo?tab=duplicates")}>
       <strong>{plural(todo.duplicates, tr("doublon possible"), tr("doublons possibles"))}</strong>{" "}{tr("entre fiches de personnes")}
     </Row>);
 

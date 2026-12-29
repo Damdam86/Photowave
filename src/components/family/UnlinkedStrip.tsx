@@ -1,70 +1,27 @@
-// UnlinkedStrip — people tagged in photos but not yet attached to the family tree.
-
+// Personnes connues (par une photo, un acte ou un import) qui n'ont encore aucun lien dans l'arbre.
 import { tr } from "@/lib/i18n";
-import React from 'react';
-import { Info, Plus } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
+import React, { useState } from 'react';
+import { CheckCircle2, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Avatar } from './Avatar';
 import { initialsFor, toneFor, type Gender } from './utils';
 
-interface Unlinked {
-  name: string;
-  gender?: Gender;
-  photos?: number;
-  completeness?: number;
-}
+interface Unlinked { id?: string; name: string; gender?: Gender; photos?: number }
 
-interface Props {
-  unlinked: Unlinked[];
-  onLink: (name: string) => void;
-}
-
-export function UnlinkedStrip({ unlinked, onLink }: Props) {
-  if (unlinked.length === 0) {
-    return (
-      <div className="bg-card border border-border rounded-xl p-4">
-        <div className="eyebrow mb-2">{tr("À relier")}</div>
-        <p className="text-sm text-muted-foreground">
-          {tr("Toutes les personnes identifiées sur vos photos sont dans l'arbre. ✓")}
-        </p>
-      </div>
-    );
-  }
-
-  return (
-    <div className="bg-card border border-border rounded-xl p-4">
-      <div className="flex justify-between items-center mb-3">
-        <div>
-          <div className="eyebrow">{tr("À relier")}</div>
-          <h3 className="text-sm font-medium mt-1">{tr("Personnes taguées non liées à l'arbre")}</h3>
-        </div>
-        <Badge variant="outline" className="gap-1 text-yellow-500 border-yellow-500/30">
-          <Info size={10} />{tr("{0} restantes", unlinked.length)}
-        </Badge>
-      </div>
-      <div className="flex flex-wrap gap-2">
-        {unlinked.map((p) => (
-          <div key={p.name} className="flex items-center gap-2 px-3 py-2 rounded-lg border border-border bg-muted/50">
-            <Avatar name={p.name} initials={initialsFor(p.name)} tone={toneFor(p.name)}
-                    size={32} complete={p.completeness ?? 50} gender={p.gender} />
-            <div>
-              <div className="text-xs font-medium">{p.name}</div>
-              <div className="text-[10px] text-muted-foreground tabular-nums">
-                {tr("{0} photo{1} · pas encore placée dans l'arbre", p.photos ?? 0, (p.photos ?? 0) > 1 ? 's' : '')}
-              </div>
-            </div>
-            <Button
-              variant="ghost" size="icon"
-              className="h-7 w-7 ml-1 text-brand hover:text-brand hover:bg-brand/10"
-              title={tr("Lier {0} à l'arbre", p.name)}
-              onClick={() => onLink(p.name)}
-            >
-              <Plus size={13} />
-            </Button>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
+export function UnlinkedStrip({ unlinked, onLink }: { unlinked: Unlinked[]; onLink: (name: string) => void }) {
+  const [shown, setShown] = useState(60);
+  if (unlinked.length === 0) return <p className="flex items-center gap-2 py-8 text-sm text-muted-foreground"><CheckCircle2 size={16} className="text-green-500" />{tr("Toutes les personnes connues sont dans l'arbre.")}</p>;
+  return (<>
+    <p className="mb-2 text-xs text-muted-foreground">{tr("Ces personnes n'ont encore aucun lien de famille. Celles qui ont des photos viennent en premier.")}</p>
+    <ul className="grid gap-x-6 sm:grid-cols-2">
+      {unlinked.slice(0, shown).map((p, i) => (
+        <li key={p.id ?? `${p.name}-${i}`} className="flex items-center gap-3 border-b border-border py-2">
+          <Avatar name={p.name} initials={initialsFor(p.name)} tone={toneFor(p.name)} size={32} complete={100} gender={p.gender} />
+          <div className="min-w-0 flex-1"><div className="truncate text-sm font-medium" title={p.name}>{p.name}</div><div className="text-xs text-muted-foreground">{p.photos ? tr("{0} {0|photo|photos}", p.photos) : tr("aucune photo")}</div></div>
+          <Button variant="outline" size="sm" className="gap-1" title={tr("Lier {0} à l'arbre", p.name)} onClick={() => onLink(p.name)}><Plus size={13} />{tr("Relier")}</Button>
+        </li>
+      ))}
+    </ul>
+    {unlinked.length > shown && <Button variant="ghost" size="sm" className="mt-3" onClick={() => setShown((n) => n + 120)}>{tr("Afficher la suite ({0})", unlinked.length - shown)}</Button>}
+  </>);
 }

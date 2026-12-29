@@ -69,7 +69,7 @@ export function FamilyTimeline({ familyPeople, focusName, onFocus }: FamilyTimel
   for (let y = firstDecade; y <= maxYear; y += 10) ticks.push(y);
 
   return (
-    <div style={{ overflowX: 'auto', overflowY: 'auto', maxHeight: 640 }}>
+    <div style={{ overflowX: 'auto', overflowY: 'auto', height: '100%' }}>
       <svg
         viewBox={`0 0 ${svgW} ${totalH}`}
         style={{ width: '100%', minWidth: 600, display: 'block' }}

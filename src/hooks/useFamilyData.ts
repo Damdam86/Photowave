@@ -42,6 +42,7 @@ export function useFamilyData() {
   // Ref to preserve manually-edited person details across relationship-triggered re-generations
   const familyPeopleRef = useRef<Record<string, FamilyPerson>>({});
   const idByLabel = useRef<Record<string, string>>({});
+  const labelById = useRef<Map<string, string>>(new Map());
   useEffect(() => { familyPeopleRef.current = familyPeople; }, [familyPeople]);
   const currentPersonRef = useRef<string | null>(null);
   useEffect(() => { currentPersonRef.current = currentPerson ?? null; }, [currentPerson]);
@@ -83,6 +84,7 @@ export function useFamilyData() {
 
   const applyModel = (model: TreeModel) => {
     idByLabel.current = model.idByLabel;
+    labelById.current = new Map(Object.entries(model.idByLabel).map(([label, id]) => [id, label]));
     setFamilyRelationships(model.relationships);
     const people: Record<string, FamilyPerson> = {};
     for (const [label, d] of Object.entries(model.details)) {
@@ -418,7 +420,7 @@ export function useFamilyData() {
 
   /** Identifiant (UUID) de la personne désignée par ce libellé — application de bureau uniquement. */
   const getPersonId = (label: string): string | null => idByLabel.current[label] ?? null;
-  const getLabelOf = (id: string): string | null => Object.entries(idByLabel.current).find(([, v]) => v === id)?.[0] ?? null;
+  const getLabelOf = (id: string): string | null => labelById.current.get(id) ?? null;
 
   const getSiblings = (person: string): string[] => {
     const personData = familyPeople[person];

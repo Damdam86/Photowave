@@ -4,6 +4,7 @@
 import { tr } from "@/lib/i18n";
 import React, { useEffect, useMemo, useState } from 'react';
 import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
+import { matchesName } from '@/lib/nameMatch';
 import { User } from 'lucide-react';
 
 export interface PaletteCommand { id: string; label: string; hint?: string; icon?: React.ReactNode; run: () => void }
@@ -21,9 +22,9 @@ export function CommandPalette({ open, onOpenChange, people, commands, onPick }:
   const matches = useMemo(() => {
     if (!nq) return [];
     const starts = normed.filter((x) => x.n.startsWith(nq) || x.n.split(' ').some((w) => w.startsWith(nq)));
-    const inside = normed.filter((x) => !starts.includes(x) && nq.length >= 3 && x.n.includes(nq));
+    const got = new Set(starts), inside = normed.filter((x) => !got.has(x) && (matchesName(x.p.label, q) || (nq.length >= 3 && x.n.includes(nq))));
     return [...starts, ...inside].slice(0, 30).map((x) => x.p);
-  }, [normed, nq]);
+  }, [normed, nq, q]);
   const cmds = useMemo(() => commands.filter((c) => !nq || norm(c.label).includes(nq) || (c.hint && norm(c.hint).includes(nq))), [commands, nq]);
   const run = (fn: () => void) => { onOpenChange(false); window.setTimeout(fn, 60); };
 

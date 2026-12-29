@@ -34,6 +34,8 @@ interface PersonPanelProps {
   gender?: Gender;
   photos?: number;
   completeness: number;
+  /** Ce qui est à vérifier sur cette personne, sous l'en-tête. */
+  alerts?: React.ReactNode;
   parents: string[];
   children: string[];
   siblings: string[];
@@ -82,7 +84,7 @@ interface PersonPanelProps {
 
 export function PersonPanel(props: PersonPanelProps) {
   const {
-    name, isRoot, generation, gender, photos, completeness,
+    name, isRoot, generation, gender, photos, completeness, alerts,
     parents, children, siblings, spouse,
     birthDate, deathDate, birthYear, deathYear, birthPlace, deathPlace, notes, isAlive,
     profession, researchDone, deadEnd, isPrivate, privateFields, sosaTafel, lifeContent, familiesContent, onAddRelative, personId,
@@ -191,7 +193,7 @@ export function PersonPanel(props: PersonPanelProps) {
             ) : (
               <>
                 <div className="flex items-center gap-2 flex-wrap">
-                  <h3 className="text-base font-medium tracking-tight truncate">{name}</h3>
+                  <h3 className="text-base font-medium leading-snug tracking-tight">{name}</h3>
                   {isRoot && <Crown size={12} className="text-brand-accent shrink-0" />}
                   {isAlive && (
                     <Badge variant="outline" className="text-[10px] px-1.5 py-0 text-green-500 border-green-500/30 bg-green-500/10 shrink-0">
@@ -279,6 +281,8 @@ export function PersonPanel(props: PersonPanelProps) {
         </div>
       </div>
 
+      {alerts}
+
       {/* Onglets : une fiche courte à la fois plutôt qu'une colonne de 2 000 px */}
       <div role="tablist" aria-label={tr("Fiche de la personne")} className="grid grid-cols-5 gap-0.5 border border-border rounded-lg p-1 bg-card">
         {([['identity', tr("Identité")], ['photos', tr("Photos{0}", photos ? ` ${photos}` : '')], ['life', tr("Vie")], ['families', tr("Familles")], ['relations', tr("Proches {0}", parents.length + children.length + siblings.length + (spouse ? 1 : 0))]] as [Tab, string][]).map(([id, label]) => (
@@ -304,12 +308,12 @@ export function PersonPanel(props: PersonPanelProps) {
               <span className="text-[11px] font-medium" style={{ color: 'hsl(var(--brand-accent))' }}>{tr("✦ Naissance")}</span>
               {lock('birth', tr("Naissance"))}
             </div>
-            <div className="flex gap-2">
+            <div className="flex flex-col gap-1.5">
               <Input
                 value={localBirthDate}
                 onChange={(e) => setLocalBirthDate(e.target.value)}
                 onBlur={(e) => saveDate('birthDate', e.target.value)}
-                className="h-8 text-sm w-48"
+                className="h-8 text-sm"
                 placeholder={tr("12 juin 1950, vers 1950, 18 brumaire an VIII…")}
               />
               <PlaceInput value={birthPlace ?? ''} ariaLabel={tr("Lieu de naissance")} placeholder={tr("Lieu de naissance : Mâcon, Saône-et-Loire, France")} className="flex-1" onCommit={(t) => onUpdateDetails?.(name, { birthPlace: t })} />
@@ -339,12 +343,12 @@ export function PersonPanel(props: PersonPanelProps) {
               </button>
             </div>
             {!isAlive && (
-              <div className="flex gap-2">
+              <div className="flex flex-col gap-1.5">
                 <Input
                   value={localDeathDate}
                   onChange={(e) => setLocalDeathDate(e.target.value)}
                   onBlur={(e) => saveDate('deathDate', e.target.value)}
-                  className="h-8 text-sm w-48"
+                  className="h-8 text-sm"
                   placeholder={tr("1998, avant 2000, 4 mars 1500 julien…")}
                 />
                 <PlaceInput value={deathPlace ?? ''} ariaLabel={tr("Lieu de décès")} placeholder={tr("Lieu de décès")} className="flex-1" onCommit={(t) => onUpdateDetails?.(name, { deathPlace: t })} />

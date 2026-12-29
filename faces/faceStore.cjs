@@ -336,10 +336,11 @@ function createFaceStore(db, gen, { modelId }) {
                              ORDER BY a.taken_date, f.id`).all(personId);
     const candidates = rows.filter((r) => { try { return JSON.parse(r.landmarks).length === 5; } catch (_) { return false; } }).map((r) => {
       const src = r.date_source ?? (r.taken_date === r.modified_at ? 'file' : 'exif');
+      const reliable = src === 'exif' || src === 'user';
       const age = gen.ageAt ? gen.ageAt(person, r.taken_date) : null;
       return {
         faceId: r.id, fileId: r.file_id, fileName: r.file_name, takenDate: r.taken_date, year: new Date(r.taken_date).getFullYear(),
-        age: age != null && age >= 0 ? age : null, reliable: src === 'exif' || src === 'user', quality: r.quality ?? 0, thumb: dataUrl(r.thumb),
+        age: reliable && age != null && age >= 0 ? age : null, reliable, quality: r.quality ?? 0, thumb: dataUrl(r.thumb),
       };
     });
     return { person: { id: person.id, name: person.name }, candidates };

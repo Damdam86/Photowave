@@ -79,6 +79,8 @@ export interface Person {
   name: string;
   photo_count: number;
   gender?: 'M' | 'F' | null;
+  birth_year?: number | null;
+  death_year?: number | null;
 }
 
 export interface SmartRule {
@@ -308,7 +310,7 @@ export const api = {
   countFiles: (albumId: number | null, filter: Record<string, any> = {}): Promise<number> => inv('files:count', { albumId, filter }),
   getFacets: (albumId: number | null = null): Promise<Facets> => inv('files:facets', albumId),
   /** Dater des photos (date saisie, jamais écrasée par un nouveau scan). `date` : ISO ou millisecondes. */
-  setFilesDate: (fileIds: number[], date: string | number): Promise<{ success: boolean; count?: number; error?: string }> => inv('files:set-date', { fileIds, date }),
+  setFilesDate: (fileIds: number[], date: string | number): Promise<{ success: boolean; count?: number; taken_date?: number; date_text?: string | null; error?: string }> => inv('files:set-date', { fileIds, date }),
   /** Tourner des photos par quarts de tour (+1 = sens horaire). */
   rotateFiles: (fileIds: number[], turns: number): Promise<{ success: boolean; count?: number; error?: string }> => inv('files:rotate', { fileIds, turns }),
 
@@ -410,3 +412,7 @@ export const api = {
   deleteTag: (name: string): Promise<{ success: boolean; error?: string }> =>
     inv('tags:delete', name),
 };
+
+/** La date affichée est celle du fichier ou du scan, pas celle de la prise de vue. */
+export const isDateUncertain = (f: { date_source?: string | null; taken_date?: number | null; modified_at?: number | null }) =>
+  f.date_source === 'file' || f.date_source === 'scan' || (f.date_source == null && f.taken_date != null && f.taken_date === f.modified_at);

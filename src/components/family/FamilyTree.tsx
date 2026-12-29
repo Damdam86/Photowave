@@ -4,6 +4,7 @@ import { tr } from "@/lib/i18n";
 import React, { useEffect, useRef, useState } from 'react';
 import { Crown, ZoomIn, ZoomOut, Maximize2 } from 'lucide-react';
 import { polar, type FamilyPerson } from './utils';
+import { useFitWidth } from './useFitWidth';
 import { initialsFor, toneFor } from './utils';
 import { yearOfPerson } from '@/lib/fuzzyDate';
 
@@ -172,6 +173,7 @@ function TreeNode({
 function VerticalTree({ familyPeople: map, focusName, rootName, stats = {}, hoverName, onHover, onFocus, thumbnails = {} }: FamilyTreeProps) {
   const [zoom, setZoom] = useState(1);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const fit = useFitWidth(scrollRef);
   // Quand l'arbre dépasse la place disponible, on le fait défiler jusqu'à la personne sélectionnée (au centre).
   useEffect(() => {
     const el = scrollRef.current;
@@ -362,9 +364,9 @@ function VerticalTree({ familyPeople: map, focusName, rootName, stats = {}, hove
 
   return (
     <div style={{ position: 'relative', width: '100%', height: '100%' }}>
-    <div ref={scrollRef} style={{ overflow: 'auto', width: '100%', maxHeight: 640, paddingBottom: 44 }}>
+    <div ref={scrollRef} style={{ overflow: 'auto', width: '100%', height: '100%', paddingBottom: 44 }}>
     <svg viewBox={`${vx} ${vy} ${vw} ${vh}`} role="img" aria-label={tr("Arbre autour de la personne sélectionnée")}
-         style={{ display: 'block', margin: '0 auto', width: `max(${zoom * 100}%, ${Math.round(vw * 0.9 * zoom)}px)`, maxWidth: vw * 1.5 * zoom, height: 'auto' }}>
+         style={{ display: 'block', margin: '0 auto', width: `max(${fit ? `${Math.round(fit(vw / vh) * zoom)}px` : `${zoom * 100}%`}, ${Math.round(vw * 0.9 * zoom)}px)`, maxWidth: vw * 1.5 * zoom, height: 'auto' }}>
       <SvgDefs />
 
       {/* GP → Parent connectors */}

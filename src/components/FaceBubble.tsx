@@ -80,7 +80,7 @@ export function FaceBubble({ tags, people, overlayHost, zoom, onOpenPerson }: Pr
           <div className="text-sm font-semibold leading-snug">{tag.person}</div>
           {who?.age != null && (
             <div className="text-xs text-muted-foreground">
-              {tr("{0} an{1}{2}", who.age, who.age > 1 ? 's' : '', who.dateReliable ? '' : ' (?)')} {tr("sur cette photo")}
+              {tr("{0} {0|an|ans}", who.age)} {tr("sur cette photo")}
             </div>
           )}
           {who?.warning && (

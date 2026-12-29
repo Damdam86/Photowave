@@ -161,7 +161,7 @@ function createGenealogy(db) {
   function listPeople() {
     return db.prepare(`
       SELECT p.id, p.name, p.given AS first_name, p.surname AS last_name, p.gender,
-             p.birth_date, p.death_date, p.notes,
+             p.birth_date, p.death_date, p.notes, COALESCE(p.birth_from, p.birth_to) / 10000 AS birth_year, COALESCE(p.death_from, p.death_to) / 10000 AS death_year,
              (SELECT COUNT(*) FROM media_people mp WHERE mp.person_id = p.id AND mp.status = 'confirmed') AS photo_count
       FROM people p
       ORDER BY COALESCE(p.surname, p.name) COLLATE NOCASE, COALESCE(p.given, '') COLLATE NOCASE`).all();
@@ -527,7 +527,9 @@ function createGenealogy(db) {
   function setFilePeople(fileId, names) {
     const wanted = [...new Set((names || []).map(clean).filter(Boolean))];
     tx(() => {
-      const ids = wanted.map((n) => findOrCreateByName(n).id);
+      // Homonymes : celui qui est déjà sur la photo le reste ; le nom seul ne suffirait pas à le distinguer.
+      const here = db.prepare("SELECT p.id FROM media_people mp JOIN people p ON p.id = mp.person_id WHERE mp.file_id = ? AND mp.status = 'confirmed' AND p.name = ? COLLATE NOCASE");
+      const ids = wanted.flatMap((n) => { const linked = here.all(fileId, n).map((r) => r.id); return linked.length ? linked : [findOrCreateByName(n).id]; });
       const keep = new Set(ids);
       for (const r of db.prepare("SELECT person_id FROM media_people WHERE file_id = ? AND status = 'confirmed'").all(fileId)) {
         if (!keep.has(r.person_id)) db.prepare('DELETE FROM media_people WHERE file_id = ? AND person_id = ?').run(fileId, r.person_id);

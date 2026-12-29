@@ -265,7 +265,7 @@ function listFiles(albumId, { offset = 0, limit = 50, sort = 'taken_date', filte
   if (Number.isFinite(filter.dateFrom)) { conditions.push('f.taken_date >= ?'); params.push(filter.dateFrom); }
   if (Number.isFinite(filter.dateTo)) { conditions.push('f.taken_date <= ?'); params.push(filter.dateTo); }
   if (filter.undated) {
-    conditions.push(`(f.taken_date IS NULL OR (COALESCE(f.date_source, '') <> 'user' AND (f.date_source = 'file' OR (f.date_source IS NULL AND f.taken_date = f.modified_at))))`);
+    conditions.push(`(f.taken_date IS NULL OR (COALESCE(f.date_source, '') <> 'user' AND (f.date_source IN ('file', 'scan') OR (f.date_source IS NULL AND f.taken_date = f.modified_at))))`);
   }
   if (typeof filter.eventId === 'string' && filter.eventId) {
     conditions.push('EXISTS (SELECT 1 FROM event_files ef WHERE ef.file_id = f.id AND ef.event_id = ?)');
@@ -473,7 +473,7 @@ function soleByName(name) {
 }
 
 function listPersons() {
-  return gen.listPeople().map(({ id, name, gender, photo_count }) => ({ id, name, gender, photo_count }));
+  return gen.listPeople().map(({ id, name, gender, photo_count, birth_year, death_year }) => ({ id, name, gender, photo_count, birth_year, death_year }));
 }
 
 function addPerson(name) {

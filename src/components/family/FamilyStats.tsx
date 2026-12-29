@@ -94,7 +94,7 @@ export function FamilyStats({ familyPeople, stats, thumbnails }: FamilyStatsProp
   };
 
   return (
-    <div style={{ overflowY: 'auto', maxHeight: 640, padding: '20px 24px' }}>
+    <div style={{ overflowY: 'auto', height: '100%', padding: '20px 24px' }}>
       <div className="flex flex-col gap-6">
 
         {/* KPI cards */}

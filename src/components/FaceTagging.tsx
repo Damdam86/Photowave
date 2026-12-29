@@ -11,6 +11,9 @@ import { Badge } from '@/components/ui/badge';
 import { X, Users, Plus, Check } from 'lucide-react';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
+import type { Person } from '@/lib/api';
+import { matchesName, sameName } from '@/lib/nameMatch';
+import { placeBeside } from '@/lib/placeBeside';
 
 interface FaceTag {
   id: string;
@@ -23,26 +26,32 @@ interface FaceTag {
 
 interface FaceTaggingProps {
   existingTags?: FaceTag[];
-  availablePeople?: string[];
-  onTagsChange: (tags: FaceTag[]) => void;
+  /** Toutes les personnes connues, qu'elles aient déjà une photo ou non. */
+  availablePeople?: Person[];
+  /** `picked` : la personne choisie dans la liste (utile s'il a des homonymes). */
+  onTagsChange: (tags: FaceTag[], picked?: Person) => void;
   /** Calque posé sur la grande image (même cadre, même zoom). Sans lui, rien n'est dessiné. */
   overlayHost: HTMLElement | null;
   zoom?: number;
   selecting: boolean;
   onSelectingChange: (selecting: boolean) => void;
+  /** Molette sur la photo pendant l'étiquetage (le calque couvre l'image, la visionneuse ne la reçoit pas). */
+  onWheelZoom?: (factor: number) => void;
   /** Montrer les cadres et les noms même hors du mode « Tagger un visage ». */
   showBoxes?: boolean;
   className?: string;
 }
 
-const plain = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+const yearsOf = (p: Person) => (p.birth_year || p.death_year ? `${p.birth_year ?? '?'}–${p.death_year ?? ''}` : '');
 
-export function FaceTagging({ existingTags = [], availablePeople = [], onTagsChange, overlayHost, zoom = 1, selecting, onSelectingChange, showBoxes = false, className }: FaceTaggingProps) {
+export function FaceTagging({ existingTags = [], availablePeople = [], onTagsChange, overlayHost, zoom = 1, selecting, onSelectingChange, onWheelZoom, showBoxes = false, className }: FaceTaggingProps) {
   const [tags, setTags] = useState<FaceTag[]>(existingTags);
   const [drag, setDrag] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
   const [pendingId, setPendingId] = useState<string | null>(null);      // cadre dessiné, en attente de son nom
   const [name, setName] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
+  const boxRef = useRef<HTMLDivElement>(null);
+  const [spot, setSpot] = useState<{ left: number; top: number } | null>(null);
 
   useEffect(() => { setTags(existingTags); }, [existingTags]);
   useEffect(() => { if (pendingId) window.setTimeout(() => inputRef.current?.focus(), 50); }, [pendingId]);
@@ -86,11 +95,14 @@ export function FaceTagging({ existingTags = [], availablePeople = [], onTagsCha
     setTags((t) => [...t, tag]); setPendingId(tag.id); setName('');
   };
 
-  const confirmName = (person: string) => {
-    const who = person.trim();
+  const confirmName = (person: string | Person) => {
+    // « NOM Prénom » tapé en entier désigne la fiche « Prénom NOM » : on ne crée jamais une seconde fiche pour elle.
+    const same = typeof person === 'string' ? availablePeople.filter((p) => sameName(p.name, person)) : [person];
+    if (same.length > 1) { toast.info(tr("Plusieurs personnes portent ce nom : choisissez dans la liste.")); return; }
+    const picked = same[0], who = picked?.name ?? (person as string).trim();
     if (!who || !pendingId) return;
     const next = tags.map((t) => (t.id === pendingId ? { ...t, person: who } : t));
-    setTags(next); onTagsChange(next);
+    setTags(next); onTagsChange(next, picked);
     setPendingId(null); setName('');
     toast.success(tr("Personne identifiée : {0}", who));
   };
@@ -99,10 +111,28 @@ export function FaceTagging({ existingTags = [], availablePeople = [], onTagsCha
   const removeTag = (id: string) => { const next = tags.filter((t) => t.id !== id); setTags(next); onTagsChange(next); };
 
   const matches = useMemo(() => {
-    const q = plain(name.trim());
-    const list = q ? availablePeople.filter((p) => plain(p).includes(q)) : availablePeople;
-    return list.slice(0, 8);
+    const q = name.trim();
+    const list = q ? availablePeople.filter((p) => matchesName(p.name, q)) : availablePeople;
+    return [...list].sort((a, b) => b.photo_count - a.photo_count || a.name.localeCompare(b.name)).slice(0, 12);      // d'abord ceux qu'on étiquette le plus
   }, [availablePeople, name]);
+
+  // Position de la saisie, suivie à chaque image tant qu'elle est ouverte : le zoom et le déplacement de la photo sont animés.
+  useEffect(() => {
+    if (!pendingId || !overlayHost?.parentElement) { setSpot(null); return; }
+    let raf = 0;
+    const follow = () => {
+      const tag = tags.find((t) => t.id === pendingId), box = boxRef.current, viewer = overlayHost.parentElement;
+      if (tag && box && viewer) {
+        const o = overlayHost.getBoundingClientRect(), v = viewer.getBoundingClientRect();
+        const face = { left: o.left - v.left + (tag.x / 100) * o.width, top: o.top - v.top + (tag.y / 100) * o.height, width: (tag.width / 100) * o.width, height: (tag.height / 100) * o.height };
+        const next = placeBeside(face, { width: box.offsetWidth, height: box.offsetHeight }, { width: v.width, height: v.height });
+        setSpot((s) => (s && Math.abs(s.left - next.left) < 0.5 && Math.abs(s.top - next.top) < 0.5 ? s : next));
+      }
+      raf = requestAnimationFrame(follow);
+    };
+    follow();
+    return () => cancelAnimationFrame(raf);
+  }, [pendingId, overlayHost, tags]);
 
   const b = 2 / zoom;                                               // épaisseur constante à l'écran, quel que soit le zoom
   const counter = (origin: string): React.CSSProperties => ({ transform: `scale(${1 / zoom})`, transformOrigin: origin });
@@ -112,7 +142,7 @@ export function FaceTagging({ existingTags = [], availablePeople = [], onTagsCha
 
   const overlay = overlayHost && createPortal(
     <div className="absolute inset-0" style={{ pointerEvents: selecting ? 'auto' : 'none', cursor: selecting && !pendingId ? 'crosshair' : 'default', touchAction: 'none' }}
-      onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} data-testid="face-overlay">
+      onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onWheel={(e) => onWheelZoom?.(e.deltaY < 0 ? 1.15 : 1 / 1.15)} data-testid="face-overlay">
       {drag && (
         <div className="absolute bg-brand/20 pointer-events-none" style={{ left: `${Math.min(drag.x0, drag.x1)}%`, top: `${Math.min(drag.y0, drag.y1)}%`, width: `${Math.abs(drag.x1 - drag.x0)}%`, height: `${Math.abs(drag.y1 - drag.y0)}%`, border: `${b}px solid hsl(var(--brand))` }} />
       )}
@@ -121,7 +151,7 @@ export function FaceTagging({ existingTags = [], availablePeople = [], onTagsCha
           style={{ left: `${tag.x}%`, top: `${tag.y}%`, width: `${tag.width}%`, height: `${tag.height}%`, pointerEvents: 'none',
             border: `${b}px solid ${tag.id === pendingId ? 'hsl(var(--brand))' : tag.person ? 'rgb(34 197 94)' : 'rgb(249 115 22)'}`, background: tag.person ? 'rgb(34 197 94 / 0.12)' : 'rgb(249 115 22 / 0.15)' }}>
           {tag.person && (
-            <div className="absolute left-0 bottom-full mb-0.5 whitespace-nowrap rounded bg-black/85 px-1.5 py-0.5 text-[11px] text-white" style={counter('bottom left')}>{tag.person}</div>
+            <div className={cn("absolute left-0 whitespace-nowrap rounded bg-black/85 px-1.5 py-0.5 text-[11px] text-white", tag.y < 4 ? 'top-full mt-0.5' : 'bottom-full mb-0.5')} style={counter(tag.y < 4 ? 'top left' : 'bottom left')}>{tag.person}</div>
           )}
           {selecting && tag.id !== pendingId && (
             <button type="button" aria-label={tr("Supprimer le cadre{0}", tag.person ? tr(" de {0}", tag.person) : '')} title={tr("Supprimer ce cadre")}
@@ -133,29 +163,29 @@ export function FaceTagging({ existingTags = [], availablePeople = [], onTagsCha
           )}
         </div>
       ))}
-      {pending && (
-        <div className="absolute z-20 w-60 rounded-lg border border-brand/40 bg-card p-2.5 shadow-xl" role="dialog" aria-label={tr("Qui est-ce ?")}
-          style={{ left: `${Math.min(pending.x, 70)}%`, pointerEvents: 'auto',
-            // Cadre dans le bas de la photo : la saisie s'ouvre au-dessus, pour ne pas sortir de l'écran.
-            ...(pending.y + pending.height > 60 ? { bottom: `${100 - pending.y}%`, marginBottom: 6, ...counter('bottom left') } : { top: `${pending.y + pending.height}%`, marginTop: 6, ...counter('top left') }) }}
-          onPointerDown={(e) => e.stopPropagation()}>
-          <div className="mb-1.5 text-xs font-medium">{tr("Qui est-ce ?")}</div>
-          <div className="flex gap-1.5">
-            <Input ref={inputRef} value={name} onChange={(e) => setName(e.target.value)} placeholder={tr("Nom de la personne…")} aria-label={tr("Nom de la personne")} className="h-8 text-sm"
-              onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); const exact = availablePeople.find((p) => plain(p) === plain(name.trim())); confirmName(exact ?? name); } }} />
-            <Button size="sm" className="h-8 w-8 p-0 bg-brand hover:bg-brand/80" aria-label={tr("Valider le nom")} disabled={!name.trim()} onClick={() => confirmName(name)}><Check className="h-4 w-4" /></Button>
-          </div>
-          {matches.length > 0 && (
-            <ul className="mt-1.5 max-h-36 overflow-y-auto" aria-label={tr("Personnes connues")}>
-              {matches.map((p) => (
-                <li key={p}><button type="button" className="w-full rounded px-2 py-1 text-left text-sm hover:bg-muted" onClick={() => confirmName(p)}>{p}</button></li>
-              ))}
-            </ul>
-          )}
-          <div className="mt-1.5 text-right"><button type="button" className="text-xs text-muted-foreground hover:text-foreground" onClick={cancelPending}>{tr("Annuler")}</button></div>
-        </div>
-      )}
     </div>, overlayHost);
+
+  // La saisie est posée dans le cadre de la visionneuse, hors de la photo : quel que soit l'endroit du visage, elle est entièrement visible.
+  const viewer = overlayHost?.parentElement;
+  const naming = pending && viewer && createPortal(
+    <div ref={boxRef} className="absolute z-30 w-60 rounded-lg border border-brand/40 bg-card p-2.5 shadow-xl" role="dialog" aria-label={tr("Qui est-ce ?")}
+      style={spot ?? { left: 0, top: 0, visibility: 'hidden' }} onPointerDown={(e) => e.stopPropagation()}>
+      <div className="mb-1.5 text-xs font-medium">{tr("Qui est-ce ?")}</div>
+      <div className="flex gap-1.5">
+        <Input ref={inputRef} value={name} onChange={(e) => setName(e.target.value)} placeholder={tr("Nom de la personne…")} aria-label={tr("Nom de la personne")} className="h-8 text-sm"
+          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); confirmName(name); } }} />
+        <Button size="sm" className="h-8 w-8 p-0 bg-brand hover:bg-brand/80" aria-label={tr("Valider le nom")} disabled={!name.trim()} onClick={() => confirmName(name)}><Check className="h-4 w-4" /></Button>
+      </div>
+      {matches.length > 0 && (
+        <ul className="mt-1.5 max-h-36 overflow-y-auto" aria-label={tr("Personnes connues")}>
+          {matches.map((p) => (
+            <li key={p.id}><button type="button" className="w-full rounded px-2 py-1 text-left text-sm hover:bg-muted" onClick={() => confirmName(p)}>{p.name}{yearsOf(p) && <span className="ml-1.5 text-xs text-muted-foreground">{yearsOf(p)}</span>}</button></li>
+          ))}
+        </ul>
+      )}
+      {name.trim() && matches.length === 0 && <p className="mt-1.5 text-xs text-muted-foreground">{tr("Personne à ce nom : valider créera une nouvelle fiche.")}</p>}
+      <div className="mt-1.5 text-right"><button type="button" className="text-xs text-muted-foreground hover:text-foreground" onClick={cancelPending}>{tr("Annuler")}</button></div>
+    </div>, viewer);
 
   return (
     <div className={cn('space-y-3', className)}>
@@ -184,6 +214,7 @@ export function FaceTagging({ existingTags = [], availablePeople = [], onTagsCha
         </div>
       )}
       {overlay}
+      {naming}
     </div>
   );
 }

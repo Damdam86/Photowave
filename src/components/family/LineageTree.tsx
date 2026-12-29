@@ -67,8 +67,8 @@ export function LineageTree({ familyPeople, focusName, rootName, mode, onFocus, 
   }
 
   return (
-    <div style={{ position: 'relative', width: '100%' }}>
-      <div ref={scrollRef} style={{ overflow: 'auto', width: '100%', maxHeight: 640, paddingBottom: 44 }}>
+    <div style={{ position: 'relative', width: '100%', height: '100%' }}>
+      <div ref={scrollRef} style={{ overflow: 'auto', width: '100%', height: '100%', paddingBottom: 44 }}>
         <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label={mode === 'descendants' ? tr("Descendants de la personne sélectionnée") : tr("Ascendants et descendants de la personne sélectionnée")}
              style={{ display: 'block', margin: '0 auto', width: `max(${zoom * 100}%, ${Math.round(width * 0.9 * zoom)}px)`, maxWidth: width * 1.4 * zoom, height: 'auto' }}>
           {edges.map((e, i) => {
@@ -80,7 +80,7 @@ export function LineageTree({ familyPeople, focusName, rootName, mode, onFocus, 
             const isFocus = n.name === focusName && n.row === 0;
             const by = yearOfPerson(p, 'birth'), dy = yearOfPerson(p, 'death');
             const dates = by ? (dy ? `${by} – ${dy}` : p?.isAlive ? tr("{0} · vivant(e)", by) : `${by}`) : '';
-            const short = n.name.length > 20 ? `${n.name.slice(0, 19)}…` : n.name;
+            const short = n.name.length > 16 ? `${n.name.slice(0, 15)}…` : n.name;
             return (
               <g key={n.key} transform={`translate(${px(n.x) - NW / 2}, ${py(n.row) - NH / 2})`} style={{ cursor: 'pointer' }}
                  role="button" aria-label={`${n.name}${dates ? ', ' + dates : ''}`} tabIndex={0}
@@ -94,7 +94,7 @@ export function LineageTree({ familyPeople, focusName, rootName, mode, onFocus, 
                 <text x={24} y={NH / 2 + 4} textAnchor="middle" fontSize={11} fontWeight={600} fill="white">{initialsFor(n.name)}</text>
                 <text x={48} y={n.spouse ? 24 : 29} fontSize={12} fontWeight={600} fill="hsl(var(--foreground))">{short}</text>
                 {dates && <text x={48} y={n.spouse ? 39 : 45} fontSize={10} fill="hsl(var(--muted-foreground))">{dates}</text>}
-                {n.spouse && <text x={48} y={54} fontSize={10} fill="hsl(var(--brand-boost, var(--muted-foreground)))">⚭ {n.spouse.length > 18 ? `${n.spouse.slice(0, 17)}…` : n.spouse}</text>}
+                {n.spouse && <text x={48} y={54} fontSize={10} fill="hsl(var(--brand-boost, var(--muted-foreground)))">⚭ {n.spouse.length > 17 ? `${n.spouse.slice(0, 16)}…` : n.spouse}</text>}
                 {mode === 'descendants' && n.key.startsWith('d') && (
                   <text x={NW - 6} y={NH - 6} textAnchor="end" fontSize={8} fill="hsl(var(--muted-foreground))" aria-label={tr("numéro d'Aboville {0}", ['1', ...n.key.split('.').slice(1).map((x) => String(Number(x) + 1))].join('.'))}>
                     {['1', ...n.key.split('.').slice(1).map((x) => String(Number(x) + 1))].join('.')}

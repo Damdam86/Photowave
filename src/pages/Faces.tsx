@@ -1,6 +1,8 @@
 // Visages — reconnaissance faciale 100 % locale : regrouper, nommer, valider les suggestions.
+import { sameName } from '@/lib/nameMatch';
+import { splitName } from '@/components/family/Roster';
 import { LOCALE, tr } from "@/lib/i18n";
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ScanFace, Play, Square, Trash2, Check, X, FolderOpen, ShieldCheck, RefreshCw, Users, EyeOff } from 'lucide-react';
 import { toast } from 'sonner';
@@ -197,16 +199,10 @@ function GroupsTab({ people, version, onChanged, act }: { people: { id: string; 
   }, [minSize]);
   useEffect(() => { load(); }, [load, version]);
 
-  const byName = useMemo(() => {
-    const m = new Map<string, string[]>();
-    for (const p of people) { const k = p.name.toLowerCase(); m.set(k, [...(m.get(k) ?? []), p.id]); }
-    return m;
-  }, [people]);
-
   const name = async (c: Cluster) => {
     const value = (names[c.clusterId] ?? '').trim();
     if (!value) return;
-    const ids = byName.get(value.toLowerCase()) ?? [];
+    const ids = people.filter((p) => sameName(p.name, value)).map((p) => p.id);
     if (ids.length > 1) { toast.error(tr("Plusieurs personnes portent ce nom : choisissez-en une dans la fiche Famille.")); return; }
     const res = await act('faces:name-cluster', ids.length === 1 ? { clusterId: c.clusterId, personId: ids[0] } : { clusterId: c.clusterId, newName: value },
       ids.length === 1 ? undefined : tr("« {0} » ajouté(e) aux personnes", value));
@@ -229,7 +225,7 @@ function GroupsTab({ people, version, onChanged, act }: { people: { id: string; 
       </div>
       {loading && <p className="text-sm text-muted-foreground">{tr("Chargement…")}</p>}
       {!loading && clusters.length === 0 && <p className="text-sm text-muted-foreground">{tr("Aucun visage à identifier pour le moment. Lancez l’analyse des photos.")}</p>}
-      <datalist id="faces-people">{people.map((p) => <option key={p.id} value={p.name} />)}</datalist>
+      <datalist id="faces-people">{people.map((p) => <option key={p.id} value={p.name} label={splitName(p.name).given ? `${splitName(p.name).surname} ${splitName(p.name).given}` : undefined} />)}</datalist>
       {clusters.map((c) => (
         <div key={c.clusterId} className="rounded-xl border border-border p-4 space-y-3">
           <div className="flex flex-wrap gap-2">{c.faces.map((f) => <Thumb key={f.id} f={f} />)}</div>

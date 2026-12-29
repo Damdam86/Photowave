@@ -69,7 +69,7 @@ function createTools(db, gen, { tx }) {
     const seen = new Set();
     for (const r of rows) {
       const p = byId.get(r.person_id); if (!p) continue;
-      if (r.date_source !== 'user' && (r.date_source === 'file' || (r.date_source === '' && r.taken_date === r.modified_at))) continue; // date devinée : pas fiable
+      if (r.date_source !== 'user' && (r.date_source === 'file' || r.date_source === 'scan' || (r.date_source === '' && r.taken_date === r.modified_at))) continue; // date devinée : pas fiable
       const y = new Date(r.taken_date).getFullYear();
       const by = yearOf(p.birth_from), dy = yearOf(p.death_to);
       if (by != null && y < by) {
@@ -745,16 +745,19 @@ function createTools(db, gen, { tx }) {
     const f = db.prepare('SELECT taken_date, date_source, modified_at FROM afiles WHERE id = ?').get(fileId);
     if (!f) return [];
     const reliable = reliableDate({ ...f, date_source: f.date_source ?? (f.taken_date === f.modified_at ? 'file' : 'exif') });
-    return db.prepare(`SELECT p.id, p.name, p.birth_date, p.birth_from, p.birth_to, p.death_to, p.living
+    const people = db.prepare(`SELECT p.id, p.name, p.birth_date, p.birth_from, p.birth_to, p.death_to, p.living
                        FROM media_people mp JOIN people p ON p.id = mp.person_id
                        WHERE mp.file_id = ? AND mp.status = 'confirmed' ORDER BY p.name COLLATE NOCASE`).all(fileId).map((p) => {
-      const age = f.taken_date != null ? ageAt(p, f.taken_date) : null;
+      const age = reliable && f.taken_date != null ? ageAt(p, f.taken_date) : null;       // date du fichier ou du scan : aucun âge plutôt qu'un âge faux
       const y = f.taken_date != null ? new Date(f.taken_date).getFullYear() : null;
       let warning = null;
       if (reliable && age != null && age < 0) warning = 'before-birth';
       else if (reliable && y != null && yearOf(p.death_to) != null && y > yearOf(p.death_to) + 1) warning = 'after-death';
       return { id: p.id, name: p.name, birth_date: p.birth_date, age: age != null && age >= 0 ? age : null, dateReliable: reliable, warning };
     });
+    // Une date d'appareil contredite par une seule personne (photo d'un vieux tirage) fausse l'âge de TOUTES les autres.
+    if (f.date_source !== 'user' && people.some((p) => p.warning || p.age > 110)) for (const p of people) { p.age = null; p.dateReliable = false; }
+    return people;
   }
 
   /** Photos d'une personne triées par date, avec son âge sur chacune : sert à « suivre l'évolution au fil des années ». */
@@ -766,7 +769,7 @@ function createTools(db, gen, { tx }) {
                              ORDER BY f.taken_date, f.id LIMIT ?`).all(personId, limit);
     const photos = rows.map((f) => {
       const reliable = reliableDate({ ...f, date_source: f.date_source ?? (f.taken_date === f.modified_at ? 'file' : 'exif') });
-      const age = ageAt(p, f.taken_date);
+      const age = reliable ? ageAt(p, f.taken_date) : null;
       return { fileId: f.id, name: f.name, taken_date: f.taken_date, year: new Date(f.taken_date).getFullYear(), reliable, age: age != null && age >= 0 ? age : null };
     });
     return { person: { id: p.id, name: p.name, birthYear: yearOf(p.birth_from ?? p.birth_to) }, photos };
