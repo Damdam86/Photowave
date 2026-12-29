@@ -32,7 +32,7 @@
    "census": 1
   },
   "16": {
-   "url": "https://archives.lacharente.fr/",
+   "url": "https://lasource.archives.lacharente.fr/",
    "military": 1,
    "census": 1
   },
@@ -67,7 +67,7 @@
    "census": 1
   },
   "24": {
-   "url": "http://archives-num.dordogne.fr",
+   "url": "https://archives.dordogne.fr/",
    "military": 1,
    "census": 1
   },
@@ -152,7 +152,7 @@
    "census": 1
   },
   "41": {
-   "url": "http://www.culture41.fr/Archives-departementales",
+   "url": "https://www.archives41.fr/",
    "military": 1,
    "census": 1
   },
@@ -195,7 +195,7 @@
    "military": 1
   },
   "50": {
-   "url": "http://archives.manche.fr/",
+   "url": "https://www.archives-manche.fr/",
    "military": 1
   },
   "51": {
@@ -204,7 +204,7 @@
    "census": 1
   },
   "52": {
-   "url": "https://haute-marne.fr/archives-departementales",
+   "url": "https://archives.haute-marne.fr/",
    "military": 1,
    "census": 1
   },
@@ -259,7 +259,7 @@
    "census": 1
   },
   "63": {
-   "url": "http://www.archivesdepartementales.puydedome.fr/",
+   "url": "https://www.archivesdepartementales.puy-de-dome.fr/",
    "military": 1,
    "census": 1
   },
@@ -301,7 +301,7 @@
    "census": 1
   },
   "72": {
-   "url": "http://www.archives.sarthe.com/",
+   "url": "https://archives.sarthe.fr/",
    "military": 1,
    "census": 1
   },
@@ -361,7 +361,7 @@
    "census": 1
   },
   "84": {
-   "url": "https://archives.vaucluse.fr/",
+   "url": "https://memento.vaucluse.fr/",
    "military": 1,
    "census": 1
   },
@@ -433,7 +433,7 @@
    "military": 1
   },
   "974": {
-   "url": "http://www.cg974.fr/culture/archives-departementales",
+   "url": "https://www.departement974.fr/",
    "military": 1
   },
   "01": {

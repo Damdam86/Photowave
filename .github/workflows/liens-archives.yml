@@ -4,6 +4,11 @@ name: Vérifier les sites d'archives
 # Onglet Actions › Vérifier les sites d'archives › Run workflow. À faire avant une version.
 on:
   workflow_dispatch:
+    inputs:
+      autres:
+        description: Autres adresses à essayer (séparées par des espaces)
+        default: https://recherche-archives.vosges.fr/ https://www.ctguyane.fr/
+        required: false
 
 permissions:
   contents: read
@@ -17,4 +22,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: node scripts/check-archives.mjs
+      - run: node scripts/check-archives.mjs "$AUTRES"
+        env:
+          AUTRES: ${{ inputs.autres }}
