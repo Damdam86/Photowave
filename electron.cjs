@@ -1583,6 +1583,12 @@ ipcMain.handle('genealogy:import-gedcom', async (e, input) => {
   }
 });
 
+ipcMain.handle('genealogy:facts', safe((id) => ({ success: true, ...db.gen.personFacts(needId(id)) }), NO_DB));
+ipcMain.handle('genealogy:context', safe((id) => ({ success: true, ...db.gen.personContext(needId(id)) }), NO_DB));
+ipcMain.handle('genealogy:fact-save', safe((input) => { const i = obj(input); return { success: true, key: db.gen.saveFact(needId(i.personId), i.key ? String(i.key) : null, obj(i.patch)) }; }, NO_DB));
+ipcMain.handle('genealogy:fact-event', safe((input) => { const i = obj(input); return { success: true, eventId: db.gen.factEvent(needId(i.personId), String(i.key)) }; }, NO_DB));
+ipcMain.handle('genealogy:proofs', safe(() => ({ success: true, ...db.gen.proofMap() }), NO_DB));
+ipcMain.handle('genealogy:portraits', safe((ids) => ({ success: true, portraits: db.gen.portraits((Array.isArray(ids) ? ids : []).slice(0, 400).map(needId)) }), NO_DB));
 ipcMain.handle('genealogy:life-timeline', safe((id) => ({ success: true, ...db.gen.lifeTimeline(needId(id)) }), NO_DB));
 ipcMain.handle('genealogy:folder-counts', safe(() => ({ success: true, counts: db.gen.folderCounts() }), NO_DB));
 ipcMain.handle('genealogy:kinship', safe((input) => { const i = obj(input); return { success: true, ...db.gen.kinship(needId(i.a), needId(i.b)) }; }, NO_DB));

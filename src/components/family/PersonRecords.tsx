@@ -14,25 +14,17 @@ import { CustomFields, EventPeople, PersonResearch } from './GenealogistTools';
 import { Documents } from './Documents';
 import { PlaceInput } from './PlaceInput';
 import { PrivateToggle } from './Private';
+import { EVENT_TYPES, UNION_KINDS, eventLabel as labelOf } from '@/lib/eventLabels';
 
 type NameRow = { id: string; kind: string; given: string | null; surname: string | null };
 type EventRow = { id: string; person_id: string; event_type: string; event_date: string | null; place_label: string | null; description: string | null; private: number; role: string | null; owner_name: string; participants: number };
 type UnionRow = { id: string; kind: string; start_date: string | null; end_date: string | null; place: string | null; private: number; partner_name: string };
 
 const NAME_KINDS = [tr("naissance"), tr("mariage"), 'alias', tr("surnom"), tr("religieux")];
-const EVENT_TYPES = ['baptism', 'marriage', 'residence', 'occupation', 'military', 'migration', 'education', 'burial', 'other'];
-const EVENT_LABELS: Record<string, string> = {
-  birth: tr("Naissance"), death: tr("Décès"), baptism: tr("Baptême"), christening: tr("Baptême"), marriage: tr("Mariage"), residence: tr("Résidence"),
-  occupation: tr("Profession"), military: tr("Service militaire"), migration: tr("Migration"), emigration: tr("Émigration"), immigration: tr("Immigration"),
-  education: tr("Études"), burial: tr("Inhumation"), cremation: tr("Crémation"), other: tr("Autre"), census: tr("Recensement"), graduation: tr("Diplôme"),
-  'birth-registration': tr("Déclaration de naissance"), 'death-registration': tr("Déclaration de décès"),
-};
-const UNION_KINDS: Record<string, string> = { marriage: tr("Mariage"), partnership: tr("Union libre"), pacs: 'PACS', other: tr("Autre") };
-const labelOf = (t: string) => EVENT_LABELS[t] ?? t;
-
 const invoke = (channel: string, ...args: unknown[]) => window.electronAPI!.invoke(channel, ...args);
 
-export function PersonRecords({ personId, personName }: { personId: string; personName: string }) {
+/** `rest` : sans les événements, unions et recherches, que la vue « Fiche » montre autrement. */
+export function PersonRecords({ personId, personName, rest = false }: { personId: string; personName: string; rest?: boolean }) {
   const [names, setNames] = useState<NameRow[]>([]);
   const [events, setEvents] = useState<EventRow[]>([]);
   const [unions, setUnions] = useState<UnionRow[]>([]);
@@ -90,7 +82,7 @@ export function PersonRecords({ personId, personName }: { personId: string; pers
   const small = 'h-8 text-sm';
   return (
     <div className="space-y-3" data-testid="person-records" aria-label={tr("Fiche détaillée de {0}", personName)}>
-      <Fold id="evenements" count={events.length} open={events.length > 0} icon={<CalendarClock size={13} />} title={tr("Événements de vie")}>
+      {!rest && <><Fold id="evenements" count={events.length} open={events.length > 0} icon={<CalendarClock size={13} />} title={tr("Événements de vie")}>
         {events.length === 0 && <p className="text-xs text-muted-foreground mb-2">{tr("Baptême, résidence, métier, service militaire…")}</p>}
         <ul className="space-y-1.5 mb-3">
           {events.map((e) => (
@@ -176,7 +168,7 @@ export function PersonRecords({ personId, personName }: { personId: string; pers
             </li>
           )))}
         </ul>
-      </Fold>
+      </Fold></>}
       <Fold id="noms" count={names.length} open={names.length > 0} icon={<UserRound size={13} />} title={tr("Autres noms")}>
         {names.length === 0 && <p className="text-xs text-muted-foreground mb-2">{tr("Nom de naissance, nom d'épouse, surnom…")}</p>}
         <ul className="space-y-1 mb-2">
@@ -198,9 +190,9 @@ export function PersonRecords({ personId, personName }: { personId: string; pers
           <Button size="sm" variant="outline" className="h-8 px-2" onClick={addName} title={tr("Ajouter")}><Plus size={14} /></Button>
         </div>
       </Fold>
-      <Fold id="journal" count={more.research} open={more.research > 0} icon={<ClipboardList size={13} />} title={tr("Journal de recherches")}>
+      {!rest && <Fold id="journal" count={more.research} open={more.research > 0} icon={<ClipboardList size={13} />} title={tr("Journal de recherches")}>
         <PersonResearch personId={personId} />
-      </Fold>
+      </Fold>}
       <Fold id="rubriques" count={more.fields} open={more.fields > 0} icon={<ListPlus size={13} />} title={tr("Rubriques personnelles")}>
         <CustomFields personId={personId} />
       </Fold>

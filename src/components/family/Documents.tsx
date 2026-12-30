@@ -20,8 +20,8 @@ function Thumb({ id, pdf }: { id: string; pdf: boolean }) {
   return src ? <img src={src} alt="" className="h-10 w-10 object-cover rounded" /> : <FileText size={18} className="text-muted-foreground" />;
 }
 
-export function Documents({ targetType, targetId, count, onChanged, title = tr("Documents joints") }: { targetType: 'person' | 'event' | 'union' | 'source'; targetId: string; count?: number; onChanged?: () => void; title?: string }) {
-  const [open, setOpen] = useState(false);
+export function Documents({ targetType, targetId, count, onChanged, title = tr("Documents joints"), defaultOpen = false }: { defaultOpen?: boolean; targetType: 'person' | 'event' | 'union' | 'source'; targetId: string; count?: number; onChanged?: () => void; title?: string }) {
+  const [open, setOpen] = useState(defaultOpen);
   const [docs, setDocs] = useState<Doc[]>([]);
   const [viewing, setViewing] = useState<Doc | null>(null);
   const [reading, setReading] = useState<Doc | null>(null);

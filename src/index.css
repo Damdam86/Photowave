@@ -197,6 +197,9 @@ html[data-targets="big"] input[type="checkbox"], html[data-targets="big"] input[
 
 /* Signature « tirages » : une photo de la bibliothèque est un tirage avec sa marge de papier. */
 .pw-print { --foreground: 40 9% 11%; --muted-foreground: 43 6% 38%; color: hsl(40 9% 11%); border: 4px solid hsl(43 18% 92%) !important; border-radius: 1px !important; background: hsl(43 18% 92%) !important; box-shadow: 0 1px 4px hsl(0 0% 0% / 0.35); }
+/* Étiquette d'alerte : ambre clair sur fond sombre, ambre foncé sur papier. */
+.pw-warn { color: hsl(38 92% 62%); }
+.light .pw-warn { color: hsl(28 90% 30%); }
 .light .pw-print { border-color: hsl(0 0% 100%) !important; background: hsl(0 0% 100%) !important; box-shadow: 0 1px 4px hsl(40 9% 11% / 0.22); }
 .pw-print:hover { box-shadow: 0 6px 16px -4px hsl(0 0% 0% / 0.5); transform: translateY(-1px); }
 @media (prefers-reduced-motion: reduce) { .pw-print:hover { transform: none; } }

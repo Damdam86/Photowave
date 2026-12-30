@@ -14,8 +14,8 @@ const invoke = (channel: string, ...args: unknown[]) => window.electronAPI!.invo
 const ROLES = [tr("témoin"), tr("parrain"), tr("marraine"), tr("conjoint"), tr("père"), tr("mère"), tr("fils"), tr("fille"), tr("frère"), tr("sœur"), tr("déclarant"), tr("autre")];
 
 // ─── Témoins et personnes liées à un événement ──────────────────────────────
-export function EventPeople({ eventId, ownerId, count, onChanged }: { eventId: string; ownerId: string; count: number; onChanged: () => void }) {
-  const [open, setOpen] = useState(false);
+export function EventPeople({ eventId, ownerId, count, onChanged, defaultOpen = false }: { defaultOpen?: boolean; eventId: string; ownerId: string; count: number; onChanged: () => void }) {
+  const [open, setOpen] = useState(defaultOpen);
   const [people, setPeople] = useState<{ person_id: string; name: string; role: string }[]>([]);
   const [all, setAll] = useState<{ id: string; name: string }[]>([]);
   const [pick, setPick] = useState('');

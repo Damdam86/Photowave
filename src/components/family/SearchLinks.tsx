@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/button';
 const invoke = (channel: string, ...args: unknown[]) => window.electronAPI!.invoke(channel, ...args);
 interface Link { id: string; label: string; group: string; url: string }
 
-export function SearchLinks({ personId, name }: { personId: string; name: string }) {
+export function SearchLinks({ personId, name, id = 'ailleurs', open: initial }: { personId: string; name: string; id?: string; open?: boolean }) {
   const [links, setLinks] = useState<Link[]>([]);
   const [living, setLiving] = useState(false);
   const [secret, setSecret] = useState(false);
@@ -34,7 +34,7 @@ export function SearchLinks({ personId, name }: { personId: string; name: string
   const groups = [...new Set(links.map((l) => l.group))];
 
   return (
-    <Fold id="ailleurs" icon={<Search size={13} />} title={tr("Chercher {0} ailleurs", name.split(' ')[0])}>
+    <Fold id={id} open={initial} icon={<Search size={13} />} title={tr("Chercher {0} ailleurs", name.split(' ')[0])}>
       {groups.map((g) => (
         <div key={g} className="mb-2">
           <div className="text-[11px] text-muted-foreground mb-1">{g}</div>

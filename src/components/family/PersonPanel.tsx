@@ -488,13 +488,13 @@ function RelationRow({
 const ADD_LABELS: Record<AddKind, string> = { father: tr("Père"), mother: tr("Mère"), spouse: tr("Conjoint(e)"), child: tr("Enfant"), sibling: tr("Frère / sœur") };
 
 /** Ajout d'un proche en une étape : « + Père », puis son nom et, si on le sait, sa naissance. */
-function QuickAdd({ personId, personName, onAdd }: { personId: string | null; personName: string; onAdd: NonNullable<PersonPanelProps['onAddRelative']> }) {
+export function QuickAdd({ personId, personName, onAdd, only }: { personId: string | null; personName: string; onAdd: NonNullable<PersonPanelProps['onAddRelative']>; only?: AddKind }) {
   const [similar, setSimilar] = useState<{ id: string; name: string; birth: string; sure: boolean }[]>([]);
-  const [kind, setKind] = useState<AddKind | null>(null);
+  const [kind, setKind] = useState<AddKind | null>(only ?? null);
   const [value, setValue] = useState('');
   const [birth, setBirth] = useState('');
   const [busy, setBusy] = useState(false);
-  useEffect(() => { setKind(null); setValue(''); setBirth(''); setSimilar([]); }, [personName]);
+  useEffect(() => { setKind(only ?? null); setValue(''); setBirth(''); setSimilar([]); }, [personName, only]);
 
   const submit = async (existingId?: string, skipCheck = false) => {
     if (!kind || !value.trim() || busy) return;
@@ -510,9 +510,9 @@ function QuickAdd({ personId, personName, onAdd }: { personId: string | null; pe
   };
 
   return (
-    <div style={{ background: 'hsl(var(--card))', border: '1px solid hsl(var(--border))', borderRadius: 12, padding: 16 }}>
+    <div style={only ? undefined : { background: 'hsl(var(--card))', border: '1px solid hsl(var(--border))', borderRadius: 12, padding: 16 }}>
       <div className="flex items-center gap-2 mb-2"><UserPlus size={13} className="text-brand" /><span className="eyebrow">{tr("Ajouter un proche à {0}", personName.split(' ')[0])}</span></div>
-      <div className="flex flex-wrap gap-1.5">
+      {!only && <div className="flex flex-wrap gap-1.5">
         {(Object.keys(ADD_LABELS) as AddKind[]).map((k) => (
           <button key={k} type="button" onClick={() => setKind(kind === k ? null : k)}
             className="text-xs px-2.5 py-1 rounded-full border transition-colors"
@@ -520,7 +520,7 @@ function QuickAdd({ personId, personName, onAdd }: { personId: string | null; pe
             + {ADD_LABELS[k]}
           </button>
         ))}
-      </div>
+      </div>}
       {kind && (
         <form className="mt-3 space-y-2" onSubmit={(e) => { e.preventDefault(); submit(); }} onChange={() => similar.length && setSimilar([])}>
           <Input autoFocus value={value} onChange={(e) => setValue(e.target.value)} placeholder={tr("Nom du {0} (prénom et nom)", ADD_LABELS[kind].toLowerCase())} aria-label={tr("Nom")} className="h-8 text-sm" />

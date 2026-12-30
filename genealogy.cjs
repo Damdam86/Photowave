@@ -5,12 +5,26 @@ const { REPLACED } = require('./acts.cjs');
 const crypto = require('crypto');
 const { parseDate, yearOf, toGedcom } = require('./fuzzyDate.cjs');
 
+/** Filiations, enfants du plus âgé au plus jeune (ceux sans date ensuite, dans l'ordre de saisie). */
+const CHILD_ORDER = 'SELECT pc.parent_id, pc.child_id FROM parent_child pc JOIN people c ON c.id = pc.child_id ORDER BY c.birth_from IS NULL, c.birth_from, pc.rowid';
 const uuid = () => crypto.randomUUID();
 const clean = (v) => (v == null ? null : String(v).trim() || null);
 
+const PARTICLES = new Set(['de', 'du', 'des', 'la', 'le', 'les', 'd', 'von', 'van', 'der', 'den', 'di', 'da', 'del', 'della', 'el', 'ben', 'saint', 'sainte']);
+const isParticle = (w) => PARTICLES.has(w.toLowerCase()) || /^d['’]/i.test(w);
+const isCaps = (w) => w.length > 1 && w === w.toUpperCase() && w !== w.toLowerCase();
+/**
+ * « Rose Jeanne Marguerite MOREAU » → prénoms « Rose Jeanne Marguerite », nom « MOREAU ». Le nom est la fin écrite en capitales (avec sa particule) ;
+ * sans capitales, il commence à la particule, sinon c'est le dernier mot.
+ */
 function splitName(name) {
   const t = String(name || '').trim().split(/\s+/).filter(Boolean);
-  return { given: t[0] || null, surname: t.length > 1 ? t.slice(1).join(' ') : null };
+  if (t.length < 2) return { given: t[0] || null, surname: null };
+  let at = t.length;
+  while (at > 1 && isCaps(t[at - 1])) at--;
+  if (at === t.length || at === 1) { const p = t.findIndex((w, i) => i > 0 && i < t.length - 1 && isParticle(w)); at = at === 1 && !isCaps(t[0]) ? 1 : p > 0 ? p : t.length - 1; }
+  while (at > 1 && isParticle(t[at - 1])) at--;
+  return { given: t.slice(0, at).join(' '), surname: t.slice(at).join(' ') };
 }
 const composeName = (given, surname) => [given, surname].filter(Boolean).join(' ').trim();
 
@@ -98,6 +112,7 @@ function createGenealogy(db) {
     }
     if (has('gender')) set('gender', clean(patch.gender));
     for (const kind of ['birth', 'death']) {
+      if (has(`${kind}_note`)) set(`${kind}_note`, clean(patch[`${kind}_note`]));
       if (has(`${kind}_date`)) {
         const d = parseDate(patch[`${kind}_date`]);
         set(`${kind}_date`, d.text || null); set(`${kind}_from`, d.from); set(`${kind}_to`, d.to);
@@ -338,7 +353,7 @@ function createGenealogy(db) {
   }
 
   function loadTreeModel() {
-    const pcs = db.prepare('SELECT parent_id, child_id FROM parent_child').all();
+    const pcs = db.prepare(CHILD_ORDER).all();
     const uns = db.prepare('SELECT id, a_id, b_id FROM unions').all();
     const sibs = db.prepare("SELECT a_id, b_id FROM associations WHERE kind = 'sibling'").all();
     const root = getRoot();
@@ -521,6 +536,7 @@ function createGenealogy(db) {
       }
     }
     if (has('place')) { sets.push('place_id = ?'); vals.push(placeId(patch.place)); }
+    if (has('note')) { sets.push('note = ?'); vals.push(clean(patch.note)); }
     if (has('private')) { sets.push('private = ?'); vals.push(patch.private ? 1 : 0); }
     if (sets.length) db.prepare(`UPDATE unions SET ${sets.join(', ')} WHERE id = ?`).run(...vals, id);
   }
@@ -697,7 +713,7 @@ function createGenealogy(db) {
     }
     stats.people = people.length;
     const idx = new Map(people.map((p, i) => [p.id, i + 1]));
-    const pcs = db.prepare('SELECT parent_id, child_id FROM parent_child').all().filter((r) => idx.has(r.parent_id) && idx.has(r.child_id));
+    const pcs = db.prepare(CHILD_ORDER).all().filter((r) => idx.has(r.parent_id) && idx.has(r.child_id));
     const uns = db.prepare('SELECT * FROM unions').all().filter((u) => idx.has(u.a_id) && idx.has(u.b_id));
 
     // Familles : chaque union, puis chaque ensemble de parents ayant des enfants.
@@ -784,8 +800,8 @@ function createGenealogy(db) {
       if (sex !== 'U') line(1, 'SEX', sex);
       priv(1, p.private);
       cite(1, 'person', p.id);
-      if (p.birth_date || p.birth_place) { line(1, 'BIRT'); dateLines(2, p.birth_date); placeLines(2, p.birth_place, p.birth_lat, p.birth_lon); priv(2, secret.has('birth')); }
-      if (p.death_date || p.death_place) { line(1, 'DEAT'); dateLines(2, p.death_date); placeLines(2, p.death_place, p.death_lat, p.death_lon); priv(2, secret.has('death')); }
+      if (p.birth_date || p.birth_place || p.birth_note) { line(1, 'BIRT'); dateLines(2, p.birth_date); placeLines(2, p.birth_place, p.birth_lat, p.birth_lon); if (p.birth_note) line(2, 'NOTE', p.birth_note); priv(2, secret.has('birth')); }
+      if (p.death_date || p.death_place || p.death_note) { line(1, 'DEAT'); dateLines(2, p.death_date); placeLines(2, p.death_place, p.death_lat, p.death_lon); if (p.death_note) line(2, 'NOTE', p.death_note); priv(2, secret.has('death')); }
       if (p.profession) { line(1, 'OCCU', p.profession); priv(2, secret.has('profession')); }
       for (const cf of api.listCustomFields(p.id)) { line(1, 'FACT', cf.value); line(2, 'TYPE', cf.label); priv(2, cf.private); }
       for (const e of listEvents(p.id)) {
@@ -827,6 +843,7 @@ function createGenealogy(db) {
         line(1, 'MARR'); dateLines(2, f.union.start_date);
         const pl = f.union.place_id ? db.prepare('SELECT name FROM places WHERE id = ?').get(f.union.place_id) : null;
         if (pl) line(2, 'PLAC', pl.name);
+        if (f.union.note) line(2, 'NOTE', f.union.note);
         priv(2, f.union.private);
         cite(2, 'union', f.union.id);
       }
@@ -873,6 +890,7 @@ function createGenealogy(db) {
   Object.assign(api, require('./genealogyExtras.cjs')(db, api, { tx }));
   Object.assign(api, require('./genealogyAdvanced.cjs')(db, api, { tx }));
   Object.assign(api, require('./genealogyDocuments.cjs')(db, api, {}));
+  Object.assign(api, require('./genealogyFacts.cjs')(db, api, { tx }));
   api.listEvents = api.listEventsShared;      // les événements d'une personne comprennent ceux où elle est témoin
   return api;
 }

@@ -27,7 +27,7 @@ const SiteButton = ({ link }: { link: Link }) => (
   <button type="button" onClick={() => openSite(link)} className="inline-flex items-center gap-1 rounded-full border border-border px-2.5 py-1 text-xs hover:bg-muted">{link.label}<ExternalLink size={10} className="text-muted-foreground" /></button>
 );
 
-export function ActsToFind({ personId, refreshKey }: { personId: string; refreshKey?: unknown }) {
+export function ActsToFind({ personId, refreshKey, id = 'actes', open }: { personId: string; refreshKey?: unknown; id?: string; open?: boolean }) {
   const [data, setData] = useState<{ items: Item[]; extras: string[] } | null>(null);
   const [noted, setNoted] = useState<string[]>([]);
   useEffect(() => {
@@ -44,7 +44,7 @@ export function ActsToFind({ personId, refreshKey }: { personId: string; refresh
     if (r?.success) { setNoted((n) => [...n, i.key]); toast.success(tr("Ajouté au journal des recherches")); } else toast.error(r?.error || tr("Enregistrement impossible"));
   };
   return (
-    <Fold id="actes" icon={<Landmark size={13} />} title={tr("Où chercher l'acte ?")} count={data.items.length}>
+    <Fold id={id} open={open} icon={<Landmark size={13} />} title={tr("Où chercher l'acte ?")} count={data.items.length}>
       <ul className="divide-y divide-border">
         {data.items.map((i) => (
           <li key={i.key} className="space-y-1.5 py-2.5 first:pt-0">

@@ -210,7 +210,7 @@ function createActSearch(db, gen, guide) {
     for (const d of list) d.items.sort((a, b) => String(a.place).localeCompare(String(b.place), 'fr') || a.name.localeCompare(b.name, 'fr'));
     return { departments: list, total: list.reduce((n, d) => n + d.items.length, 0), skipped };
   }
-  return { forPerson, byDepartment };
+  return { forPerson, byDepartment, proofs };
 }
 
 module.exports = { createArchiveGuide, createActSearch };

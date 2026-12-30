@@ -26,7 +26,13 @@ import type { FamilyRelationshipType } from '@/lib/storage';
 import { FamilyTree, type TreeStyle } from '@/components/family/FamilyTree';
 import { LineageTree } from '@/components/family/LineageTree';
 import { PedigreeTree } from '@/components/family/PedigreeTree';
-import { PersonPanel } from '@/components/family/PersonPanel';
+import { PersonPanel, QuickAdd, type AddKind } from '@/components/family/PersonPanel';
+import { Nucleus } from '@/components/family/views/Nucleus';
+import { Extended } from '@/components/family/views/Extended';
+import { Navigator } from '@/components/family/views/Navigator';
+import { PersonSheet } from '@/components/family/views/PersonSheet';
+import { LifeResearch } from '@/components/family/views/LifeResearch';
+import { Chip } from '@/components/family/views/shared';
 import { PersonRecords } from '@/components/family/PersonRecords';
 import { PersonIssues } from '@/components/family/PersonIssues';
 import { FamilySheets } from '@/components/family/FamilySheets';
@@ -54,6 +60,18 @@ import { FamilyTimeline } from '@/components/family/FamilyTimeline';
 import { FamilyStats } from '@/components/family/FamilyStats';
 import { fmt, type Gender } from '@/components/family/utils';
 
+type Tab = 'family' | 'sheet' | 'life' | 'charts';
+type View = 'nucleus' | 'extended' | 'pedigree' | 'descendants' | 'hourglass' | TreeStyle | 'film' | 'timeline' | 'stats';
+const VIEW_KEY = 'pw-family-view';
+const FAMILY_VIEWS: { id: View; label: string }[] = [
+  { id: 'nucleus', label: tr("Noyau") }, { id: 'extended', label: tr("Famille élargie") }, { id: 'pedigree', label: tr("Ascendance") }, { id: 'descendants', label: tr("Descendance") }, { id: 'hourglass', label: tr("Sablier") },
+];
+const CHART_VIEWS: { id: View; label: string }[] = [
+  { id: 'orbital', label: tr("Orbital") }, { id: 'solar', label: tr("Solaire") }, { id: 'sunburst', label: tr("Sunburst") }, { id: 'constellation', label: tr("Constellation") },
+  { id: 'film', label: tr("Film (carte)") }, { id: 'timeline', label: tr("Chronologie") }, { id: 'stats', label: tr("Statistiques") },
+];
+const readView = (): { tab: Tab; family: View; charts: View; panel: 'guide' | 'details' } => { const d = { tab: 'family' as Tab, family: 'nucleus' as View, charts: 'orbital' as View, panel: 'guide' as const }; try { return { ...d, ...JSON.parse(localStorage.getItem(VIEW_KEY) || '{}') }; } catch { return d; } };
+
 export default function Family() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -67,7 +85,11 @@ export default function Family() {
   const inDesktop = typeof window !== 'undefined' && !!window.electronAPI;
 
   const [hoverName, setHoverName] = useState<string | null>(null);
-  const [treeStyle, setTreeStyle] = useState<TreeStyle | 'timeline' | 'stats' | 'descendants' | 'hourglass' | 'pedigree' | 'film'>('vertical');
+  // Quatre onglets autour de la même personne ; la dernière vue utilisée est retenue.
+  const [place, setPlace] = useState(readView);
+  const goTo = (patch: Partial<typeof place>) => setPlace((p) => { const n = { ...p, ...patch }; try { localStorage.setItem(VIEW_KEY, JSON.stringify(n)); } catch { /* préférence non conservée */ } return n; });
+  const [sheetStart, setSheetStart] = useState<string | undefined>();
+  const openSheet = (key?: string) => { setSheetStart(key); goTo({ tab: 'sheet' }); };
   const [showRings, setShowRings] = useState(true);
   const [thumbnails, setThumbnails] = useState<Record<string, string>>({});
 
@@ -77,6 +99,7 @@ export default function Family() {
   useEffect(() => {
     if (!currentPerson || !familyPeople[currentPerson]) return;
     const fp = familyPeople[currentPerson];
+    if (place.tab !== 'charts') return;       // les autres vues cherchent elles-mêmes leurs portraits
     const visible = [
       currentPerson,
       ...(fp.parents ?? []),
@@ -93,7 +116,7 @@ export default function Family() {
         }
       } catch { /* ignore */ }
     });
-  }, [currentPerson, familyPeople]);
+  }, [currentPerson, familyPeople, place.tab]);
 
   const currentPersonData = currentPerson ? getCurrentPersonData() : null;
   const siblings = currentPerson ? getSiblings(currentPerson) : [];
@@ -294,14 +317,16 @@ export default function Family() {
     const model = await changeRelationship(action, other, currentPerson, kind === 'parent' ? 'parent' : kind === 'child' ? 'child' : kind);
     if (model) { toast.success(action === 'remove' ? tr("Lien retiré") : tr("Lien inversé")); loadDbPersons(); setChecksKey((k) => k + 1); }
   };
-  const handleAddRelative = async (kind: 'father' | 'mother' | 'spouse' | 'child' | 'sibling', name: string, birth?: string, existingId?: string) => {
-    const id = currentPerson ? getPersonId(currentPerson) : null;
+  const [adding, setAdding] = useState<{ label: string; kind: AddKind } | null>(null);
+  const askRelative = inDesktop ? (label: string, kind: AddKind) => setAdding({ label, kind }) : undefined;
+  const handleAddRelative = async (kind: AddKind, name: string, birth?: string, existingId?: string, to = currentPerson) => {
+    const id = to ? getPersonId(to) : null;
     if (!id) { toast.error(tr("Cette personne n'est pas encore enregistrée")); return false; }
     const res = await api.addRelative(id, kind, { name, birth_date: birth, existingId });
     if (!res.success) { toast.error(res.error || tr("Ajout impossible")); return false; }
     toast.success(existingId ? tr("{0} relié(e)", res.name) : tr("{0} ajouté(e)", res.name));
     await refreshAfterTreeChange();
-    if ((kind === 'father' || kind === 'mother') && res.personId) await offerParentToSiblings(id, currentPerson, res.personId, res.name ?? name);
+    if ((kind === 'father' || kind === 'mother') && res.personId) await offerParentToSiblings(id, to, res.personId, res.name ?? name);
     return true;
   };
   const undoLast = async () => {
@@ -341,31 +366,33 @@ export default function Family() {
     else if (wantedLabel && familyPeople[wantedLabel]) { navigateTo(wantedLabel); setSearchParams({}, { replace: true }); }
   }, [wantedLabel, wantedLink, familyPeople]);
 
-  const TREE_STYLES: { id: TreeStyle | 'timeline' | 'stats' | 'descendants' | 'hourglass' | 'pedigree' | 'film'; label: string }[] = [
-    { id: 'vertical', label: tr("Familial") },
-    { id: 'pedigree', label: tr("Ascendance") },
-    ...(inDesktop ? [{ id: 'film' as const, label: tr("Film (carte)") }] : []),
-    { id: 'hourglass', label: tr("Sablier") },
-    { id: 'descendants', label: tr("Descendants") },
-    { id: 'orbital', label: tr("Orbital") },
-    { id: 'solar', label: tr("Solaire") },
-    { id: 'sunburst', label: tr("Sunburst") },
-    { id: 'constellation', label: tr("Constellation") },
-    { id: 'timeline', label: tr("Chronologie") },
-    { id: 'stats', label: tr("Statistiques") },
-  ];
+  const TABS: { id: Tab; label: string }[] = [{ id: 'family', label: tr("Famille") }, ...(inDesktop ? [{ id: 'sheet' as const, label: tr("Fiche") }, { id: 'life' as const, label: tr("Vie et recherches") }] : []), { id: 'charts', label: tr("Graphiques") }];
+  const tab: Tab = TABS.some((t) => t.id === place.tab) ? place.tab : 'family';
+  const options = tab === 'charts' ? CHART_VIEWS.filter((v) => inDesktop || v.id !== 'film') : FAMILY_VIEWS, wantedView = tab === 'charts' ? place.charts : place.family;
+  const view: View = options.some((v) => v.id === wantedView) ? wantedView : options[0].id;
+  const personId = currentPerson ? getPersonId(currentPerson) : null, refresh = familyPeople;
+  const viewPhotos = (n: string, year?: number) => navigate(`/library?people=${encodeURIComponent(n)}${year ? `&year=${year}` : ''}`);
+  const common = { people: familyPeople, focus: currentPerson, root: rootPerson ?? undefined, stats, idOf: getPersonId, onPick: (n: string) => navigateTo(n), onAdd: askRelative };
+  const issues = currentPerson ? <PersonIssues personId={personId} issues={checks.issues} duplicates={checks.duplicates} onFix={(ref) => navigate(`/family/todo?tab=issues&fix=${encodeURIComponent(ref)}`)} onOpenDuplicates={(a, b) => navigate(`/family/todo?tab=duplicates&a=${encodeURIComponent(a)}&b=${encodeURIComponent(b)}`)} /> : null;
+  const ready = !!currentPerson && !!familyPeople[currentPerson];
+  const roster = shown.roster && <Roster familyPeople={familyPeople} focusName={currentPerson ?? ''} rootName={rootPerson ?? undefined} stats={stats} onPick={(n) => navigateTo(n)} onHover={setHoverName} hoverName={hoverName} />;
+  const nobody = (
+    <div className="flex min-h-[420px] flex-col items-center justify-center gap-4 xl:h-full"><div className="text-sm text-muted-foreground">{tr("Aucune personne sélectionnée")}</div>
+      <Button onClick={() => setIsAddOpen(true)} className="gap-1.5"><Plus size={13} />{tr("Première relation")}</Button></div>
+  );
 
   return (
     <div className="min-h-screen xl:h-screen xl:overflow-hidden" data-screen-label="Famille">
       <div className="px-4 py-3 flex flex-col gap-3 xl:h-full">
 
-        {/* Une ligne : combien, et les gestes. Le reste de l'écran est pour la famille. */}
-        <div className="flex items-center justify-between gap-x-6 gap-y-2 flex-wrap">
-          <div className="min-w-0">
-            <h1 className="text-lg font-medium leading-tight tracking-tight">{tr("{0} personnes liées, {1} génération{2}", linkedCount, generations, generations > 1 ? 's' : '')}</h1>
-            <FolderStatusBar refreshKey={Object.keys(familyPeople).length} />
+        {/* Une ligne : les quatre onglets, et les gestes. Le reste de l'écran est pour la famille. */}
+        <h1 className="sr-only">{tr("Famille")}</h1>
+        <div className="flex items-end justify-between gap-x-6 gap-y-2 flex-wrap border-b border-border">
+          <div role="tablist" aria-label={tr("Vues de la famille")} className="flex">
+            {TABS.map((t) => <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} onClick={() => goTo({ tab: t.id })}
+              className={`-mb-px border-b-2 px-4 pb-2.5 pt-1 text-base transition-colors ${tab === t.id ? 'border-brand font-medium' : 'border-transparent text-muted-foreground hover:text-foreground'}`}>{t.label}</button>)}
           </div>
-          <div className="flex items-center gap-2 flex-wrap justify-end">
+          <div className="flex items-center gap-2 flex-wrap justify-end pb-2">
             <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setPaletteOpen(true)}
                     title={tr("Aller à une personne ou lancer un outil, au clavier : Ctrl+K (⌘K sur Mac)")} aria-label={tr("Aller à… (Ctrl+K)")}>
               <Search size={13} />{tr("Aller à…")}<kbd className="ml-1 text-[10px] text-muted-foreground border border-border rounded px-1">{tr("Ctrl K")}</kbd>
@@ -470,117 +497,49 @@ export default function Family() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        {tab !== 'sheet' && <div className="flex items-center gap-2">
           {side('roster', tr("le répertoire"), PanelLeft)}
-          <div role="group" aria-label={tr("Forme de l'arbre")} className="flex flex-1 min-w-0 flex-wrap gap-0.5">
-            {TREE_STYLES.map((s) => (
-              <button key={s.id} type="button" aria-pressed={treeStyle === s.id} onClick={() => setTreeStyle(s.id)}
-                className={`rounded-md px-2.5 py-1 text-xs transition-colors ${treeStyle === s.id ? 'bg-muted font-medium text-foreground' : 'text-muted-foreground hover:text-foreground'}`}>{s.label}</button>
-            ))}
+          {tab !== 'life' && <div role="group" aria-label={tr("Forme de l'arbre")} className="flex min-w-0 flex-wrap gap-1.5">
+            {options.map((v) => <Chip key={v.id} on={view === v.id} onClick={() => goTo(tab === 'charts' ? { charts: v.id } : { family: v.id })}>{v.label}</Chip>)}
+          </div>}
+          <div className="ml-auto flex items-center gap-1">
+            {rootPerson && <Badge variant="outline" className="mr-1 gap-1.5 whitespace-nowrap"><Crown size={10} className="text-brand-accent" />{tr("Racine:")}{" "}<strong>{rootPerson.split(' ')[0]}</strong></Badge>}
+            <Button variant="ghost" size="icon" className="h-8 w-8" title={tr("Précédent")} aria-label={tr("Précédent")} disabled={!canGoBack} onClick={goToPrevious}><ChevronLeft size={14} /></Button>
+            <Button variant="ghost" size="icon" className="h-8 w-8" title={tr("Suivant")} aria-label={tr("Suivant")} disabled={!canGoForward} onClick={goToNext}><ChevronRight size={14} /></Button>
+            {view === 'orbital' && <Button variant="ghost" size="icon" className="h-8 w-8" title={tr("Anneaux")} aria-label={tr("Anneaux")} aria-pressed={showRings} onClick={() => setShowRings((v) => !v)}><Sparkles size={13} /></Button>}
+            {tab !== 'life' && side('panel', tr("la fiche"), PanelRight)}
           </div>
-          {side('panel', tr("la fiche"), PanelRight)}
-        </div>
+        </div>}
 
-        {/* Main 3-col layout */}
-        <div className={`grid gap-3 items-start grid-cols-1 xl:flex-1 xl:min-h-0 xl:grid-rows-[minmax(0,1fr)] ${columns}`}>
+        {tab === 'sheet' ? <div className="xl:min-h-0 xl:flex-1">{ready && personId
+          ? <PersonSheet {...common} id={personId} refresh={refresh} start={sheetStart} onStarted={() => setSheetStart(undefined)} onOpenById={openPersonById} onChanged={refreshAfterTreeChange} onDetails={handleUpdateDetails} onPhotos={viewPhotos}
+              onSetRoot={(n) => { setAsRoot(n); toast.success(tr("Racine définie")); }} onDelete={setDeleteConfirm} />
+          : nobody}</div>
+        : tab === 'life' ? <div className={`grid gap-3 xl:min-h-0 xl:flex-1 xl:grid-rows-[minmax(0,1fr)] ${shown.roster ? 'lg:grid-cols-[220px_minmax(0,1fr)] 2xl:grid-cols-[260px_minmax(0,1fr)]' : ''}`}>{roster}{ready && personId
+          ? <LifeResearch name={currentPerson} id={personId} refresh={refresh} onOpenById={openPersonById} onSheet={openSheet} onPhotos={viewPhotos} />
+          : nobody}</div>
+        : <div className={`grid gap-3 items-start grid-cols-1 xl:flex-1 xl:min-h-0 xl:grid-rows-[minmax(0,1fr)] ${columns}`}>
+          {roster}
 
-          {/* LEFT — roster */}
-          {shown.roster && <Roster
-            familyPeople={familyPeople}
-            focusName={currentPerson ?? ''}
-            rootName={rootPerson ?? undefined}
-            stats={stats}
-            onPick={(n) => navigateTo(n)}
-            onHover={setHoverName}
-            hoverName={hoverName}
-          />}
-
-          {/* CENTER — tree */}
-          <div className="bg-card border border-border rounded-xl overflow-hidden relative min-h-[640px] xl:min-h-0 xl:h-full" style={{
-            paddingTop: 48, // la barre d'outils flottante ne doit pas masquer la rangée du haut
-            background: 'radial-gradient(circle at 50% 55%, hsl(var(--card)), hsl(var(--background)) 65%)',
-          }}>
-            {/* Toolbar overlay */}
-            <div className="absolute inset-x-3 top-3 z-10 flex items-center justify-between pointer-events-none">
-              <div className="flex gap-1.5 pointer-events-auto">
-                {currentPerson && (
-                  <Badge variant="outline" className="gap-1.5 bg-card/80 backdrop-blur-sm">
-                    <Crown size={10} className="text-brand-accent" />
-                    {tr("Racine:")}{" "}<strong>{(rootPerson ?? currentPerson).split(' ')[0]}</strong>
-                  </Badge>
-                )}
-              </div>
-              <div className="flex gap-1 pointer-events-auto">
-                <Button variant="ghost" size="icon" className="h-8 w-8" title={tr("Précédent")} disabled={!canGoBack} onClick={goToPrevious}>
-                  <ChevronLeft size={14} />
-                </Button>
-                <Button variant="ghost" size="icon" className="h-8 w-8" title={tr("Suivant")} disabled={!canGoForward} onClick={goToNext}>
-                  <ChevronRight size={14} />
-                </Button>
-                <Button variant="ghost" size="icon" className="h-8 w-8" title={tr("Anneaux")} aria-pressed={showRings}
-                        onClick={() => setShowRings((v) => !v)}>
-                  <Sparkles size={13} />
-                </Button>
-              </div>
-            </div>
-
-            <div className="h-full">
-            {treeStyle === 'timeline' ? (
-              <FamilyTimeline
-                familyPeople={familyPeople}
-                focusName={currentPerson ?? ''}
-                onFocus={(n) => navigateTo(n)}
-              />
-            ) : treeStyle === 'stats' ? (
-              <FamilyStats
-                familyPeople={familyPeople}
-                stats={stats}
-                thumbnails={thumbnails}
-              />
-            ) : treeStyle === 'film' ? (
-              <FamilyFilm onOpenPerson={openPersonById} />
-            ) : currentPerson && treeStyle === 'pedigree' ? (
-              <PedigreeTree familyPeople={familyPeople} focusName={currentPerson} onFocus={(n) => navigateTo(n)} />
-            ) : currentPerson && (treeStyle === 'descendants' || treeStyle === 'hourglass') ? (
-              <LineageTree
-                familyPeople={familyPeople}
-                focusName={currentPerson}
-                rootName={rootPerson ?? undefined}
-                mode={treeStyle}
-                onFocus={(n) => navigateTo(n)}
-                hoverName={hoverName}
-                onHover={setHoverName}
-              />
-            ) : currentPerson ? (
-              <FamilyTree
-                familyPeople={familyPeople}
-                focusName={currentPerson}
-                rootName={rootPerson ?? undefined}
-                stats={stats}
-                hoverName={hoverName}
-                onHover={setHoverName}
-                onFocus={(n) => navigateTo(n)}
-                treeStyle={treeStyle as TreeStyle}
-                showRings={showRings}
-                showLabels="name"
-                thumbnails={thumbnails}
-              />
-            ) : (
-              <div className="flex flex-col items-center justify-center h-full gap-4" style={{ minHeight: 640 }}>
-                <div className="text-sm text-muted-foreground">{tr("Aucune personne sélectionnée")}</div>
-                <Button onClick={() => setIsAddOpen(true)} className="gap-1.5">
-                  <Plus size={13} />{tr("Première relation")}
-                </Button>
-              </div>
-            )}
-            </div>
+          {/* Au centre : la vue choisie. */}
+          <div className="h-[680px] overflow-hidden rounded-xl border border-border bg-[hsl(var(--background))] xl:h-full">
+            {view === 'timeline' ? <FamilyTimeline familyPeople={familyPeople} focusName={currentPerson ?? ''} onFocus={(n) => navigateTo(n)} />
+              : view === 'stats' ? <FamilyStats familyPeople={familyPeople} stats={stats} thumbnails={thumbnails} />
+              : view === 'film' ? <FamilyFilm onOpenPerson={openPersonById} />
+              : !ready ? nobody
+              : view === 'nucleus' ? <Nucleus {...common} refresh={refresh} onSheet={openSheet} onPhotos={viewPhotos} />
+              : view === 'extended' ? <Extended {...common} />
+              : view === 'pedigree' ? <PedigreeTree familyPeople={familyPeople} focusName={currentPerson} onFocus={(n) => navigateTo(n)} stats={stats} idOf={getPersonId} onAdd={askRelative} onWhere={(n) => { navigateTo(n); goTo({ tab: 'life' }); }} />
+              : view === 'descendants' || view === 'hourglass' ? <LineageTree familyPeople={familyPeople} focusName={currentPerson} rootName={rootPerson ?? undefined} mode={view} onFocus={(n) => navigateTo(n)} hoverName={hoverName} onHover={setHoverName} />
+              : <FamilyTree familyPeople={familyPeople} focusName={currentPerson} rootName={rootPerson ?? undefined} stats={stats} hoverName={hoverName} onHover={setHoverName} onFocus={(n) => navigateTo(n)} treeStyle={view as TreeStyle} showRings={showRings} showLabels="name" thumbnails={thumbnails} />}
           </div>
 
           {/* RIGHT — person panel */}
           {!shown.panel ? null : currentPerson && currentPersonData ? (
             <div className="lg:col-span-full xl:col-span-1 xl:h-full xl:overflow-y-auto">
-            <PersonPanel
-              alerts={<PersonIssues personId={getPersonId(currentPerson)} issues={checks.issues} duplicates={checks.duplicates} onFix={(ref) => navigate(`/family/todo?tab=issues&fix=${encodeURIComponent(ref)}`)} onOpenDuplicates={(a, b) => navigate(`/family/todo?tab=duplicates&a=${encodeURIComponent(a)}&b=${encodeURIComponent(b)}`)} />}
+            <div role="group" aria-label={tr("Contenu du panneau")} className="mb-2 flex gap-1.5"><Chip on={place.panel === 'guide'} onClick={() => goTo({ panel: 'guide' })}>{tr("Repères")}</Chip><Chip on={place.panel === 'details'} onClick={() => goTo({ panel: 'details' })}>{tr("Modifier")}</Chip></div>
+            {place.panel === 'guide' ? <Navigator {...common} labelOf={getLabelOf} onSheet={() => (inDesktop ? openSheet() : goTo({ panel: 'details' }))} alerts={issues} /> : <PersonPanel
+              alerts={issues}
               name={currentPerson}
               isRoot={rootPerson === currentPerson}
               generation={currentPersonData.generation}
@@ -624,17 +583,23 @@ export default function Family() {
               lifeContent={inDesktop && getPersonId(currentPerson)
                 ? <PersonRecords personId={getPersonId(currentPerson)!} personName={currentPerson} />
                 : undefined}
-            />
+            />}
             </div>
           ) : (
             <div className="bg-card border border-border rounded-xl p-4 text-sm text-muted-foreground">
               {tr("Sélectionne une personne dans le répertoire ou l'arbre pour voir son profil.")}
             </div>
           )}
-        </div>
+        </div>}
 
+        <footer className="flex flex-wrap items-baseline gap-x-4"><span className="text-xs text-muted-foreground">{tr("{0} personnes liées, {1} génération{2}", linkedCount, generations, generations > 1 ? 's' : '')}</span><FolderStatusBar refreshKey={linkedCount} /></footer>
       </div>
 
+      <Dialog open={!!adding} onOpenChange={(o) => { if (!o) setAdding(null); }}>
+        <DialogContent className="max-w-md"><DialogHeader><DialogTitle>{tr("Ajouter un proche")}</DialogTitle><DialogDescription className="sr-only">{adding?.label}</DialogDescription></DialogHeader>
+          {adding && <QuickAdd only={adding.kind} personId={getPersonId(adding.label)} personName={adding.label} onAdd={async (kind, name, birth, existing) => { const ok = await handleAddRelative(kind, name, birth, existing, adding.label); if (ok) setAdding(null); return ok; }} />}
+        </DialogContent>
+      </Dialog>
       <SourcesDialog open={sourcesOpen} onOpenChange={setSourcesOpen} />
       <DateConverter open={calendarsOpen} onOpenChange={setCalendarsOpen} />
       <ExportReports open={exportOpen} onOpenChange={setExportOpen} currentPersonId={currentPerson ? getPersonId(currentPerson) : null} />

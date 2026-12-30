@@ -1,12 +1,13 @@
 import { tr } from "@/lib/i18n";
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, ZoomIn, ZoomOut } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, RotateCw, ZoomIn, ZoomOut } from "lucide-react";
 import { api } from "@/lib/api";
 import { closePdf, pdfPage, PdfSource } from "@/lib/pdf";
 import { Button } from "@/components/ui/button";
 
 const imageOf = async (s: PdfSource) => ("file" in s ? api.getPreview(s.file) : (await api.documentPreview(s.document)).jpeg ?? null);
 const START = { zoom: 1, x: 0, y: 0 };
+const wide = (turn: number) => turn % 180 !== 0;
 
 /** Lire un document (image ou PDF) : pages, zoom à la molette vers le pointeur, déplacement à la souris. */
 export function DocumentViewer({ sources, className = "" }: { sources: PdfSource[]; className?: string }) {
@@ -16,6 +17,8 @@ export function DocumentViewer({ sources, className = "" }: { sources: PdfSource
   const [src, setSrc] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const [view, setView] = useState(START);
+  const [turn, setTurn] = useState(0);
+  const [room, setRoom] = useState({ w: 0, h: 0 });
   const box = useRef<HTMLDivElement>(null);
   const drag = useRef<{ x: number; y: number; px: number; py: number } | null>(null);
   const key = JSON.stringify(sources[at] ?? null);
@@ -25,7 +28,7 @@ export function DocumentViewer({ sources, className = "" }: { sources: PdfSource
     const source: PdfSource | null = JSON.parse(key);
     if (!source) return;
     let off = false;
-    setFailed(false); setView(START);
+    setFailed(false); setView(START); setTurn(0);
     (async () => {
       const image = page === 1 ? await imageOf(source) : null;
       if (image) return { jpeg: image, pages: 0 };
@@ -35,6 +38,7 @@ export function DocumentViewer({ sources, className = "" }: { sources: PdfSource
     return () => { off = true; };
   }, [key, page]);
   useEffect(() => () => closePdf(), []);
+  useEffect(() => { const el = box.current; if (!el) return; const o = new ResizeObserver(() => setRoom({ w: el.clientWidth, h: el.clientHeight })); o.observe(el); return () => o.disconnect(); }, []);
 
   const zoomBy = (factor: number, cx = 0, cy = 0) => setView(v => {
     const zoom = Math.min(8, Math.max(1, v.zoom * factor));
@@ -50,7 +54,7 @@ export function DocumentViewer({ sources, className = "" }: { sources: PdfSource
       onWheel={e => { const r = box.current!.getBoundingClientRect(); zoomBy(e.deltaY < 0 ? 1.15 : 1 / 1.15, e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2); }}>
       {src ? (
         <img src={`data:image/jpeg;base64,${src}`} alt={tr("Document affiché")} draggable={false} className="max-h-full max-w-full object-contain"
-          style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.zoom})`, cursor: view.zoom > 1 ? "grab" : "zoom-in" }}
+          style={{ ...(wide(turn) ? { maxWidth: room.h, maxHeight: room.w } : {}), transform: `translate(${view.x}px, ${view.y}px) scale(${view.zoom}) rotate(${turn}deg)`, cursor: view.zoom > 1 ? "grab" : "zoom-in" }}
           onDoubleClick={e => { if (view.zoom > 1) { setView(START); return; } const r = box.current!.getBoundingClientRect(); zoomBy(2.5, e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2); }}
           onPointerDown={e => { if (view.zoom > 1) { drag.current = { x: e.clientX, y: e.clientY, px: view.x, py: view.y }; e.currentTarget.setPointerCapture(e.pointerId); } }}
           onPointerMove={e => { const d = drag.current; if (d) setView(v => ({ ...v, x: d.px + e.clientX - d.x, y: d.py + e.clientY - d.y })); }}
@@ -73,6 +77,7 @@ export function DocumentViewer({ sources, className = "" }: { sources: PdfSource
         <Button type="button" variant="ghost" size="sm" className={tool} aria-label={tr("Zoom arrière")} onClick={() => zoomBy(1 / 1.4)}><ZoomOut className="h-4 w-4" /></Button>
         <span className="w-11 text-center text-xs tabular-nums">{Math.round(view.zoom * 100)} %</span>
         <Button type="button" variant="ghost" size="sm" className={tool} aria-label={tr("Zoom avant")} onClick={() => zoomBy(1.4)}><ZoomIn className="h-4 w-4" /></Button>
+        <Button type="button" variant="ghost" size="sm" className={tool} aria-label={tr("Tourner l'affichage")} title={tr("Tourner l'affichage (le fichier n'est pas modifié)")} onClick={() => setTurn(t => (t + 90) % 360)}><RotateCw className="h-4 w-4" /></Button>
       </div>
     </div>
   );

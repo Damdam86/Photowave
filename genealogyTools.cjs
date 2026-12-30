@@ -588,6 +588,7 @@ function createTools(db, gen, { tx }) {
       const taken = new Set((Array.isArray(take) ? take : []).filter((f) => Object.hasOwn(TAKE, f)));
       for (const f of taken) if (d[TAKE[f][0]] != null) for (const col of TAKE[f]) fill[col] = d[col];
       if (d.notes && d.notes !== k.notes) fill.notes = k.notes ? `${k.notes}\n\n${d.notes}` : d.notes;
+      for (const c of ['birth_note', 'death_note']) if (d[c] && d[c] !== k[c]) fill[c] = k[c] ? `${k[c]}\n\n${d[c]}` : d[c];
       if (d.research_done && !k.research_done) fill.research_done = 1;
       if (d.private && !k.private) fill.private = 1;                 // en cas de doute, ce qui était privé le reste
       const secret = [...new Set(`${k.private_fields || ''},${d.private_fields || ''}`.split(',').filter(Boolean))].join(',');
@@ -620,8 +621,10 @@ function createTools(db, gen, { tx }) {
         const other = u.a_id === dropId ? u.b_id : u.a_id;
         if (other === keepId) { db.prepare('DELETE FROM unions WHERE id = ?').run(u.id); continue; }
         const [a, b] = ordered(keepId, other);
-        const dup = db.prepare('SELECT id FROM unions WHERE a_id = ? AND b_id = ?').get(a, b);
-        if (dup) { if (u.private) db.prepare('UPDATE unions SET private = 1 WHERE id = ?').run(dup.id); db.prepare('DELETE FROM unions WHERE id = ?').run(u.id); }
+        const dup = db.prepare('SELECT id, note FROM unions WHERE a_id = ? AND b_id = ?').get(a, b);
+        if (dup) {
+          if (u.note && u.note !== dup.note) db.prepare('UPDATE unions SET note = ? WHERE id = ?').run(dup.note ? `${dup.note}\n\n${u.note}` : u.note, dup.id);
+          if (u.private) db.prepare('UPDATE unions SET private = 1 WHERE id = ?').run(dup.id); db.prepare('DELETE FROM unions WHERE id = ?').run(u.id); }
         else db.prepare('UPDATE unions SET a_id = ?, b_id = ? WHERE id = ?').run(a, b, u.id);
       }
       for (const s of db.prepare('SELECT * FROM associations WHERE a_id = ? OR b_id = ?').all(dropId, dropId)) {

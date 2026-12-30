@@ -500,6 +500,22 @@ function v16(db) {
   return {};
 }
 
+// Texte des actes : la naissance, le décès et l'union ont enfin leur propre note (auparavant perdue à l'import GEDCOM).
+function v17(db) {
+  const add = (t, c) => { if (!db.prepare(`SELECT 1 FROM pragma_table_info('${t}') WHERE name = ?`).get(c)) db.exec(`ALTER TABLE ${t} ADD COLUMN ${c} TEXT`); };
+  add('people', 'birth_note'); add('people', 'death_note'); add('unions', 'note');
+  // « Rose Jeanne MOREAU » saisi d'un bloc était rangé « Rose » + « Jeanne MOREAU » : seul le nom en capitales est le nom de famille.
+  const set = db.prepare('UPDATE people SET given = ?, surname = ? WHERE id = ?');
+  let names = 0;
+  for (const p of db.prepare("SELECT id, name, given, surname FROM people WHERE surname LIKE '% %' AND given NOT LIKE '% %'").all()) {
+    if (p.name !== `${p.given} ${p.surname}`) continue;
+    const words = p.surname.split(' '), at = words.findIndex((w) => w.length > 1 && w === w.toUpperCase() && w !== w.toLowerCase());
+    if (at < 1 || words.slice(0, at).some((w) => /^(de|du|des|la|le|les|von|van|der|den|di|da|del|della|el|ben|saint|sainte|d['’].*)$/i.test(w)) || words.slice(at).some((w) => w !== w.toUpperCase())) continue;
+    set.run([p.given, ...words.slice(0, at)].join(' '), words.slice(at).join(' '), p.id); names++;
+  }
+  return { names };
+}
+
 const MIGRATIONS = [
   { version: 2, name: 'modele-genealogique-unifie', up: v2 },
   { version: 3, name: 'empreintes-photos-et-imports', up: v3 },
@@ -516,6 +532,7 @@ const MIGRATIONS = [
   { version: 14, name: 'dates-de-scan', up: v14 },
   { version: 15, name: 'retouches-sans-doublon', up: v15 },
   { version: 16, name: 'deja-examine', up: v16 },
+  { version: 17, name: 'texte-des-actes', up: v17 },
 ];
 const LATEST = MIGRATIONS[MIGRATIONS.length - 1].version;
 

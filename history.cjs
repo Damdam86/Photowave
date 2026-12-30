@@ -9,7 +9,7 @@ const LINKS = new Set(['media_people', 'event_files', 'act_people', 'external_re
 const KEEP_BATCHES = 300, KEEP_DAYS = 90;
 
 const LABELS = {
-  'genealogy:add-relative': tr("Ajout d’un proche"), 'genealogy:replace-parent': tr("Parent remplacé"), 'genealogy:remove-relationship': tr("Lien de parenté retiré"), 'genealogy:merge': tr("Fusion de deux fiches"), 'genealogy:merge-many': tr("Fusion après import"),
+  'genealogy:add-relative': tr("Ajout d’un proche"), 'genealogy:replace-parent': tr("Parent remplacé"), 'genealogy:fact-save': tr("Fiche modifiée"), 'genealogy:remove-relationship': tr("Lien de parenté retiré"), 'genealogy:merge': tr("Fusion de deux fiches"), 'genealogy:merge-many': tr("Fusion après import"),
   'genealogy:record-act': tr("Saisie d’un acte"), 'genealogy:record-census': tr("Recensement d’un foyer"), 'genealogy:bulk-add': tr("Ajout de plusieurs proches"),
   'genealogy:apply-parent': tr("Parents donnés à la fratrie"), 'genealogy:import-gedcom': tr("Import GEDCOM"), 'documents:remove': tr("Document retiré"),
   'pg:persons:create': tr("Nouvelle personne"), 'pg:persons:update': tr("Fiche modifiée"), 'pg:persons:delete': tr("Personne supprimée"),

@@ -37,7 +37,7 @@ function install(ro) {
   const field = (f, col) => `CASE WHEN t.private = 1 OR instr(COALESCE(t.private_fields, ''), ${q(f)}) THEN NULL ELSE t.${col} END`;
   const person = { name: `CASE WHEN t.private = 1 THEN ${q(tr("Personne non affichée"))} ELSE t.name END`, given: `CASE WHEN t.private = 1 THEN ${q(tr("Personne non affichée"))} ELSE t.given END`,
     surname: 'CASE WHEN t.private = 1 THEN NULL ELSE t.surname END', living: LIVING, private: 't.private * 2', private_fields: 'NULL', profession: field('profession', 'profession'), notes: field('notes', 'notes') };
-  for (const k of ['birth', 'death']) for (const c of ['date', 'from', 'to', 'place_id']) person[`${k}_${c}`] = field(k, `${k}_${c}`);
+  for (const k of ['birth', 'death']) for (const c of ['date', 'from', 'to', 'place_id', 'note']) person[`${k}_${c}`] = field(k, `${k}_${c}`);
   view('people', person);
   view('person_names', {}, NO_PERSON('t.person_id'));
   view('custom_fields', {}, `t.private = 0 AND ${NO_PERSON('t.person_id')}`);
@@ -45,7 +45,7 @@ function install(ro) {
   view('associations', {}, `${NO_PERSON('t.a_id')} AND ${NO_PERSON('t.b_id')}`);
   const shown = 't.id NOT IN (SELECT id FROM hidden_unions)';
   view('unions', { private: '0', kind: `CASE WHEN ${shown} THEN t.kind ELSE 'other' END`,
-    ...Object.fromEntries(['start_date', 'start_from', 'start_to', 'end_date', 'end_from', 'end_to', 'place_id'].map((c) => [c, `CASE WHEN ${shown} THEN t.${c} END`])) });
+    ...Object.fromEntries(['start_date', 'start_from', 'start_to', 'end_date', 'end_from', 'end_to', 'place_id', 'note'].map((c) => [c, `CASE WHEN ${shown} THEN t.${c} END`])) });
   view('events', {}, NO_EVENT('t.id'));
   view('event_people', {}, `${NO_EVENT('t.event_id')} AND ${NO_PERSON('t.person_id')}`);
   view('event_files', {}, `${NO_EVENT('t.event_id')} AND ${NO_FILE('t.file_id')}`);

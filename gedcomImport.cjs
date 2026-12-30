@@ -184,12 +184,12 @@ function parseGedcom(text) {
       individuals.push({
         xref: r.xref,
         private: isPrivate(r),
-        privateFields: [isPrivate(birth) && 'birth', isPrivate(death) && 'death', kids(r, 'OCCU').some(isPrivate) && 'profession', privateNote(r) && 'notes'].filter(Boolean),
+        privateFields: [(isPrivate(birth) || privateNote(birth)) && 'birth', (isPrivate(death) || privateNote(death)) && 'death', kids(r, 'OCCU').some(isPrivate) && 'profession', privateNote(r) && 'notes'].filter(Boolean),
         name: display || tr("Sans nom ({0})", r.xref),
         given: main.given, surname: main.surname,
         gender: sex === 'M' || sex === 'F' ? sex : null,
-        birth: birth ? { date: convertDate(val(birth, 'DATE')), ...parsePlace(birth) } : null,
-        death: death ? { date: convertDate(val(death, 'DATE')), ...parsePlace(death) } : null,
+        birth: birth ? { date: convertDate(val(birth, 'DATE')), ...parsePlace(birth), note: noteText(birth, notes) || null } : null,
+        death: death ? { date: convertDate(val(death, 'DATE')), ...parsePlace(death), note: noteText(death, notes) || null } : null,
         profession: kids(r, 'OCCU').map((o) => o.value.trim()).filter(Boolean).join(', ') || null,
         notes: noteText(r, notes) || null,
         altNames: names.slice(1).concat(names[0] && names[0].nick ? [{ given: names[0].nick, surname: null, type: 'surnom' }] : [])
@@ -204,10 +204,10 @@ function parseGedcom(text) {
       const mp = marr ? parsePlace(marr) : {};
       families.push({
         xref: r.xref,
-        private: isPrivate(r) || isPrivate(marr) || isPrivate(div),
+        private: isPrivate(r) || isPrivate(marr) || privateNote(marr) || isPrivate(div),
         husb: val(r, 'HUSB') || null, wife: val(r, 'WIFE') || null,
         children: kids(r, 'CHIL').map((c) => c.value.trim()),
-        marriage: marr ? { date: convertDate(val(marr, 'DATE')), place: mp.place || null, cites: citesOf(marr, notes) } : null,
+        marriage: marr ? { date: convertDate(val(marr, 'DATE')), place: mp.place || null, note: noteText(marr, notes) || null, cites: citesOf(marr, notes) } : null,
         divorce: div ? { date: convertDate(val(div, 'DATE')) } : null,
       });
     }
@@ -263,11 +263,13 @@ function importGedcom(gen, db, buffer, { force = false, onMedia = null } = {}) {
       const patch = { name: p.name, gender: p.gender };
       if (p.given || p.surname) { patch.given = p.given; patch.surname = p.surname; }
       if (p.birth) {
+        if (p.birth.note) patch.birth_note = p.birth.note;
         if (p.birth.date) patch.birth_date = p.birth.date;
         if (p.birth.place) Object.assign(patch, { birth_place: p.birth.place, birth_lat: p.birth.lat ?? undefined, birth_lon: p.birth.lon ?? undefined });
       }
       if (p.death) {
         patch.living = false;
+        if (p.death.note) patch.death_note = p.death.note;
         if (p.death.date) patch.death_date = p.death.date;
         if (p.death.place) Object.assign(patch, { death_place: p.death.place, death_lat: p.death.lat ?? undefined, death_lon: p.death.lon ?? undefined });
       }
@@ -314,7 +316,7 @@ function importGedcom(gen, db, buffer, { force = false, onMedia = null } = {}) {
             kind: f.marriage ? 'marriage' : 'partnership',
             start_date: f.marriage?.date, end_date: f.divorce?.date, place: f.marriage?.place,
           });
-          if (uid && f.private) gen.updateUnion(uid, { private: true });
+          if (uid && (f.private || f.marriage?.note)) gen.updateUnion(uid, { ...(f.private ? { private: true } : {}), ...(f.marriage?.note ? { note: f.marriage.note } : {}) });
           if (uid) { report.unions++; cite(f.marriage?.cites, 'union', uid); }
         } catch (e) { report.skipped++; warn(tr("Union {0} ignorée : {1}", f.xref, e.message)); }
       }
