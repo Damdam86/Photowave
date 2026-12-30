@@ -5,7 +5,8 @@ import { Shell } from "@/components/Shell";
 import { ElectronProvider } from "@/components/ElectronProvider";
 import Dashboard from "@/pages/Dashboard";
 import Library from "@/pages/Library";
-import Collections from "@/pages/Collections";
+import Albums from "./pages/Albums";
+import FamilyPhotos from "./pages/FamilyPhotos";
 import Family from "@/pages/Family";
 import FamilyTodo from "@/pages/FamilyTodo";
 import Timeline from "@/pages/Timeline";
@@ -33,9 +34,10 @@ function App() {
                 <Route path="/" element={<Dashboard />} />
                 <Route path="/library" element={<Library key="photos" />} />
                 <Route path="/acts" element={<Library key="acts" acts />} />
-                <Route path="/collections" element={<Collections />} />
+                <Route path="/collections" element={<Albums />} />
                 <Route path="/family" element={<Family />} />
                 <Route path="/family/todo" element={<FamilyTodo />} />
+                <Route path="/family/photos" element={<FamilyPhotos />} />
                 <Route path="/faces" element={<Faces />} />
                 <Route path="/geneart" element={<GeneArt />} />
                 <Route path="/timeline" element={<Timeline />} />

@@ -41,7 +41,7 @@ The project is young (version 0.x). Keep a backup of any data that matters to yo
 - Reads your folders without copying them; your files never change without your agreement
 - Renaming from the date, occasion, place and people, with a preview and undo
 - Scanned records kept apart from photos and attached to the profiles of the people mentioned; PDFs are shown page by page, and you can read a record while describing it
-- Dates, places, tags, ratings, ordinary albums and albums that fill themselves
+- Dates, places, tags, ratings, ordinary albums and albums that fill themselves (one person, two people together, a place, a trip, a period), with album ideas drawn from the tree
 - Search, timeline, map, exact duplicates
 - Optional face recognition, computed on your computer: the app suggests, you confirm
 - Name, age and a link to the profile when you hover over a named face

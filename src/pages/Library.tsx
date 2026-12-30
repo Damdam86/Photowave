@@ -43,7 +43,7 @@ interface ScanProgress {
 }
 
 /** Filtres de l'écran → filtres appliqués par la base (sur TOUTE la bibliothèque, pas seulement sur ce qui est affiché). */
-function toServerFilter(f: SearchFilters, extra: { undated?: boolean; noPeople?: boolean; eventId?: string | null; acts?: ActView | null; actType?: ActType | null }): Record<string, any> {
+function toServerFilter(f: SearchFilters, extra: { undated?: boolean; noPeople?: boolean; eventId?: string | null; sure?: boolean; acts?: ActView | null; actType?: ActType | null }): Record<string, any> {
   const s: Record<string, any> = {};
   if (f.query.trim()) s.query = f.query.trim();
   if (f.rating[0] > 0) s.rating = f.rating[0];
@@ -57,6 +57,7 @@ function toServerFilter(f: SearchFilters, extra: { undated?: boolean; noPeople?:
   if (f.people.length) s.people = f.people;
   if (f.tags?.length) s.tags = f.tags;
   if (extra.undated) s.undated = true;
+  if (extra.sure) s.certainDate = true;
   if (extra.noPeople) s.noPeople = true;
   if (extra.acts) s.acts = extra.acts;
   if (extra.actType && extra.acts !== 'suggest') s.actType = extra.actType;
@@ -162,7 +163,9 @@ export default function Library({ acts = false }: { acts?: boolean }) {
   const [dateOpen, setDateOpen] = useState(false);
   const [dateValue, setDateValue] = useState('');
 
-  const serverFilter = useMemo(() => toServerFilter(filters, { undated: undatedMode, noPeople: noPeopleMode, eventId, acts: acts ? actView : null, actType }), [filters, undatedMode, noPeopleMode, eventId, acts, actView, actType]);
+  // Venu d'une année de « Personnes, lieux, années » : on ne montre que les dates sûres, comme le nombre annoncé.
+  const sure = searchParams.get('sure') === '1' && filters.dateRange.from?.getFullYear() === Number(searchParams.get('year'));
+  const serverFilter = useMemo(() => toServerFilter(filters, { sure, undated: undatedMode, noPeople: noPeopleMode, eventId, acts: acts ? actView : null, actType }), [filters, sure, undatedMode, noPeopleMode, eventId, acts, actView, actType]);
   const filterKey = JSON.stringify(serverFilter);
   const manyPlaces = albums.length + (looseCount > 0 ? 1 : 0) > 1;       // plusieurs dossiers, ou un dossier et des photos ajoutées seules
   const allPhotosView = !crossAlbumMode && (acts || albums.length === 0 || (showAll && manyPlaces));
@@ -763,7 +766,7 @@ export default function Library({ acts = false }: { acts?: boolean }) {
             </h1>
             <p className="text-sm text-muted-foreground">
               {acts ? tr("{0} {0|document|documents}", shownTotal ?? '…') : tr("{0} photo{1}", shownTotal ?? '…', (shownTotal ?? 0) !== 1 ? 's' : '')}
-              {currentValb?.rule && <>{" "}{tr("· album intelligent : {0}", describeRule(currentValb.rule))}</>}
+              {currentValb?.rule && <>{" "}{tr("· album intelligent : {0}", describeRule(currentValb.rule))}{" "}<button className="text-brand underline" onClick={() => navigate(`/collections?edit=${currentValb.id}`)}>{tr("Modifier")}</button></>}
               {selectedIds.size > 0 && tr(" • {0} sélectionnée{1}", selectedIds.size, selectedIds.size > 1 ? 's' : '')}
             </p>
             {(crossAlbumMode || undatedMode || noPeopleMode || eventId) && (
@@ -772,10 +775,11 @@ export default function Library({ acts = false }: { acts?: boolean }) {
                 onClick={() => {
                   setCrossAlbumMode(false); setCurrentValbId(null); setUndatedMode(false); setNoPeopleMode(false); setEventId(null); setFilters(EMPTY_FILTERS);
                   if (acts) { navigate('/acts'); return; }
+                  if (currentValbId !== null) { navigate('/collections'); return; }
                   if (searchParams.toString()) window.history.replaceState(null, '', window.location.pathname + '#/library');
                 }}
               >
-                {acts ? tr("Voir tous les actes") : tr("Retour à la bibliothèque")}
+                {acts ? tr("Voir tous les actes") : currentValbId !== null ? tr("Tous les albums") : tr("Retour à la bibliothèque")}
               </button>
             )}
           </div>

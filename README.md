@@ -39,7 +39,7 @@ Le projet est jeune (version 0.x). Gardez une sauvegarde de vos données importa
 - Lit vos dossiers sans les copier ; vos fichiers ne changent jamais sans votre accord
 - Renommage d'après la date, l'occasion, le lieu et les personnes, avec aperçu et annulation
 - Actes et documents numérisés rangés à part, joints aux fiches des personnes citées ; les PDF s'affichent page par page, et on lit l'acte pendant qu'on le décrit
-- Dates, lieux, mots-clés, notes, albums classiques et albums qui se remplissent seuls
+- Dates, lieux, mots-clés, notes, albums classiques et albums qui se remplissent seuls (une personne, deux personnes ensemble, un lieu, un voyage, une période), avec des idées d'albums tirées de l'arbre
 - Recherche, chronologie, carte, doublons exacts
 - Reconnaissance de visages facultative, calculée sur votre ordinateur : le logiciel propose, vous validez
 - Nom, âge et lien vers la fiche au survol d'un visage déjà nommé

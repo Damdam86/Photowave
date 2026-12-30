@@ -89,11 +89,37 @@ export interface SmartRule {
   tags?: string[];
   people?: string[];
   minRating?: number;
+  /** Fiches désignées : l'identifiant survit à un changement de nom (`people` porte alors les noms à afficher). */
+  personIds?: string[];
+  /** Toutes les personnes sur la même photo, au lieu d'au moins une. */
+  together?: boolean;
   yearFrom?: number;
   yearTo?: number;
+  /** Jours AAAA-MM-JJ. */
+  dateFrom?: string;
+  dateTo?: string;
+  /** Seulement les photos dont la date est connue, et non devinée d'après le fichier. */
+  sure?: boolean;
+  location?: string;
+  /** Photos prises ailleurs que dans ces lieux. */
+  awayFrom?: string[];
   query?: string;
   favorite?: boolean;
 }
+
+export interface AlbumIdea {
+  ref: string;
+  kind: 'couple' | 'family' | 'trip' | 'travels' | 'place' | 'wedding' | 'day' | 'person' | 'tag' | 'favorites';
+  rule: SmartRule;
+  count: number;
+  cover: number[];
+  people?: { id: string; name: string; given: string; surname: string }[];
+  place?: string;
+  from?: string;
+  to?: string;
+  tag?: string;
+}
+export interface PhotoIndex { years: { year: number; count: number }[]; places: { place: string; count: number }[]; undated: number }
 
 export interface VirtualAlbum {
   id: number;
@@ -102,6 +128,8 @@ export interface VirtualAlbum {
   created_at: number;
   /** Album intelligent : règle qui le remplit seul. null = album manuel. */
   rule?: SmartRule | null;
+  /** Quelques photos pour la couverture. */
+  cover?: number[];
 }
 
 export interface ConsistencyIssue {
@@ -293,6 +321,12 @@ export const api = {
   listValbums: (): Promise<VirtualAlbum[]> => inv('valbums:list'),
   createValb: (name: string, rule?: SmartRule | null): Promise<VirtualAlbum & { error?: string }> => inv('valbums:create', { name, rule: rule ?? null }),
   renameValb: (id: number, name: string): Promise<{ success: boolean; error?: string }> => inv('valbums:rename', { id, name }),
+  updateValb: (id: number, name: string, rule?: SmartRule | null): Promise<{ success: boolean; error?: string }> => inv('valbums:update', { id, name, rule: rule ?? null }),
+  previewRule: (rule: SmartRule): Promise<{ success: boolean; count: number; ids: number[] }> => inv('valbums:preview', rule),
+  albumIdeas: (): Promise<{ success: boolean; ideas: AlbumIdea[]; home: string | null; dismissed: number }> => inv('valbums:ideas'),
+  dismissAlbumIdea: (ref: string): Promise<{ success: boolean; error?: string }> => inv('valbums:idea-dismiss', ref),
+  restoreAlbumIdeas: (): Promise<{ success: boolean; error?: string }> => inv('valbums:ideas-restore'),
+  photoIndex: (): Promise<{ success: boolean } & PhotoIndex> => inv('files:index'),
   deleteValb: (id: number): Promise<{ success: boolean; error?: string }> => inv('valbums:delete', id),
   addFilesToValb: (albumId: number, fileIds: number[]): Promise<{ success: boolean; error?: string }> => inv('valbums:add-files', { albumId, fileIds }),
   removeFilesFromValb: (albumId: number, fileIds: number[]): Promise<{ success: boolean; error?: string }> => inv('valbums:remove-files', { albumId, fileIds }),

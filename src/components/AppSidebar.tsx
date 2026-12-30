@@ -42,6 +42,7 @@ const navGroups = [
     items: [
       { title: tr("Arbre et personnes"), url: "/family", icon: TreePine, end: true },
       { title: tr("Actes et documents"), url: "/acts", icon: ScrollText },
+      { title: tr("Personnes et lieux"), url: "/family/photos", icon: Users },
       { title: tr("À vérifier et relier"), url: "/family/todo", icon: ListChecks },
     ],
   },

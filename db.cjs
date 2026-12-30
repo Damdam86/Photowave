@@ -211,7 +211,7 @@ function upsertFile(data) {
   return db.prepare('SELECT id FROM afiles WHERE path = ?').get(data.path).id;
 }
 
-function listFiles(albumId, { offset = 0, limit = 50, sort = 'taken_date', filter = {} } = {}) {
+function listFiles(albumId, { offset = 0, limit = 50, sort = 'taken_date', filter = {}, idsOnly = false } = {}) {
   const sortMap = {
     name: 'f.name ASC',
     taken_date: 'f.taken_date DESC',
@@ -256,6 +256,13 @@ function listFiles(albumId, { offset = 0, limit = 50, sort = 'taken_date', filte
     if (ids.length) { parts.push(`p.id IN (${ids.map(() => '?').join(',')})`); params.push(...ids); }
     conditions.push(`EXISTS (SELECT 1 FROM media_people mp JOIN people p ON p.id = mp.person_id WHERE mp.file_id = f.id AND mp.status = 'confirmed' AND (${parts.join(' OR ')}))`);
   }
+  // Toutes ces personnes ensemble sur la même photo.
+  for (const [key, col] of [['allPeople', 'name'], ['allPersonIds', 'id']]) for (const v of Array.isArray(filter[key]) ? filter[key] : []) {
+    conditions.push(`EXISTS (SELECT 1 FROM media_people mp JOIN people p ON p.id = mp.person_id WHERE mp.file_id = f.id AND mp.status = 'confirmed' AND p.${col} = ?)`);
+    params.push(String(v));
+  }
+  if (Array.isArray(filter.fileIds)) { conditions.push('f.id IN (SELECT value FROM json_each(?))'); params.push(JSON.stringify(filter.fileIds)); }
+  if (filter.certainDate) conditions.push(CERTAIN_DATE);
   // Étiquettes : au moins une.
   const tagNames = Array.isArray(filter.tags) ? filter.tags.filter((s) => typeof s === 'string' && s) : [];
   if (tagNames.length) {
@@ -293,6 +300,8 @@ function listFiles(albumId, { offset = 0, limit = 50, sort = 'taken_date', filte
   else if (filter.hasGPS === false) conditions.push('(f.gps_lat IS NULL OR f.gps_lon IS NULL)');
 
   const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+
+  if (idsOnly && !byAct) return db.prepare(`SELECT f.id FROM afiles f ${whereClause} ORDER BY ${orderBy} LIMIT ? OFFSET ?`).pluck().all(...params, limit, offset);
 
   let files = db.prepare(`
     SELECT f.*, GROUP_CONCAT(DISTINCT t.name) as tags, ${PEOPLE_JSON} as people${byAct ? `, ${ACT_COLUMNS}` : ''}
@@ -567,96 +576,10 @@ function removeAlbum(albumId) {
   })();
 }
 
-// ─── Virtual albums ───────────────────────────────────────────────────────────
+// ─── Albums (voir smartAlbums.cjs) ────────────────────────────────────────────
 
-// Un album intelligent est défini par une règle (étiquettes, personnes, note minimale, période) : il se remplit seul.
-const RULE_KEYS = ['tags', 'people', 'minRating', 'yearFrom', 'yearTo', 'query', 'favorite'];
-function normalizeRule(rule) {
-  const r = {};
-  if (!rule || typeof rule !== 'object') return null;
-  for (const k of ['tags', 'people']) {
-    const a = Array.isArray(rule[k]) ? rule[k].filter((s) => typeof s === 'string' && s.trim()).map((s) => s.trim()) : [];
-    if (a.length) r[k] = [...new Set(a)];
-  }
-  if (Number(rule.minRating) > 0) r.minRating = Math.min(5, Math.trunc(Number(rule.minRating)));
-  for (const k of ['yearFrom', 'yearTo']) if (Number.isFinite(Number(rule[k])) && rule[k] !== '' && rule[k] != null) r[k] = Math.trunc(Number(rule[k]));
-  if (typeof rule.query === 'string' && rule.query.trim()) r.query = rule.query.trim();
-  if (rule.favorite) r.favorite = true;
-  return Object.keys(r).length ? r : null;
-}
-function ruleToFilter(rule) {
-  const f = {};
-  if (rule.tags) f.tags = rule.tags;
-  if (rule.people) f.people = rule.people;
-  if (rule.minRating) f.rating = rule.minRating;
-  if (rule.favorite) f.isFavorite = true;
-  if (rule.query) f.query = rule.query;
-  if (rule.yearFrom != null) f.dateFrom = new Date(rule.yearFrom, 0, 1).getTime();
-  if (rule.yearTo != null) f.dateTo = new Date(rule.yearTo, 11, 31, 23, 59, 59, 999).getTime();
-  return f;
-}
-const parseRule = (s) => { try { return s ? normalizeRule(JSON.parse(s)) : null; } catch (_) { return null; } };
-
-function listValbums() {
-  const rows = db.prepare(`
-    SELECT v.id, v.name, v.created_at, v.rule, COUNT(f.id) as file_count
-    FROM valbums v
-    LEFT JOIN valb_files vf ON vf.album_id = v.id LEFT JOIN afiles f ON f.id = vf.file_id AND ${NOT_REPLACED}
-    GROUP BY v.id ORDER BY v.name ASC
-  `).all();
-  return rows.map((v) => {
-    const rule = parseRule(v.rule);
-    if (!rule) return { id: v.id, name: v.name, created_at: v.created_at, file_count: v.file_count, rule: null };
-    return { id: v.id, name: v.name, created_at: v.created_at, rule, file_count: countFiles(ruleToFilter(rule)) };
-  });
-}
-
-function countFiles(filter) {
-  return listFiles(null, { limit: 1e9, filter }).length;
-}
-
-function createValb(name, rule = null) {
-  const r = normalizeRule(rule);
-  if (rule && !r) throw new Error(tr("La règle de l'album est vide"));
-  const info = db.prepare('INSERT INTO valbums (name, rule) VALUES (?, ?)').run(name.trim(), r ? JSON.stringify(r) : null);
-  return { id: info.lastInsertRowid, name: name.trim(), file_count: r ? countFiles(ruleToFilter(r)) : 0, created_at: Math.floor(Date.now() / 1000), rule: r };
-}
-
-function renameValb(id, name) {
-  db.prepare('UPDATE valbums SET name = ? WHERE id = ?').run(name.trim(), id);
-}
-
-function deleteValb(id) {
-  db.prepare('DELETE FROM valbums WHERE id = ?').run(id);
-}
-
-function addFilesToValb(albumId, fileIds) {
-  const insert = db.prepare('INSERT OR IGNORE INTO valb_files (album_id, file_id) VALUES (?, ?)');
-  const run = db.transaction(() => fileIds.forEach(fid => insert.run(albumId, fid)));
-  run();
-}
-
-function removeFilesFromValb(albumId, fileIds) {
-  const del = db.prepare('DELETE FROM valb_files WHERE album_id = ? AND file_id = ?');
-  const run = db.transaction(() => fileIds.forEach(fid => del.run(albumId, fid)));
-  run();
-}
-
-function listValbFiles(albumId) {
-  const rule = parseRule(db.prepare('SELECT rule FROM valbums WHERE id = ?').get(albumId)?.rule);
-  if (rule) return listFiles(null, { limit: 1e9, sort: 'taken_date', filter: ruleToFilter(rule) });
-  const rows = db.prepare(`
-    SELECT f.*, GROUP_CONCAT(DISTINCT t.name) as tags, ${PEOPLE_JSON} as people
-    FROM afiles f
-    JOIN valb_files vf ON vf.file_id = f.id
-    LEFT JOIN afile_tags ft ON ft.file_id = f.id
-    LEFT JOIN atags t ON t.id = ft.tag_id
-    WHERE vf.album_id = ? AND ${NOT_REPLACED}
-    GROUP BY f.id
-    ORDER BY vf.added_at DESC
-  `).all(albumId);
-  return rows.map(f => ({ ...f, tags: f.tags ? f.tags.split(',') : [], people: parsePeople(f.people) }));
-}
+const { createAlbums, normalizeRule, CERTAIN_DATE } = require('./smartAlbums.cjs');
+const photoAlbums = createAlbums(db, { listFiles, peopleJson: PEOPLE_JSON, parsePeople });
 
 // ─── Stats ────────────────────────────────────────────────────────────────────
 
@@ -744,7 +667,7 @@ catch (err) { console.warn('Rattachement des dossiers imbriqués ignoré :', err
 
 module.exports = {
   listAlbums, looseAlbum: () => addAlbum(LOOSE, 'Documents'), addAlbum, updateAlbumStats, removeAlbum, albumOfPath, rehomeNestedAlbums,
-  countFilesMatching, homeTodo, filterFacets, listValbums, createValb, setTakenDate, normalizeRule, ruleToFilter, renameValb, deleteValb, addFilesToValb, removeFilesFromValb, listValbFiles,
+  countFilesMatching, homeTodo, filterFacets, setTakenDate, normalizeRule, ...photoAlbums,
   upsertFile, listFiles, getFileByPath, pendingOrientation, withoutThumbnail, photoReadable, orientationPending, setOrientation, getFileById, removeDeletedFiles, updateMetadata, bulkUpdateMetadata,
   getFilesByIds, updateFilePath,
   getThumbnail, storeThumbnail, dropThumbnail, hasThumbnail,

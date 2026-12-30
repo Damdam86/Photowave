@@ -8,7 +8,7 @@ const INVOKE = new Set([
   'files:export', 'files:copy-to', 'files:rename-batch', 'files:rename-plan', 'files:rename-apply', 'files:rename-undo', 'files:rename-history', 'acts:add-files', 'files:pdf-data', 'documents:pdf-data', 'documents:preview', 'files:store-pdf-thumb', 'acts:counts', 'acts:get', 'acts:known', 'acts:set-aside', 'acts:remove', 'acts:save',
   'persons:list', 'persons:create', 'persons:rename', 'persons:delete', 'persons:update-gender',
   'tags:list', 'tags:rename', 'tags:delete',
-  'valbums:list', 'valbums:create', 'valbums:rename', 'valbums:delete',
+  'valbums:list', 'valbums:create', 'valbums:rename', 'valbums:delete', 'valbums:update', 'valbums:preview', 'valbums:ideas', 'valbums:idea-dismiss', 'valbums:ideas-restore', 'files:index',
   'valbums:add-files', 'valbums:remove-files', 'valbums:get-files',
   'db:stats', 'app:open-support', 'select-files-for-import',
   'pg:persons:list', 'pg:persons:create',

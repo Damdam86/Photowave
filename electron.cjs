@@ -776,6 +776,14 @@ const needId = (v) => { if (!isId(v)) throw new Error(tr("Identifiant invalide")
 const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
 const NO_DB = { success: false, error: tr("Base de données indisponible") };
 
+// Albums d'après des filtres, idées d'albums, photos par année et par lieu.
+ipcMain.handle('valbums:update', safe((input) => { const i = obj(input); db.updateValb(Number(i.id), { name: i.name, rule: i.rule }); return { success: true }; }, NO_DB));
+ipcMain.handle('valbums:preview', safe((rule) => ({ success: true, ...db.previewRule(rule) }), NO_DB));
+ipcMain.handle('valbums:ideas', safe(() => ({ success: true, ...db.albumIdeas() }), NO_DB));
+ipcMain.handle('valbums:idea-dismiss', safe((ref) => { db.dismissIdea(ref); return { success: true }; }, NO_DB));
+ipcMain.handle('valbums:ideas-restore', safe(() => ({ success: true, count: db.restoreIdeas() }), NO_DB));
+ipcMain.handle('files:index', safe(() => ({ success: true, ...db.photoIndex() }), NO_DB));
+
 ipcMain.handle('history:list', safe(() => ({ success: true, items: db.history.list({ limit: 100 }), canUndo: db.history.canUndo() }), NO_DB));
 ipcMain.handle('history:undo', safe(() => ({ success: true, ...db.history.undoLast(), canUndo: db.history.canUndo() }), NO_DB));
 ipcMain.handle('history:undo-from', safe((b) => { if (!Number.isInteger(b) || b < 1) throw new Error(tr("Lot invalide")); return { success: true, ...db.history.undoFrom(b), canUndo: db.history.canUndo() }; }, NO_DB));

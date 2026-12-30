@@ -653,6 +653,8 @@ function createTools(db, gen, { tx }) {
       }
       db.prepare('UPDATE OR IGNORE external_refs SET person_id = ? WHERE person_id = ?').run(keepId, dropId);
       if (gen.getRoot() === dropId) gen.setRoot(keepId);
+      // Les albums automatiques de la fiche écartée suivent la fiche gardée.
+      if (db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'valbums'").get()) db.prepare('UPDATE valbums SET rule = REPLACE(rule, @drop, @keep) WHERE INSTR(COALESCE(rule, \'\'), @drop) > 0').run({ drop: dropId, keep: keepId });
 
       db.prepare('DELETE FROM people WHERE id = ?').run(dropId);
       return gen.getPerson(keepId);
