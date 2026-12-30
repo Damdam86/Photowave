@@ -381,6 +381,9 @@ function createGenealogy(db) {
       details[label] = d;
     }
     const L = (id) => labels.get(id);
+    for (const u of db.prepare('SELECT u.a_id, u.b_id, u.start_date, pl.name AS place FROM unions u LEFT JOIN places pl ON pl.id = u.place_id ORDER BY u.start_from IS NULL, u.start_from, u.rowid').all()) {
+      for (const [me, other] of [[u.a_id, u.b_id], [u.b_id, u.a_id]]) { const d = details[L(me)]; if (d) (d.unions ||= []).push({ with: L(other), ...(u.start_date ? { date: u.start_date } : {}), ...(u.place ? { place: u.place } : {}) }); }
+    }
     const relationships = [
       ...pcs.map((r) => ({ id: `pc:${r.parent_id}:${r.child_id}`, personA: L(r.parent_id), personB: L(r.child_id), relationshipType: 'parent', created: 0 })),
       ...uns.map((r) => ({ id: `un:${r.id}`, personA: L(r.a_id), personB: L(r.b_id), relationshipType: 'spouse', created: 0 })),
@@ -864,6 +867,7 @@ function createGenealogy(db) {
     setFilePeople, linkFile, suggest, listSuggestions, reviewSuggestion, listFilesWithLinks,
     exportJson, exportGedcom, exportGedcomReport, importGedcom, previewGedcom, importedPeople, livingStatus, branchIds,
   };
+  Object.assign(api, require('./genealogyReview.cjs')(db, api, { tx }));
   Object.assign(api, require('./genealogyTools.cjs')(db, api, { tx }));
   Object.assign(api, require('./genealogySources.cjs')(db, api, { tx }));
   Object.assign(api, require('./genealogyExtras.cjs')(db, api, { tx }));

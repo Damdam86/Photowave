@@ -354,7 +354,7 @@ function homeTodo({ today = new Date() } = {}) {
   const undated = countFilesMatching(null, { undated: true });
   const issues = gen.checkConsistency({ today }).length;
   const duplicates = gen.findDuplicates().length;
-  const birthdays = gen.upcomingBirthdays({ today, days: 14 }).slice(0, 5);
+  const birthdays = gen.upcomingBirthdays({ today, days: 14 }).filter((b) => !b.dead).slice(0, 5);
   // « Il y a N ans » : photos prises ces 3 derniers jours du calendrier, une année passée (dates fiables seulement).
   const onThisDay = [];
   const rows = db.prepare(`SELECT id, name, taken_date FROM afiles f

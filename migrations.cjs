@@ -494,6 +494,12 @@ function v15(db) {
   return {};
 }
 
+/** v16 : ce que l'utilisateur a examiné dans « À vérifier et relier » ne lui est plus proposé. */
+function v16(db) {
+  db.exec("CREATE TABLE IF NOT EXISTS reviewed (kind TEXT NOT NULL, ref TEXT NOT NULL, at INTEGER NOT NULL DEFAULT (unixepoch()), PRIMARY KEY (kind, ref))");
+  return {};
+}
+
 const MIGRATIONS = [
   { version: 2, name: 'modele-genealogique-unifie', up: v2 },
   { version: 3, name: 'empreintes-photos-et-imports', up: v3 },
@@ -509,6 +515,7 @@ const MIGRATIONS = [
   { version: 13, name: 'informations-privees', up: v13 },
   { version: 14, name: 'dates-de-scan', up: v14 },
   { version: 15, name: 'retouches-sans-doublon', up: v15 },
+  { version: 16, name: 'deja-examine', up: v16 },
 ];
 const LATEST = MIGRATIONS[MIGRATIONS.length - 1].version;
 

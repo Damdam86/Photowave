@@ -43,6 +43,8 @@ export type FamilyPerson = {
   parents: string[];
   spouse?: string;
   children: string[];
+  /** Unions, de la plus ancienne à la plus récente. */
+  unions?: { with: string; date?: string; place?: string }[];
   sosaTafel?: number;
   birthDate?: string;
   /** Année grégorienne calculée par la base (dates républicaines, juliennes, hébraïques comprises). */

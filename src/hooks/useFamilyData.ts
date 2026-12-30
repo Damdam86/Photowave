@@ -213,6 +213,7 @@ export function useFamilyData() {
       const saved = savedPeople[p.name];
       if (saved) {
         if (saved.gender !== undefined) p.gender = saved.gender;
+        if (saved.unions !== undefined) p.unions = saved.unions;
         if (saved.deadEnd !== undefined) p.deadEnd = saved.deadEnd;
         if (saved.birthDate !== undefined) p.birthDate = saved.birthDate;
         if (saved.deathDate !== undefined) p.deathDate = saved.deathDate;

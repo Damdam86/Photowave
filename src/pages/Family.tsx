@@ -52,7 +52,7 @@ import { PlacesDialog } from '@/components/family/PlacesIndex';
 import { Roster } from '@/components/family/Roster';
 import { FamilyTimeline } from '@/components/family/FamilyTimeline';
 import { FamilyStats } from '@/components/family/FamilyStats';
-import { completenessFor, fmt, type Gender } from '@/components/family/utils';
+import { fmt, type Gender } from '@/components/family/utils';
 
 export default function Family() {
   const navigate = useNavigate();
@@ -580,13 +580,14 @@ export default function Family() {
           {!shown.panel ? null : currentPerson && currentPersonData ? (
             <div className="lg:col-span-full xl:col-span-1 xl:h-full xl:overflow-y-auto">
             <PersonPanel
-              alerts={<PersonIssues personId={getPersonId(currentPerson)} issues={checks.issues} duplicates={checks.duplicates} onOpenDuplicates={() => navigate('/family/todo?tab=duplicates')} />}
+              alerts={<PersonIssues personId={getPersonId(currentPerson)} issues={checks.issues} duplicates={checks.duplicates} onFix={(ref) => navigate(`/family/todo?tab=issues&fix=${encodeURIComponent(ref)}`)} onOpenDuplicates={(a, b) => navigate(`/family/todo?tab=duplicates&a=${encodeURIComponent(a)}&b=${encodeURIComponent(b)}`)} />}
               name={currentPerson}
               isRoot={rootPerson === currentPerson}
               generation={currentPersonData.generation}
               gender={stats[currentPerson]?.gender}
               photos={stats[currentPerson]?.photos}
               completeness={stats[currentPerson]?.completeness ?? 100}
+              missing={stats[currentPerson]?.profile?.missing}
               parents={currentPersonData.parents ?? []}
               children={currentPersonData.children ?? []}
               siblings={siblings}

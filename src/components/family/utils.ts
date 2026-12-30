@@ -33,31 +33,6 @@ export function initialsFor(name: string): string {
   return ((parts[0]?.[0] || '?') + (parts[1]?.[0] || '')).toUpperCase();
 }
 
-export function completenessFor(
-  name: string,
-  opts: {
-    isInTree: boolean;
-    gender?: Gender;
-    photos?: number;
-    hasRelations?: boolean;
-    hasBirthDate?: boolean;
-    hasNotes?: boolean;
-    hasLifeStatus?: boolean;
-    researchDone?: boolean;
-  }
-): number {
-  let n = 0;
-  if (opts.gender) n += 20;
-  if (opts.isInTree) n += 20;
-  if ((opts.photos ?? 0) > 5) n += 20;
-  if (opts.hasRelations) n += 15;
-  if (opts.hasBirthDate) n += 10;
-  if (opts.hasLifeStatus) n += 10;
-  if (opts.hasNotes) n += 4;
-  if (opts.researchDone) n += 1;
-  return Math.min(100, n);
-}
-
 export function completenessColor(c: number): string {
   if (c >= 100) return 'hsl(var(--brand-success))';
   if (c >= 75) return 'hsl(var(--foreground) / 0.8)';

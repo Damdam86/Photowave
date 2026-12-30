@@ -1881,7 +1881,18 @@ ipcMain.handle('documents:thumb', safe(async (id) => {
 ipcMain.handle('documents:remove', safe((id) => ({ success: db.gen.removeDocument(needId(id)) }), NO_DB));
 ipcMain.handle('genealogy:check', safe(() => ({ success: true, issues: db.gen.checkConsistency() }), NO_DB));
 ipcMain.handle('genealogy:duplicates', safe(() => ({ success: true, duplicates: db.gen.findDuplicates() }), NO_DB));
-ipcMain.handle('genealogy:merge', safe((input) => { const i = obj(input); db.gen.mergePeople(needId(i.keepId), needId(i.dropId)); return { success: true }; }, NO_DB));
+ipcMain.handle('genealogy:merge', safe((input) => { const i = obj(input); db.gen.mergePeople(needId(i.keepId), needId(i.dropId), i.take); return { success: true }; }, NO_DB));
+ipcMain.handle('genealogy:compare', safe((input) => { const i = obj(input); return { success: true, ...db.gen.comparePeople(needId(i.a), needId(i.b)) }; }, NO_DB));
+ipcMain.handle('genealogy:issue-help', safe((input) => { const i = obj(input); return { success: true, ...db.gen.issueHelp(needId(i.personId), i.otherId ? needId(i.otherId) : null) }; }, NO_DB));
+ipcMain.handle('genealogy:replace-parent', safe((input) => { const i = obj(input); db.gen.replaceParent({ childId: needId(i.childId), oldId: needId(i.oldId), newId: needId(i.newId) }); return { success: true }; }, NO_DB));
+/** « Deux personnes différentes » (ref : les deux identifiants) ou « c'est normal » (ref donnée par le contrôle). `on: false` annule. */
+ipcMain.handle('genealogy:review', safe((input) => {
+  const i = obj(input);
+  db.gen.setReviewed(String(i.kind), i.kind === 'duplicate' ? db.gen.pairKey(needId(i.a), needId(i.b)) : i.ref, i.on !== false);
+  return { success: true };
+}, NO_DB));
+ipcMain.handle('genealogy:review-counts', safe(() => ({ success: true, duplicate: db.gen.reviewed('duplicate').size, issue: db.gen.reviewed('issue').size }), NO_DB));
+ipcMain.handle('genealogy:review-clear', safe((kind) => ({ success: true, count: db.gen.clearReviewed(String(kind)) }), NO_DB));
 ipcMain.handle('genealogy:birthdays', safe((days) => ({ success: true, birthdays: db.gen.upcomingBirthdays({ days: Math.min(366, Math.max(1, Number(days) || 30)) }) }), NO_DB));
 ipcMain.handle('genealogy:lookalikes', safe((input) => { const i = obj(input); return { success: true, candidates: db.gen.lookalikes(needId(i.personId), String(i.kind), { name: String(i.name || ''), birth_date: typeof i.birth_date === 'string' ? i.birth_date : '' }) }; }, NO_DB));
 ipcMain.handle('genealogy:add-relative', safe((input) => {

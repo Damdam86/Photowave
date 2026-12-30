@@ -16,7 +16,7 @@ function createTools(db, gen, { tx }) {
    * Incohérences probables. Chaque élément : { code, severity, personId, otherId?, message }.
    * On signale, on ne corrige jamais : seul le généalogiste sait qui a raison.
    */
-  function checkConsistency({ today = new Date() } = {}) {
+  function checkConsistency({ today = new Date(), all = false } = {}) {
     const out = [];
     const byId = new Map(people().map((p) => [p.id, p]));
     const add = (code, severity, personId, message, otherId = null) => out.push({ code, severity, personId, otherId, message });
@@ -88,8 +88,15 @@ function createTools(db, gen, { tx }) {
       }
     }
 
+    // Plus de deux parents (hors adoption, tutelle…) : souvent la trace de deux fiches en double, ou d'une fusion d'homonymes.
+    for (const r of db.prepare("SELECT child_id, COUNT(*) AS n FROM parent_child WHERE COALESCE(kind, 'biological') = 'biological' GROUP BY child_id HAVING n > 2").all()) {
+      const names = db.prepare("SELECT p.name FROM parent_child pc JOIN people p ON p.id = pc.parent_id WHERE pc.child_id = ? AND COALESCE(pc.kind, 'biological') = 'biological' ORDER BY p.name").pluck().all(r.child_id);
+      if (byId.get(r.child_id)) add('too-many-parents', 'error', r.child_id, tr("{0} a {1} parents enregistrés : {2}.", byId.get(r.child_id).name, r.n, names.join(', ')));
+    }
+
     checkTimeline(byId, add, nowYear);
-    return out.sort((a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity]);
+    const done = gen.reviewed('issue');
+    return out.map((i) => ({ ...i, ref: gen.issueRef(i) })).filter((i) => all || !done.has(i.ref)).sort((a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity]);
   }
 
   // ─── Contrôles de chronologie supplémentaires ──────────────────────────────
@@ -202,7 +209,7 @@ function createTools(db, gen, { tx }) {
           reason: sure ? tr("Même nom et même année de naissance ({0}).", ya) : tr("Même nom, naissance inconnue pour l'une des deux fiches.") });
       }
     }
-    return out;
+    return gen.rankDuplicates(out);
   }
 
   /**
@@ -560,8 +567,11 @@ function createTools(db, gen, { tx }) {
     return { merged, errors };
   }
 
-  /** Fusionne `dropId` dans `keepId` : photos, visages, parents, enfants, unions, événements et autres noms sont conservés. */
-  function mergePeople(keepId, dropId) {
+  /** Champs qu'on peut reprendre de la fiche qui disparaît quand les deux se contredisent. */
+  const TAKE = { name: ['name', 'given', 'surname'], gender: ['gender'], birth_date: ['birth_date', 'birth_from', 'birth_to'], birth_place: ['birth_place_id'], death_date: ['death_date', 'death_from', 'death_to'], death_place: ['death_place_id'], profession: ['profession'] };
+
+  /** Fusionne `dropId` dans `keepId` (`take` : champs à prendre sur l'autre fiche) : photos, visages, parents, enfants, unions, événements et autres noms sont conservés. */
+  function mergePeople(keepId, dropId, take = []) {
     if (keepId === dropId) throw new Error(tr("Choisissez deux personnes différentes"));
     const keep = gen.getPerson(keepId), drop = gen.getPerson(dropId);
     if (!keep || !drop) throw new Error(tr("Personne introuvable"));
@@ -575,6 +585,8 @@ function createTools(db, gen, { tx }) {
       for (const col of ['given', 'surname', 'gender', 'birth_date', 'birth_from', 'birth_to', 'birth_place_id', 'death_date', 'death_from', 'death_to', 'death_place_id', 'living', 'profession']) {
         if (k[col] == null && d[col] != null) fill[col] = d[col];
       }
+      const taken = new Set((Array.isArray(take) ? take : []).filter((f) => Object.hasOwn(TAKE, f)));
+      for (const f of taken) if (d[TAKE[f][0]] != null) for (const col of TAKE[f]) fill[col] = d[col];
       if (d.notes && d.notes !== k.notes) fill.notes = k.notes ? `${k.notes}\n\n${d.notes}` : d.notes;
       if (d.research_done && !k.research_done) fill.research_done = 1;
       if (d.private && !k.private) fill.private = 1;                 // en cas de doute, ce qui était privé le reste
@@ -632,8 +644,9 @@ function createTools(db, gen, { tx }) {
       db.prepare('UPDATE OR IGNORE act_people SET person_id = ? WHERE person_id = ?').run(keepId, dropId);
       db.prepare('UPDATE person_names SET person_id = ? WHERE person_id = ?').run(keepId, dropId);
       if (norm(drop.name) !== norm(keep.name)) {
-        const s = gen.listNames(keepId).some((n) => norm(`${n.given || ''} ${n.surname || ''}`) === norm(drop.name));
-        if (!s) gen.addName(keepId, { kind: 'alias', given: d.given, surname: d.surname });
+        const [other, o] = taken.has('name') ? [keep, k] : [drop, d];          // le nom écarté reste comme autre nom
+        const s = gen.listNames(keepId).some((n) => norm(`${n.given || ''} ${n.surname || ''}`) === norm(other.name));
+        if (!s) gen.addName(keepId, { kind: 'alias', given: o.given, surname: o.surname });
       }
       db.prepare('UPDATE OR IGNORE external_refs SET person_id = ? WHERE person_id = ?').run(keepId, dropId);
       if (gen.getRoot() === dropId) gen.setRoot(keepId);
@@ -655,7 +668,7 @@ function createTools(db, gen, { tx }) {
       if (next < start) next = new Date(start.getFullYear() + 1, m - 1, d);
       const inDays = Math.round((next - start) / 86400000);
       if (inDays > days) continue;
-      const dead = p.death_from != null || p.living === 0;
+      const age = next.getFullYear() - y, dead = p.death_from != null || p.living === 0 || (p.living !== 1 && age > 105);     // sans date de décès, mais né il y a trop longtemps
       out.push({ personId: p.id, name: p.name, date: `${next.getFullYear()}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`, inDays, age: next.getFullYear() - y, dead });
     }
     return out.sort((a, b) => a.inDays - b.inDays);

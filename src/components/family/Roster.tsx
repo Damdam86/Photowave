@@ -2,17 +2,19 @@
 
 import { tr } from "@/lib/i18n";
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Crown, CheckCheck, ListOrdered, Layers } from 'lucide-react';
+import { Crown, CheckCheck, ListOrdered, Layers, Network } from 'lucide-react';
 import { Avatar } from './Avatar';
 import { initialsFor, toneFor, generationLabel, type FamilyPerson, type Gender } from './utils';
 import { matchesName } from '@/lib/nameMatch';
 import { yearOfPerson } from '@/lib/fuzzyDate';
+import type { Profile } from '@/lib/profile';
+import { LifeBars } from './LifeBars';
 
 interface RosterProps {
   familyPeople: Record<string, FamilyPerson>;
   focusName: string;
   rootName?: string;
-  stats?: Record<string, { photos?: number; gender?: Gender; completeness?: number; born?: number; died?: number }>;
+  stats?: Record<string, { photos?: number; gender?: Gender; completeness?: number; profile?: Profile; born?: number; died?: number }>;
   onPick: (name: string) => void;
   onHover?: (name: string | null) => void;
   hoverName?: string | null;
@@ -22,7 +24,7 @@ const plain = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').
 
 /** Nom de famille et prénoms d'un libellé : les mots tout en majuscules sont le nom (« Éloi MOREAU »), à défaut le dernier mot. */
 export function splitName(label: string): { surname: string; given: string } {
-  const words = label.replace(/\s*\(\d{3,4}\)\s*$/, '').split(/\s+/).filter(Boolean);
+  const words = label.replace(/\s*\((\d{3,4}|n°\d+)\)\s*$/, '').split(/\s+/).filter(Boolean);
   const isCaps = (w: string) => w.length > 1 && w === w.toUpperCase() && w !== w.toLowerCase();
   const caps = words.filter(isCaps);
   if (caps.length && caps.length < words.length) return { surname: caps.join(' '), given: words.filter((w) => !isCaps(w)).join(' ') };
@@ -77,7 +79,7 @@ function AlphaList({ familyPeople, focusName, rootName, stats, onPick, onHover }
                 <span className="shrink-0 text-[11px]" style={{ color: s?.gender === 'F' ? 'hsl(var(--brand))' : 'hsl(var(--muted-foreground))' }} aria-hidden>{s?.gender === 'F' ? '♀' : s?.gender === 'M' ? '♂' : '•'}</span>
                 <span className="flex-1 min-w-0 truncate text-xs"><b className="font-semibold">{r.surname}</b>{r.given ? ` ${r.given}` : ''}<span className="text-muted-foreground">{years}</span></span>
                 {p.name === rootName && <Crown size={9} className="text-brand-accent shrink-0" />}
-                <span className="shrink-0 w-10 h-1.5 rounded bg-muted overflow-hidden" title={tr("Fiche complète à {0} %", s?.completeness ?? 0)}><span className="block h-full bg-brand" style={{ width: `${s?.completeness ?? 0}%` }} /></span>
+                {s?.profile && <LifeBars profile={s.profile} />}
               </button>
             );
           })}
@@ -96,7 +98,10 @@ export function Roster({
   const [mode, setMode] = useState<'gen' | 'alpha'>(() => { try { return localStorage.getItem('pw-roster-mode') === 'alpha' ? 'alpha' : 'gen'; } catch { return 'gen'; } });
   const switchMode = (m: 'gen' | 'alpha') => { setMode(m); try { localStorage.setItem('pw-roster-mode', m); } catch { /* préférence non conservée */ } };
   const all = Object.values(familyPeople);
-  const filtered = all.filter((p) => matchesName(p.name, filter));
+  const [direct, setDirect] = useState(() => { try { return localStorage.getItem('pw-roster-direct') === '1'; } catch { return false; } });
+  const switchDirect = () => { setDirect(!direct); try { localStorage.setItem('pw-roster-direct', direct ? '0' : '1'); } catch { /* préférence non conservée */ } };
+  const branch = direct ? all.filter((p) => p.sosaTafel !== undefined) : all;                       // les ancêtres directs de la personne racine
+  const filtered = branch.filter((p) => matchesName(p.name, filter));
 
   const byGen = new Map<number, FamilyPerson[]>();
   filtered.forEach((p) => {
@@ -113,13 +118,14 @@ export function Roster({
       <div className="flex justify-between items-center px-3 py-3 border-b border-border">
         <div className="eyebrow">{tr("Répertoire")}</div>
         <div className="flex items-center gap-1">
+          <button type="button" aria-pressed={direct} title={tr("Seulement les ancêtres directs de {0}", rootName ?? '')} aria-label={tr("Seulement les ancêtres directs")} disabled={!rootName} onClick={switchDirect} className={`h-6 w-6 grid place-items-center rounded disabled:opacity-40 ${direct ? 'bg-brand/15 text-brand' : 'text-muted-foreground hover:bg-muted/50'}`}><Network size={13} /></button>
           <button type="button" aria-pressed={mode === 'gen'} title={tr("Par génération")} aria-label={tr("Répertoire par génération")} onClick={() => switchMode('gen')} className={`h-6 w-6 grid place-items-center rounded ${mode === 'gen' ? 'bg-muted' : ''}`}><Layers size={13} /></button>
           <button type="button" aria-pressed={mode === 'alpha'} title={tr("Index alphabétique (A → Z)")} aria-label={tr("Index alphabétique")} onClick={() => switchMode('alpha')} className={`h-6 w-6 grid place-items-center rounded ${mode === 'alpha' ? 'bg-muted' : ''}`}><ListOrdered size={13} /></button>
-          <span className="text-xs text-muted-foreground tabular-nums ml-1">{all.length}</span>
+          <span className="text-xs text-muted-foreground tabular-nums ml-1">{branch.length}</span>
         </div>
       </div>
       {mode === 'alpha' ? (
-        <AlphaList familyPeople={familyPeople} focusName={focusName} rootName={rootName} stats={stats} onPick={onPick} onHover={onHover} />
+        <AlphaList familyPeople={direct ? Object.fromEntries(branch.map((p) => [p.name, p])) : familyPeople} focusName={focusName} rootName={rootName} stats={stats} onPick={onPick} onHover={onHover} />
       ) : (
       <div className="flex flex-col gap-0.5 p-2">
         <input className="h-7 w-full rounded-md border border-border bg-background px-1.5 text-xs" placeholder={tr("Filtrer…")} aria-label={tr("Filtrer le répertoire")} value={filter} onChange={(e) => setFilter(e.target.value)} />
@@ -147,20 +153,19 @@ export function Roster({
                           size={26} complete={s?.completeness ?? 100} />
                   <div className="flex-1 min-w-0">
                     <div className="text-xs font-medium truncate flex items-center gap-1">
-                      {p.name.split(' ')[0]}
+                      <span className="truncate" title={p.name}><b className="font-semibold">{splitName(p.name).surname}</b> {splitName(p.name).given}</span>
                       {p.name === rootName && <Crown size={9} className="text-brand-accent shrink-0" />}
                       {p.researchDone && <CheckCheck size={9} className="text-brand shrink-0" />}
                       {p.sosaTafel !== undefined && (
-                        <span className="font-mono text-[9px] text-muted-foreground ml-auto">{p.sosaTafel}</span>
+                        <span className="font-mono text-[9px] text-muted-foreground ml-auto pl-1" title={tr("Numéro Sosa")}>{p.sosaTafel}</span>
                       )}
                     </div>
                     <div className="text-[10px] text-muted-foreground tabular-nums truncate">
-                      {s?.photos != null ? tr("{0} ph", s.photos) : tr("— ph")}
-                      {s?.born ? ` · ${s.born}` : ''}
-                      {s?.died ? `–${s.died}` : ''}
+                      {[((b, d) => (b || d ? `${b ?? '?'}${d ? `–${d}` : ''}` : ''))(yearOfPerson(p, 'birth'), yearOfPerson(p, 'death')), s?.photos ? tr("{0} ph", s.photos) : ''].filter(Boolean).join(' · ') || tr("dates inconnues")}
                       {p.profession ? ` · ${p.profession}` : ''}
                     </div>
                   </div>
+                  {s?.profile && <LifeBars profile={s.profile} />}
                 </button>
               );
             })}

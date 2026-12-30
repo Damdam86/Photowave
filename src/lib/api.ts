@@ -110,6 +110,8 @@ export interface ConsistencyIssue {
   personId: string;
   otherId?: string | null;
   message: string;
+  /** Identifie l'alerte d'un contrôle à l'autre. */
+  ref: string;
 }
 
 export interface DuplicatePair {
@@ -118,6 +120,8 @@ export interface DuplicatePair {
   names: [string, string];
   confidence: 'high' | 'medium';
   reason: string;
+  level: 'likely' | 'possible' | 'unlikely';
+  why: { ok: boolean; text: string }[];
 }
 
 export interface Birthday {

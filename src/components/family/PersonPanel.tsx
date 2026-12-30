@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Avatar } from './Avatar';
+import { needLabel, type Need } from '@/lib/profile';
 import { initialsFor, toneFor, completenessColor, fmt, type Gender } from './utils';
 import { PlaceInput } from './PlaceInput';
 import { api, type TimelinePhoto } from '@/lib/api';
@@ -35,6 +36,8 @@ interface PersonPanelProps {
   gender?: Gender;
   photos?: number;
   completeness: number;
+  /** Ce qui manque à la fiche (explique le pourcentage). */
+  missing?: Need[];
   /** Ce qui est à vérifier sur cette personne, sous l'en-tête. */
   alerts?: React.ReactNode;
   parents: string[];
@@ -85,7 +88,7 @@ interface PersonPanelProps {
 
 export function PersonPanel(props: PersonPanelProps) {
   const {
-    name, isRoot, generation, gender, photos, completeness, alerts,
+    name, isRoot, generation, gender, photos, completeness, missing = [], alerts,
     parents, children, siblings, spouse,
     birthDate, deathDate, birthYear, deathYear, birthPlace, deathPlace, notes, isAlive,
     profession, researchDone, deadEnd, isPrivate, privateFields, sosaTafel, lifeContent, familiesContent, onAddRelative, personId,
@@ -265,6 +268,7 @@ export function PersonPanel(props: PersonPanelProps) {
             <span className="font-mono text-xs tabular-nums" style={{ color: completenessColor(completeness) }}>{completeness}%</span>
           </div>
         </div>
+        {missing.length > 0 && <p className="mt-2 text-[11px] leading-snug text-muted-foreground">{tr("Il manque : {0}.", missing.map((n) => needLabel(n).toLowerCase()).join(', '))}</p>}
       </div>
 
       {alerts}

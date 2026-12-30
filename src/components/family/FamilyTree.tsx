@@ -6,6 +6,7 @@ import { Crown, ZoomIn, ZoomOut, Maximize2 } from 'lucide-react';
 import { polar, type FamilyPerson } from './utils';
 import { useFitWidth } from './useFitWidth';
 import { initialsFor, toneFor } from './utils';
+import { splitName } from './Roster';
 import { yearOfPerson } from '@/lib/fuzzyDate';
 
 export type TreeStyle = 'orbital' | 'solar' | 'sunburst' | 'constellation' | 'vertical';
@@ -186,9 +187,9 @@ function VerticalTree({ familyPeople: map, focusName, rootName, stats = {}, hove
   }, [focusName, zoom]);
   const w = 860;
   const cx = w / 2;
-  const NW = 158, NH = 70, NRX = 3;
+  const NW = 200, NH = 84, NRX = 3, FW = 300;         // la personne au centre a une case plus large : dates et lieux entiers
   const SPACE = NW + 18;                               // d'une case à l'autre : les contours et les repères de sélection ne se touchent pas
-  const ROW_Y = [64, 200, 336, 472, 608];
+  const ROW_Y = [64, 218, 372, 526, 680];
 
   const focus = getPerson(map, focusName);
   if (!focus) return null;
@@ -201,10 +202,10 @@ function VerticalTree({ familyPeople: map, focusName, rootName, stats = {}, hove
   const fatherParents = fatherName ? parentsOf(map, fatherName).slice(0, 2) : [];
   const motherParents = motherName ? parentsOf(map, motherName).slice(0, 2) : [];
 
-  const focusX = spouseName ? cx - 90 : cx;
-  const spouseX = cx + 90;
-  const fatherX = cx - 190;
-  const motherX = cx + 190;
+  const focusX = spouseName ? cx - (NW + 24) / 2 : cx;
+  const spouseX = cx + (FW + 24) / 2;
+  const fatherX = cx - SPACE - 12;
+  const motherX = cx + SPACE + 12;
 
   const gpItems: { name: string; x: number }[] = [
     ...fatherParents.map((n, i) => ({ name: n, x: fatherX + (fatherParents.length > 1 ? (i - 0.5) * SPACE : 0) })),
@@ -223,6 +224,10 @@ function VerticalTree({ familyPeople: map, focusName, rootName, stats = {}, hove
 
   const genderOf = (n: string) => stats[n]?.gender ?? null;
 
+  const wedding = (a: string, b: string, n: number) => {
+    const u = map[a]?.unions?.find((x) => x.with === b), t = u ? [u.date, u.place?.split(',')[0].trim()].filter(Boolean).join(' · ') : '';
+    return t ? `⚭ ${t.length > n ? `${t.slice(0, n - 1)}…` : t}` : '';
+  };
   const elbow = (x1: number, y1: number, x2: number, y2: number) => {
     const y1b = y1 + NH / 2;
     const y2t = y2 - NH / 2;
@@ -241,31 +246,36 @@ function VerticalTree({ familyPeople: map, focusName, rootName, stats = {}, hove
     const isHovered = name === hoverName;
     const isRoot = name === rootName;
     const gdr = genderOf(name);
-    const birthYear = yearOfPerson(person as any, 'birth');
-    const deathYear = yearOfPerson(person as any, 'death');
-    const isAlive = (person as any).isAlive;
-    const dateStr = birthYear
-      ? isAlive ? tr("✦ {0} · vivant(e)", birthYear) : deathYear ? `✦ ${birthYear}  †  ${deathYear}` : `✦ ${birthYear}`
-      : null;
-    const sosa = (person as any).sosaTafel as number | undefined;
+    const birthYear = yearOfPerson(person, 'birth');
+    const deathYear = yearOfPerson(person, 'death');
+    const W = isFocused && keyStr === 'focus' ? FW : NW, wide = W === FW;
+    const sosa = person.sosaTafel;
     const thumb = thumbnails[name];
     const initials = initialsFor(name);
     const tone = toneFor(name);
-    const displayName = name.split(' ')[0] + (name.split(' ')[1] ? ' ' + name.split(' ')[1][0] + '.' : '');
+    // Comme sur une fiche : NOM, prénoms, puis les dates (avec les lieux au centre) et la profession.
+    const { surname, given } = splitName(name), room = Math.floor((W - 64) / 5.6), cut = (t: string, n = room) => (t.length > n ? `${t.slice(0, n - 1).trimEnd()}…` : t);
+    const town = (p?: string) => (p ?? '').split(',')[0].trim();
+    const life = birthYear || deathYear ? `${birthYear ?? '?'}${deathYear ? ` – ${deathYear}` : person.isAlive ? tr(" · vivant(e)") : ' –'}` : '';
+    const lines = wide
+      ? [[person.birthDate || birthYear, town(person.birthPlace), '✦'], [person.deathDate || deathYear, town(person.deathPlace), '†']].filter(([d, l]) => d || l).map(([d, l, sign]) => `${sign} ${[d, l].filter(Boolean).join(' · ')}`)
+      : [life, person.profession || town(person.birthPlace)].filter(Boolean) as string[];
+    if (wide && person.profession) lines.push(person.profession);
     const cid = clipId(keyStr ?? name);
 
     const avatarX = 10, avatarY = NH / 2 - 17, avatarR = 17;
 
     return (
       <g key={keyStr ?? name}
-         transform={`translate(${x - NW / 2}, ${y - NH / 2})`}
+         transform={`translate(${x - W / 2}, ${y - NH / 2})`}
          style={{ cursor: 'pointer' }}
          onClick={() => onFocus(name)}
          onMouseEnter={() => onHover?.(name)}
          onMouseLeave={() => onHover?.(null)}>
 
+        <title>{[name, life, person.profession, person.birthPlace].filter(Boolean).join('\n')}</title>
         {/* Node background */}
-        <rect width={NW} height={NH} rx={NRX}
+        <rect width={W} height={NH} rx={NRX}
           fill={isFocused ? 'hsl(var(--brand) / 0.10)' : 'hsl(var(--card))'}
           stroke={isFocused ? 'hsl(var(--brand))' : isHovered ? 'hsl(var(--brand) / 0.4)' : 'hsl(var(--border))'}
           strokeWidth={isFocused ? 2 : 1}
@@ -302,7 +312,7 @@ function VerticalTree({ familyPeople: map, focusName, rootName, stats = {}, hove
         {/* Repères de cadrage : la personne sélectionnée est « cadrée » comme sur une planche-contact */}
         {isFocused && (
           <g fill="none" stroke="hsl(var(--brand))" strokeWidth="2" pointerEvents="none">
-            <path d="M-6 4V-6H4" /><path d={`M${NW + 6} ${NH - 4}V${NH + 6}H${NW - 4}`} />
+            <path d="M-6 4V-6H4" /><path d={`M${W + 6} ${NH - 4}V${NH + 6}H${W - 4}`} />
           </g>
         )}
 
@@ -316,31 +326,17 @@ function VerticalTree({ familyPeople: map, focusName, rootName, stats = {}, hove
         {/* Root crown */}
         {isRoot && <text x={avatarX + avatarR} y={avatarY - 4} textAnchor="middle" fontSize="10" fill="hsl(var(--brand-accent))">♛</text>}
 
-        {/* Name */}
-        <text x={avatarX + avatarR * 2 + 8} y={NH / 2 - (dateStr ? 8 : 4)}
-              fontSize={isFocused ? 11.5 : 11} fontWeight={isFocused ? '600' : '500'}
-              fill={isFocused ? 'hsl(var(--brand))' : 'hsl(var(--foreground))'}
-              style={{ pointerEvents: 'none' }}>
-          {displayName}
-        </text>
-
-        {/* Date string */}
-        {dateStr && (
-          <text x={avatarX + avatarR * 2 + 8} y={NH / 2 + 8}
-                fontSize={8.5} fill="hsl(var(--muted-foreground))"
-                style={{ pointerEvents: 'none' }}>
-            {dateStr}
-          </text>
-        )}
+        <g transform={`translate(${avatarX + avatarR * 2 + 10}, 0)`} style={{ pointerEvents: 'none' }}>
+          <text y={19} fontSize={wide ? 12 : Math.max(8.5, Math.min(12, (W - 70) / (0.7 * Math.max(1, surname.length))))} fontWeight="700" fill={isFocused ? 'hsl(var(--brand))' : 'hsl(var(--foreground))'}>{wide ? <>{cut(surname, 26)}<tspan fontWeight="500"> {cut(given, Math.max(6, room - 4 - Math.min(26, surname.length)))}</tspan></> : surname}</text>
+          {!wide && <text y={34} fontSize={11} fontWeight="500" fill="hsl(var(--foreground))">{cut(given)}</text>}
+          {lines.map((t, i) => <text key={i} y={(wide ? 37 : 51) + i * 15} fontSize={10} fill="hsl(var(--muted-foreground))">{cut(t, Math.floor(room * 1.12))}</text>)}
+        </g>
 
         {/* Sosa badge */}
         {sosa !== undefined && (
           <g>
-            <rect x={NW - 28} y={NH - 18} width={24} height={14} rx={4}
-              fill="hsl(var(--muted))" />
-            <text x={NW - 16} y={NH - 8} textAnchor="middle" fontSize="8"
-                  fill="hsl(var(--muted-foreground))" fontFamily="monospace">
-              #{sosa}
+            <text x={W - 8} y={NH - 7} textAnchor="end" fontSize="9" fill="hsl(var(--muted-foreground))" fontFamily="monospace">
+              <title>{tr("Numéro Sosa")}</title>{sosa}
             </text>
           </g>
         )}
@@ -358,7 +354,8 @@ function VerticalTree({ familyPeople: map, focusName, rootName, stats = {}, hove
   const firstRow = usedRows.findIndex(Boolean);
   const lastRow = usedRows.lastIndexOf(true);
   const PAD = 28;
-  const vx = Math.min(...xs) - NW / 2 - PAD, vw = Math.max(...xs) + NW / 2 + PAD - vx;
+  const left = Math.min(...xs.map((v) => v - NW / 2), focusX - FW / 2), right = Math.max(...xs.map((v) => v + NW / 2), focusX + FW / 2);
+  const vx = left - PAD, vw = right + PAD - vx;
   const vy = ROW_Y[firstRow] - NH / 2 - PAD, vh = ROW_Y[lastRow] + NH / 2 + PAD - vy;
 
   return (
@@ -392,7 +389,7 @@ function VerticalTree({ familyPeople: map, focusName, rootName, stats = {}, hove
 
       {/* Focus ↔ Spouse */}
       {spouseName && (
-        <line x1={focusX + NW / 2} y1={ROW_Y[2]} x2={spouseX - NW / 2} y2={ROW_Y[2]}
+        <line x1={focusX + FW / 2} y1={ROW_Y[2]} x2={spouseX - NW / 2} y2={ROW_Y[2]}
               stroke="hsl(var(--brand-boost) / 0.5)" strokeWidth="1.5" strokeDasharray="4 3" />
       )}
 
@@ -405,6 +402,10 @@ function VerticalTree({ familyPeople: map, focusName, rootName, stats = {}, hove
       {grandchildren.map((gc, i) => (
         <path key={`gc-c${i}`} d={elbow(childX(gc.parentIdx), ROW_Y[3], gcX(i), ROW_Y[4])} {...lineS} />
       ))}
+
+      {/* Mariages : la date et la commune, entre les conjoints */}
+      {fatherName && motherName && <text x={cx} y={ROW_Y[1] - 6} textAnchor="middle" fontSize="10" fill="hsl(var(--muted-foreground))">{wedding(fatherName, motherName, 34)}</text>}
+      {spouseName && <text x={spouseX - NW / 2} y={ROW_Y[2] - NH / 2 - 7} fontSize="10" fill="hsl(var(--muted-foreground))">{wedding(focusName, spouseName, 34)}</text>}
 
       {/* Nodes — back to front */}
       {gpItems.map((gp, i) => renderRectNode(gp.x, ROW_Y[0], gp.name, `gp${i}`))}
