@@ -18,6 +18,7 @@ import {
   FolderOpen, RefreshCw, Star, Tag, Users, MapPin, X, Sparkles, Plus, Grid3X3, Grid2X2, Rows3,
   ZoomIn, ZoomOut, Maximize, Play, Pause, RotateCcw, RotateCw, CalendarClock, FilePen, ScrollText, Undo2, ChevronDown, ChevronLeft, ChevronUp, ChevronRight, Wand2, AlertTriangle, PartyPopper, ScanFace, SlidersHorizontal, ListOrdered,
 } from "lucide-react";
+import { rememberPreview, thumbAtFullSize } from '@/lib/previewCache';
 import { api, isDateUncertain, Album, LibraryFile, FileMetadata, FaceTag, VirtualAlbum, SmartRule, Facets, PersonOnFile, LifeEventInfo, Person, ActView, ActType, ActCounts } from "@/lib/api";
 import { describeRule } from "@/lib/smartRule";
 import { ActCard } from "@/components/ActCard";
@@ -131,7 +132,7 @@ export default function Library({ acts = false }: { acts?: boolean }) {
 
   // Visionneuse
   const [previewItem, setPreviewItem] = useState<LibraryFile | null>(null);
-  const [previewImages, setPreviewImages] = useState<Record<number, string>>({});
+  const [previewImages, setPreviewImages] = useState<ReadonlyMap<number, string>>(new Map());
   // PDF ouvert dans la visionneuse : page affichée, nombre de pages, échec éventuel
   const [pdf, setPdf] = useState<{ page: number; pages: number; image: string | null; error: boolean }>({ page: 1, pages: 0, image: null, error: false });
   const [previewThumb, setPreviewThumb] = useState<string | null>(null);
@@ -454,7 +455,7 @@ export default function Library({ acts = false }: { acts?: boolean }) {
   const refreshImages = (ids: number[]) => {
     ids.forEach(forgetThumb);
     setThumbVersion(prev => { const n = { ...prev }; ids.forEach(i => { n[i] = (n[i] || 0) + 1; }); return n; });
-    setPreviewImages(prev => { const n = { ...prev }; ids.forEach(i => { delete n[i]; }); return n; });
+    setPreviewImages(prev => { const n = new Map(prev); ids.forEach(i => n.delete(i)); return n; });
   };
   const rotate = async (ids: number[], turns: number) => {
     const res = await api.rotateFiles(ids, turns);
@@ -590,17 +591,17 @@ export default function Library({ acts = false }: { acts?: boolean }) {
     if (!previewItem) return;
     let cancelled = false;
     const load = (id: number) => {
-      if (previewImages[id] || displayed.find(f => f.id === id)?.file_type === 'pdf') return;
+      if (previewImages.has(id) || displayed.find(f => f.id === id)?.file_type === 'pdf') return;
       api.getPreview(id).then(b64 => {
         if (cancelled || !b64) return;
-        setPreviewImages(prev => ({ ...Object.fromEntries(Object.entries(prev).slice(-4)), [id]: b64 }));
+        setPreviewImages(prev => rememberPreview(prev, id, b64, previewItem.id));
       }).catch(() => {});
     };
     load(previewItem.id);
     const i = displayed.findIndex(f => f.id === previewItem.id);   // la suivante est préparée pour un passage instantané
     if (displayed[i + 1]) load(displayed[i + 1].id);
     return () => { cancelled = true; };
-  }, [previewItem?.id, previewImages[previewItem?.id ?? -1]]);
+  }, [previewItem?.id, previewImages.get(previewItem?.id ?? -1)]);
 
   const isPdf = previewItem?.file_type === 'pdf';
   useEffect(() => { setPdf({ page: 1, pages: 0, image: null, error: false }); }, [previewItem?.id]);
@@ -678,7 +679,8 @@ export default function Library({ acts = false }: { acts?: boolean }) {
 
   const namedFaces = useMemo(() => ((previewItem?.face_tags || []) as FaceTag[]).filter(t => t.person), [previewItem?.face_tags]);
   const comparing = !!original && original.of === previewItem?.id;
-  const viewerSrc = previewItem ? comparing ? original.src : (isPdf ? pdf.image || previewThumb : previewImages[previewItem.id] || previewThumb) : null;
+  const bigImage = !previewItem ? null : comparing ? original.src : isPdf ? pdf.image : previewImages.get(previewItem.id);
+  const viewerSrc = bigImage ? `data:image/jpeg;base64,${bigImage}` : previewItem && previewThumb ? thumbAtFullSize(previewThumb, isPdf ? null : previewItem.width, previewItem.height) : null;
   const viewerIndex = previewItem ? displayed.findIndex(f => f.id === previewItem.id) : -1;
   const toSavedItem = (f: LibraryFile) => ({
     id: String(f.id), name: f.name, ext: f.file_type, kind: 'image' as const, width: f.width, height: f.height,
@@ -1133,7 +1135,7 @@ export default function Library({ acts = false }: { acts?: boolean }) {
                     <img
                       ref={imgRef}
                       onLoad={measureImg}
-                      src={`data:image/jpeg;base64,${viewerSrc}`}
+                      src={viewerSrc}
                       alt={previewItem.name}
                       draggable={false}
                       className="max-w-full max-h-full object-contain"

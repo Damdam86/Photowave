@@ -4,7 +4,7 @@
   "description": "Gestionnaire de photos de famille relié à la généalogie — 100 % local",
   "private": true,
   "license": "AGPL-3.0-only",
-  "version": "0.6.2",
+  "version": "0.6.3",
   "type": "module",
   "main": "electron.cjs",
   "author": {
